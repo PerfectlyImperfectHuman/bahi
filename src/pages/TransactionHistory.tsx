@@ -1,45 +1,48 @@
 import { useMemo, useState } from "react";
 import { ArrowUpRight, ArrowDownRight, Trash2, Calendar, Search, X } from "lucide-react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db, deleteTransaction } from "@/lib/db";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { db, deleteTransaction, sortNewestFirst } from "@/lib/db";
+import { formatCurrency, formatDate, sumMoney, isWithin, startOfLocalDay, endOfLocalDay } from "@/lib/utils";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { SelectField } from "@/components/ui/select-field";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useLanguage } from "@/contexts/LanguageContext";
-import type { Transaction, Customer } from "@/types";
+import type { Transaction } from "@/types";
 
 interface EnrichedTransaction extends Transaction { customerName: string; }
 
 export default function TransactionHistory() {
   const { t } = useLanguage();
-  const txnsRaw = useLiveQuery(() => db.transactions.orderBy("date").reverse().toArray(), []);
+  const txnsRaw = useLiveQuery(() => db.transactions.toArray(), []);
   const customersRaw = useLiveQuery(() => db.customers.toArray(), []);
+  const suppliersRaw = useLiveQuery(() => db.suppliers.toArray(), []);
   const transactions = useMemo((): EnrichedTransaction[] => {
-    const custs = customersRaw ?? [];
-    const nameById = new Map(custs.map(c => [c.id, c.name]));
-    const txns = txnsRaw ?? [];
-    return txns.map(txn => ({
+    const nameById = new Map<string, string>();
+    (customersRaw ?? []).forEach(c => nameById.set(c.id, c.name));
+    (suppliersRaw ?? []).forEach(sp => nameById.set(sp.id, sp.name));
+    return sortNewestFirst(txnsRaw ?? []).map(txn => ({
       ...txn,
-      customerName: nameById.get(txn.customerId) || (txn.type === "sale" ? "Cash Sale" : "—"),
+      customerName:
+        nameById.get(txn.supplierId || txn.customerId || "") || (txn.type === "sale" ? t("cash_sale") : "—"),
     }));
-  }, [txnsRaw, customersRaw]);
+  }, [txnsRaw, customersRaw, suppliersRaw, t]);
   const customers = customersRaw ?? [];
   const [filterCustomer, setFilterCustomer] = useState("");
   const [filterType, setFilterType]         = useState("");
   const [dateFrom, setDateFrom]             = useState("");
   const [dateTo, setDateTo]                 = useState("");
   const [search, setSearch]                 = useState("");
-  const loading = txnsRaw === undefined || customersRaw === undefined;
+  const loading = txnsRaw === undefined || customersRaw === undefined || suppliersRaw === undefined;
   const [deleteTxnId, setDeleteTxnId]       = useState<string | null>(null);
   const navigate = useNavigate();
 
   const filtered = transactions.filter(txn => {
     if (filterCustomer && txn.customerId !== filterCustomer) return false;
     if (filterType && txn.type !== filterType) return false;
-    if (dateFrom && new Date(txn.date) < new Date(dateFrom)) return false;
-    if (dateTo   && new Date(txn.date) > new Date(dateTo + "T23:59:59")) return false;
+    // Local-day boundaries ("2024-05-01" means that day in Pakistan, not UTC).
+    if (dateFrom && !isWithin(txn.date, startOfLocalDay(dateFrom), new Date(8.64e15))) return false;
+    if (dateTo   && !isWithin(txn.date, new Date(-8.64e15), endOfLocalDay(dateTo))) return false;
     if (search) {
       const q = search.toLowerCase();
       if (!txn.customerName.toLowerCase().includes(q) && !(txn.description || "").toLowerCase().includes(q)) return false;
@@ -47,15 +50,16 @@ export default function TransactionHistory() {
     return true;
   });
 
-  const totalCredit  = filtered.filter(txn => txn.type === "credit").reduce((s, txn) => s + txn.amount, 0);
-  const totalPayment = filtered.filter(txn => txn.type === "payment").reduce((s, txn) => s + txn.amount, 0);
-  const totalSales   = filtered.filter(txn => txn.type === "sale").reduce((s, txn) => s + txn.amount, 0);
+  const sumOf = (type: Transaction["type"]) => sumMoney(filtered.filter(txn => txn.type === type).map(txn => txn.amount));
+  const totalCredit  = sumOf("credit");
+  const totalPayment = sumOf("payment");
+  const totalSales   = sumOf("sale");
   const hasFilters   = filterCustomer || filterType || dateFrom || dateTo || search;
 
   async function confirmDeleteTransaction() {
     if (!deleteTxnId) return;
     await deleteTransaction(deleteTxnId);
-    toast.success(t("txn_deleted"));
+    toast.success(`${t("txn_deleted")} — ${t("deleted_to_bin")}`);
     setDeleteTxnId(null);
   }
 
@@ -76,6 +80,8 @@ export default function TransactionHistory() {
     { value: "credit", label: t("udhar_credit") },
     { value: "payment", label: t("payment_wapsi") },
     { value: "sale", label: t("cash_sale") },
+    { value: "purchase", label: t("purchase") },
+    { value: "supplier_payment", label: t("supplier_payment") },
   ];
 
   return (
@@ -173,9 +179,12 @@ export default function TransactionHistory() {
                   {txn.type === "credit" ? <ArrowUpRight className="w-4 h-4" /> : <ArrowDownRight className="w-4 h-4" />}
                 </div>
 
-                <div className="flex-1 min-w-0 cursor-pointer" onClick={() => txn.customerId && navigate(`/customers/${txn.customerId}`)}>
+                <div className="flex-1 min-w-0 cursor-pointer" onClick={() => {
+                  if (txn.supplierId) navigate(`/suppliers/${txn.supplierId}`);
+                  else if (txn.customerId) navigate(`/customers/${txn.customerId}`);
+                }}>
                   <p className="text-sm font-medium text-card-foreground truncate">{txn.customerName}</p>
-                  <p className="text-xs text-muted-foreground truncate">{txn.description || (txn.type === "credit" ? t("udhar_credit") : txn.type === "payment" ? t("payment_wapsi") : t("cash_sale"))}</p>
+                  <p className="text-xs text-muted-foreground truncate">{txn.description || (txn.type === "credit" ? t("udhar_credit") : txn.type === "payment" ? t("payment_wapsi") : txn.type === "sale" ? t("cash_sale") : txn.type === "purchase" ? t("purchase") : t("supplier_payment"))}</p>
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
@@ -185,7 +194,7 @@ export default function TransactionHistory() {
                       : txn.type === "payment" ? "text-success"
                       : "text-primary"
                     }`}>
-                      {txn.type === "credit" ? "+" : "−"}{formatCurrency(txn.amount)}
+                      {txn.type === "credit" || txn.type === "purchase" ? "+" : txn.type === "sale" ? "" : "−"}{formatCurrency(txn.amount)}
                     </p>
                     <p className="text-[11px] text-muted-foreground">{formatDate(txn.date)}</p>
                   </div>

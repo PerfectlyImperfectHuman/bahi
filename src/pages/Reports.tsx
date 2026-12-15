@@ -13,8 +13,8 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db } from "@/lib/db";
-import { formatCurrency } from "@/lib/utils";
+import { db, customerBalanceMap, profitOf } from "@/lib/db";
+import { formatCurrency, sumMoney, roundMoney, toLocalDateInput, addDaysLocal, todayLocal, parseLocalDate } from "@/lib/utils";
 import { useNavigate } from "react-router-dom";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { Customer, Transaction } from "@/types";
@@ -47,16 +47,33 @@ type Period = "month" | "lastmonth" | "year" | "all";
 
 function getPeriodRange(p: Period): { start: Date; end: Date } | null {
   const now = new Date();
+  // End of today (not "now"), so entries back-dated to today still count.
+  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
   if (p === "month")
-    return { start: new Date(now.getFullYear(), now.getMonth(), 1), end: now };
+    return { start: new Date(now.getFullYear(), now.getMonth(), 1), end: endOfToday };
   if (p === "lastmonth")
     return {
       start: new Date(now.getFullYear(), now.getMonth() - 1, 1),
-      end: new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59),
+      end: new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999),
     };
   if (p === "year")
-    return { start: new Date(now.getFullYear(), 0, 1), end: now };
+    return { start: new Date(now.getFullYear(), 0, 1), end: endOfToday };
   return null;
+}
+
+/** Local "YYYY-MM" key of an ISO date. */
+const monthKey = (iso: string) => toLocalDateInput(iso).slice(0, 7);
+
+/** The last `n` calendar months (oldest first) as keys + chart labels. */
+function lastMonths(n: number): { key: string; label: string }[] {
+  const now = new Date();
+  return Array.from({ length: n }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - (n - 1 - i), 1);
+    return {
+      key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
+      label: d.toLocaleDateString("en-PK", { month: "short", year: "2-digit" }),
+    };
+  });
 }
 
 export default function Reports() {
@@ -85,106 +102,70 @@ export default function Reports() {
 
   // ── Khata tab calculations ────────────────────────────────────────────────
   const topDebtors = useMemo(() => {
-    const balById: Record<string, number> = {};
-    for (const tr of transactions) {
-      if (!tr.customerId) continue;
-      if (tr.type === "credit")
-        balById[tr.customerId] = (balById[tr.customerId] ?? 0) + tr.amount;
-      if (tr.type === "payment")
-        balById[tr.customerId] = (balById[tr.customerId] ?? 0) - tr.amount;
-    }
+    const balances = customerBalanceMap(transactions);
     return customers
-      .map((c) => ({ id: c.id, name: c.name, balance: balById[c.id] ?? 0 }))
+      .map((c) => ({ id: c.id, name: c.name, balance: balances.get(c.id) ?? 0 }))
       .filter((d) => d.balance > 0)
       .sort((a, b) => b.balance - a.balance)
       .slice(0, 10);
   }, [customers, transactions]);
 
-  const totalCredit = transactions
-    .filter((t) => t.type === "credit")
-    .reduce((s, t) => s + t.amount, 0);
-  const totalPayments = transactions
-    .filter((t) => t.type === "payment")
-    .reduce((s, t) => s + t.amount, 0);
-  const outstanding = Math.max(0, totalCredit - totalPayments);
+  const sumType = (type: Transaction["type"]) =>
+    sumMoney(transactions.filter((t) => t.type === type).map((t) => t.amount));
+  const totalCredit = sumType("credit");
+  const totalPayments = sumType("payment");
+  const outstanding = roundMoney(Math.max(0, totalCredit - totalPayments));
   const recoveryRate =
-    totalCredit > 0 ? ((totalPayments / totalCredit) * 100).toFixed(1) : "0";
+    totalCredit > 0 ? Math.min(100, (totalPayments / totalCredit) * 100).toFixed(1) : "0";
 
   const pieData = [
     { name: t("collected"), value: totalPayments },
     { name: t("outstanding"), value: outstanding },
   ];
 
-  const monthlyData: Record<string, { credit: number; payment: number }> = {};
+  // Last 6 calendar months, in order, including empty months.
+  const months6 = lastMonths(6);
+  const monthlyData = new Map(months6.map((m) => [m.key, { credit: 0, payment: 0 }]));
   transactions.forEach((txn) => {
-    const month = new Date(txn.date).toLocaleDateString("en-PK", {
-      month: "short",
-      year: "2-digit",
-    });
-    if (!monthlyData[month]) monthlyData[month] = { credit: 0, payment: 0 };
-    if (txn.type === "credit" || txn.type === "payment")
-      monthlyData[month][txn.type] += txn.amount;
+    if (txn.type !== "credit" && txn.type !== "payment") return;
+    const bucket = monthlyData.get(monthKey(txn.date));
+    if (bucket) bucket[txn.type] = roundMoney(bucket[txn.type] + txn.amount);
   });
-  const barData = Object.entries(monthlyData)
-    .map(([month, d]) => ({ month, ...d }))
-    .slice(-6);
+  const barData = months6.map((m) => ({ month: m.label, ...monthlyData.get(m.key)! }));
 
-  const dailyData: Record<string, { credit: number; payment: number }> = {};
-  for (let i = 13; i >= 0; i--) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    const key = d.toLocaleDateString("en-PK", {
-      day: "2-digit",
-      month: "short",
-    });
-    dailyData[key] = { credit: 0, payment: 0 };
-  }
+  // Last 14 days (local calendar days).
+  const today = todayLocal();
+  const days14 = Array.from({ length: 14 }, (_, i) => addDaysLocal(today, i - 13));
+  const dailyData = new Map(days14.map((d) => [d, { credit: 0, payment: 0 }]));
   transactions.forEach((txn) => {
-    const key = new Date(txn.date).toLocaleDateString("en-PK", {
-      day: "2-digit",
-      month: "short",
-    });
-    if (dailyData[key] && (txn.type === "credit" || txn.type === "payment"))
-      dailyData[key][txn.type] += txn.amount;
+    if (txn.type !== "credit" && txn.type !== "payment") return;
+    const bucket = dailyData.get(toLocalDateInput(txn.date));
+    if (bucket) bucket[txn.type] = roundMoney(bucket[txn.type] + txn.amount);
   });
-  const lineData = Object.entries(dailyData).map(([day, d]) => ({ day, ...d }));
+  const lineData = days14.map((d) => ({
+    day: parseLocalDate(d).toLocaleDateString("en-PK", { day: "2-digit", month: "short" }),
+    ...dailyData.get(d)!,
+  }));
 
   // ── P&L tab calculations ──────────────────────────────────────────────────
   const plRange = getPeriodRange(period);
-
-  const plTxns = transactions.filter((txn) => {
+  const inRange = (iso: string) => {
     if (!plRange) return true;
-    const d = new Date(txn.date);
+    const d = new Date(iso);
     return d >= plRange.start && d <= plRange.end;
-  });
-  const plExps = expenses.filter((e) => {
-    if (!plRange) return true;
-    const d = new Date(e.date);
-    return d >= plRange.start && d <= plRange.end;
-  });
+  };
+  const plTxns = transactions.filter((txn) => inRange(txn.date));
+  const plExps = expenses.filter((e) => inRange(e.date));
 
-  const productsMap = new Map(products.map((p) => [p.id, p]));
-
-  // Revenue = cash sales + credit sales
-  const revenue = plTxns
-    .filter((t) => t.type === "sale" || t.type === "credit")
-    .reduce((s, t) => s + t.amount, 0);
-
-  // COGS = only where product + quantity is known
-  const cogs = plTxns
-    .filter(
-      (t) =>
-        (t.type === "sale" || t.type === "credit") && t.productId && t.quantity,
-    )
-    .reduce((s, t) => {
-      const p = productsMap.get(t.productId!);
-      return s + (p ? p.costPrice * (t.quantity ?? 0) : 0);
-    }, 0);
-
-  const hasCogsData = cogs > 0;
-  const grossProfit = revenue - cogs;
-  const totalExpenses = plExps.reduce((s, e) => s + e.amount, 0);
-  const netProfit = grossProfit - totalExpenses;
+  // Revenue = cash sales + sales on udhar (tax excluded).
+  // COGS comes from the cost price saved on each product line at sale time.
+  const plSales = plTxns.filter((t) => t.type === "sale" || t.type === "credit").map(profitOf);
+  const revenue = sumMoney(plSales.map((p) => p.revenue));
+  const cogs = sumMoney(plSales.map((p) => p.cost));
+  const hasCogsData = plSales.some((p) => p.cost > 0);
+  const grossProfit = roundMoney(revenue - cogs);
+  const totalExpenses = sumMoney(plExps.map((e) => e.amount));
+  const netProfit = roundMoney(grossProfit - totalExpenses);
   const profitMargin =
     revenue > 0 ? ((netProfit / revenue) * 100).toFixed(1) : "0";
   const isProfit = netProfit >= 0;
@@ -192,48 +173,29 @@ export default function Reports() {
   // Expense breakdown by category
   const expByCategory: Record<string, number> = {};
   plExps.forEach((e) => {
-    expByCategory[e.category] = (expByCategory[e.category] ?? 0) + e.amount;
+    expByCategory[e.category] = roundMoney((expByCategory[e.category] ?? 0) + e.amount);
   });
   const expBreakdown = Object.entries(expByCategory).sort(
     (a, b) => b[1] - a[1],
   );
 
-  // Monthly P&L (last 6 months)
-  const monthlyPL: Record<
-    string,
-    { revenue: number; expenses: number; profit: number }
-  > = {};
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date();
-    d.setMonth(d.getMonth() - i);
-    const key = d.toLocaleDateString("en-PK", {
-      month: "short",
-      year: "2-digit",
-    });
-    monthlyPL[key] = { revenue: 0, expenses: 0, profit: 0 };
-  }
+  // Monthly P&L (last 6 calendar months): revenue − cost of goods − expenses.
+  const monthlyPL = new Map(months6.map((m) => [m.key, { revenue: 0, expenses: 0, profit: 0 }]));
   transactions.forEach((txn) => {
     if (txn.type !== "sale" && txn.type !== "credit") return;
-    const key = new Date(txn.date).toLocaleDateString("en-PK", {
-      month: "short",
-      year: "2-digit",
-    });
-    if (monthlyPL[key]) monthlyPL[key].revenue += txn.amount;
+    const bucket = monthlyPL.get(monthKey(txn.date));
+    if (!bucket) return;
+    const p = profitOf(txn);
+    bucket.revenue = roundMoney(bucket.revenue + p.revenue);
+    bucket.profit = roundMoney(bucket.profit + p.revenue - p.cost);
   });
   expenses.forEach((e) => {
-    const key = new Date(e.date).toLocaleDateString("en-PK", {
-      month: "short",
-      year: "2-digit",
-    });
-    if (monthlyPL[key]) monthlyPL[key].expenses += e.amount;
+    const bucket = monthlyPL.get(monthKey(e.date));
+    if (!bucket) return;
+    bucket.expenses = roundMoney(bucket.expenses + e.amount);
+    bucket.profit = roundMoney(bucket.profit - e.amount);
   });
-  Object.values(monthlyPL).forEach((m) => {
-    m.profit = m.revenue - m.expenses;
-  });
-  const plBarData = Object.entries(monthlyPL).map(([month, d]) => ({
-    month,
-    ...d,
-  }));
+  const plBarData = months6.map((m) => ({ month: m.label, ...monthlyPL.get(m.key)! }));
 
   const periodLabels: Record<Period, string> = {
     month: "This Month",

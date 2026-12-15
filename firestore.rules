@@ -1,0 +1,58 @@
+rules_version = '2';
+
+// Bahi — Firestore security rules.
+// Deploy with:  npx firebase-tools deploy --only firestore:rules
+// Without these rules ANY signed-in user could read or overwrite every shop.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+
+    // ── Live shop data: users/{uid}/{table}/{recordId} ──────────────────────
+    // Only the owner can read or write. Every write must carry the sync
+    // metadata the app sets (server timestamp + deleted flag).
+    match /users/{uid}/{table}/{recordId} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && table in ['customers', 'suppliers', 'transactions', 'products', 'expenses',
+                     'kists', 'kistInstallments', 'cheques', 'stockAdjustments']
+        && request.resource.data._updatedAt == request.time
+        && request.resource.data._deleted is bool
+        && request.resource.data.id == recordId
+        && request.resource.size() < 200;
+      // Records are never hard-deleted by the app (tombstones are used), so a
+      // hard delete is refused: a bug or a stolen session cannot erase history.
+      allow delete: if false;
+    }
+
+    // ── Legacy whole-table backups (old app versions). Read-only now. ───────
+    match /backups/{uid}/{document=**} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
+    // ── PIN recovery ────────────────────────────────────────────────────────
+    // Must be readable WITHOUT sign-in (the user forgot their PIN). It only
+    // holds the account password encrypted with the recovery code
+    // (PBKDF2 100k + AES-GCM), never the code itself.
+    match /shops/{uid}/private/recovery {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isOwner(uid);
+    }
+    match /recoveryLookup/{phoneHash} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if signedIn() && resource.data.uid == request.auth.uid
+                    && request.resource.data.uid == request.auth.uid;
+      allow delete: if false;
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

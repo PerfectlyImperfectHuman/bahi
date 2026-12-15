@@ -406,5 +406,11 @@ describe("aggregates", () => {
       profitOf({ ...base, type: "sale", amount: 300, items: [{ productId: "p", name: "", qty: 2, unitPrice: 150, costPrice: 100 }] }),
     ).toEqual({ revenue: 300, cost: 200, known: true });
     expect(profitOf({ ...base, type: "sale", amount: 300 }).known).toBe(false);
+    // Sales tax collected is not shop income.
+    expect(
+      profitOf({ ...base, type: "sale", amount: 345, tax: 45, items: [{ productId: "p", name: "", qty: 2, unitPrice: 150, costPrice: 100 }] }),
+    ).toEqual({ revenue: 300, cost: 200, known: true });
+    // Payments are not revenue.
+    expect(profitOf({ ...base, type: "payment", amount: 500 }).revenue).toBe(0);
   });
 });

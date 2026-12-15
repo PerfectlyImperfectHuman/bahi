@@ -150,7 +150,9 @@ export async function getDailySummary(ymd: string): Promise<DailySummary> {
  */
 export function profitOf(t: Transaction): { revenue: number; cost: number; known: boolean } {
   if (t.type !== "sale" && t.type !== "credit") return { revenue: 0, cost: 0, known: true };
-  if (!t.items || t.items.length === 0) return { revenue: t.amount, cost: 0, known: false };
+  // Sales tax collected is owed to the government, not shop income.
+  const revenue = roundMoney(t.amount - (t.tax ?? 0));
+  if (!t.items || t.items.length === 0) return { revenue, cost: 0, known: false };
   const cost = sumMoney(t.items.map((i) => i.costPrice * i.qty));
-  return { revenue: t.amount, cost, known: t.items.every((i) => i.costPrice > 0) };
+  return { revenue, cost, known: t.items.every((i) => i.costPrice > 0) };
 }

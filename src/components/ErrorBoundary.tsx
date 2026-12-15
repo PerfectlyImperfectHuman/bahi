@@ -1,4 +1,16 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { exportData } from "@/lib/db";
+import { saveTextFile } from "@/lib/fileShare";
+import { todayLocal } from "@/lib/utils";
+
+/** Even when the UI crashes, the data in IndexedDB is fine: let the user save it. */
+async function emergencyBackup() {
+  try {
+    await saveTextFile(`bahi-backup-${todayLocal()}.json`, await exportData());
+  } catch (err) {
+    alert("Backup failed: " + (err instanceof Error ? err.message : String(err)));
+  }
+}
 
 interface Props {
   children: ReactNode;
@@ -54,8 +66,14 @@ export class ErrorBoundary extends Component<Props, State> {
         >
           App Restart Karein 🔄
         </button>
+        <button
+          onClick={() => void emergencyBackup()}
+          className="mt-3 px-6 py-3 bg-secondary text-secondary-foreground rounded-xl font-semibold text-sm hover:opacity-90 transition"
+        >
+          Backup Download Karein
+        </button>
         <p className="text-xs text-muted-foreground mt-4">
-          Agar yeh bar bar ho toh Settings → Export Backup kar lein
+          Aapka data mehfooz hai. Agar yeh bar bar ho toh pehle backup lein.
         </p>
       </div>
     );

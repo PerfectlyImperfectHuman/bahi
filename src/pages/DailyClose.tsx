@@ -14,8 +14,22 @@ import {
   X,
   Receipt,
 } from "lucide-react";
-import { db, addExpense, deleteExpense } from "@/lib/db";
-import { formatCurrency, shareOnWhatsApp } from "@/lib/utils";
+import { db, addExpense, deleteExpense, summarizeDay, ValidationError } from "@/lib/db";
+import {
+  formatCurrency,
+  shareOnWhatsApp,
+  todayLocal,
+  parseLocalDate,
+  addDaysLocal,
+  dateInputToISO,
+  isWithin,
+  startOfLocalDay,
+  endOfLocalDay,
+  parseAmount,
+  parseNonNegative,
+  roundMoney,
+  byDateDesc,
+} from "@/lib/utils";
 import { toast } from "sonner";
 import { useT, useLanguage } from "@/contexts/LanguageContext";
 import { SelectField } from "@/components/ui/select-field";
@@ -28,7 +42,7 @@ interface EnrichedTxn extends Transaction {
 export default function DailyClose() {
   const t = useT();
   const { printerWidth } = useLanguage();
-  const today = new Date().toISOString().split("T")[0];
+  const today = todayLocal();
 
   const [date, setDate] = useState(today);
   const [openingCash, setOpeningCash] = useState("");
@@ -42,11 +56,16 @@ export default function DailyClose() {
 
   useEffect(() => {
     setOpeningCash(localStorage.getItem(openingCashKey) || "");
-  }, [date]);
-  useEffect(() => {
-    if (openingCash) localStorage.setItem(openingCashKey, openingCash);
-    else localStorage.removeItem(openingCashKey);
-  }, [openingCash]);
+  }, [openingCashKey]);
+  function changeOpeningCash(value: string) {
+    setOpeningCash(value);
+    try {
+      if (value) localStorage.setItem(openingCashKey, value);
+      else localStorage.removeItem(openingCashKey);
+    } catch {
+      /* storage full / private mode — value still used for this session */
+    }
+  }
 
   // ── Reactive settings ───────────────────────────────────────────────────────
   const settingsRow = useLiveQuery(() => db.settings.get("default"), []);
@@ -56,59 +75,29 @@ export default function DailyClose() {
 
   // ── Reactive daily data — auto-refreshes whenever db changes ───────────────
   const dailyData = useLiveQuery(async () => {
-    const dayStart = new Date(date);
-    dayStart.setHours(0, 0, 0, 0);
-    const dayEnd = new Date(date);
-    dayEnd.setHours(23, 59, 59, 999);
+    // Local-day boundaries (Pakistan time), not UTC.
+    const dayStart = startOfLocalDay(date);
+    const dayEnd = endOfLocalDay(date);
 
-    const [allTxns, allExpenses, allCustomers] = await Promise.all([
+    const [allTxns, allExpenses, allCustomers, allSuppliers] = await Promise.all([
       db.transactions.toArray(),
       db.expenses.toArray(),
       db.customers.toArray(),
+      db.suppliers.toArray(),
     ]);
 
-    const dayTxns = allTxns.filter((txn) => {
-      const d = new Date(txn.date);
-      return d >= dayStart && d <= dayEnd;
-    });
-    const dayExps = allExpenses.filter((e) => {
-      const d = new Date(e.date);
-      return d >= dayStart && d <= dayEnd;
-    });
+    const dayTxns = allTxns.filter((txn) => isWithin(txn.date, dayStart, dayEnd)).sort(byDateDesc);
+    const dayExps = allExpenses.filter((e) => isWithin(e.date, dayStart, dayEnd));
 
-    const custMap = new Map(allCustomers.map((c) => [c.id, c.name]));
+    const names = new Map<string, string>();
+    allCustomers.forEach((c) => names.set(c.id, c.name));
+    allSuppliers.forEach((sp) => names.set(sp.id, sp.name));
     const enriched: EnrichedTxn[] = dayTxns.map((txn) => ({
       ...txn,
-      customerName: txn.customerId ? custMap.get(txn.customerId) : undefined,
+      customerName: names.get(txn.supplierId || txn.customerId || ""),
     }));
 
-    const summary = {
-      date,
-      cashSales: dayTxns
-        .filter((tt) => tt.type === "sale")
-        .reduce((s, tt) => s + tt.amount, 0),
-      creditGiven: dayTxns
-        .filter((tt) => tt.type === "credit")
-        .reduce((s, tt) => s + tt.amount, 0),
-      paymentsReceived: dayTxns
-        .filter((tt) => tt.type === "payment")
-        .reduce((s, tt) => s + tt.amount, 0),
-      purchases: dayTxns
-        .filter((tt) => tt.type === "purchase")
-        .reduce((s, tt) => s + tt.amount, 0),
-      supplierPayments: dayTxns
-        .filter((tt) => tt.type === "supplier_payment")
-        .reduce((s, tt) => s + tt.amount, 0),
-      expenses: dayExps.reduce((s, e) => s + e.amount, 0),
-      salesCount: dayTxns.filter((tt) => tt.type === "sale").length,
-      creditCount: dayTxns.filter((tt) => tt.type === "credit").length,
-      paymentCount: dayTxns.filter((tt) => tt.type === "payment").length,
-      purchaseCount: dayTxns.filter((tt) => tt.type === "purchase").length,
-      supplierPaymentCount: dayTxns.filter(
-        (tt) => tt.type === "supplier_payment",
-      ).length,
-      expenseCount: dayExps.length,
-    };
+    const summary = summarizeDay(date, allTxns, allExpenses);
 
     return { summary, transactions: enriched, expenses: dayExps };
   }, [date]);
@@ -119,23 +108,24 @@ export default function DailyClose() {
   const expenses = dailyData?.expenses ?? [];
 
   // ── Derived numbers ─────────────────────────────────────────────────────────
-  const opening = parseFloat(openingCash) || 0;
+  const opening = parseNonNegative(openingCash) ?? 0;
   const cashSales = summary?.cashSales || 0;
   const payments = summary?.paymentsReceived || 0;
   const credit = summary?.creditGiven || 0;
   const expensesTotal = summary?.expenses || 0;
   const supplierPayments = summary?.supplierPayments || 0;
-  const closingCash =
-    opening + cashSales + payments - expensesTotal - supplierPayments;
+  const closingCash = roundMoney(
+    opening + cashSales + payments - expensesTotal - supplierPayments,
+  );
   const isToday = date === today;
 
-  const shortDate = new Date(date).toLocaleDateString("en-PK", {
+  const shortDate = parseLocalDate(date).toLocaleDateString("en-PK", {
     weekday: "short",
     day: "numeric",
     month: "short",
     year: "numeric",
   });
-  const printDate = new Date(date).toLocaleDateString("en-PK", {
+  const printDate = parseLocalDate(date).toLocaleDateString("en-PK", {
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -146,25 +136,28 @@ export default function DailyClose() {
   });
 
   function shiftDate(days: number) {
-    const d = new Date(date);
-    d.setDate(d.getDate() + days);
-    const n = d.toISOString().split("T")[0];
+    const n = addDaysLocal(date, days);
     if (n <= today) setDate(n);
   }
 
   async function handleAddExpense(e: React.FormEvent) {
     e.preventDefault();
-    const amt = parseFloat(expAmount);
-    if (!amt || amt <= 0) {
+    const amt = parseAmount(expAmount);
+    if (amt === null) {
       toast.error(t("amount_required"));
       return;
     }
-    await addExpense({
-      date: new Date(date).toISOString(),
-      category: expCategory,
-      amount: amt,
-      note: expNote.trim(),
-    });
+    try {
+      await addExpense({
+        date: dateInputToISO(date),
+        category: expCategory,
+        amount: amt,
+        note: expNote.trim(),
+      });
+    } catch (err) {
+      toast.error(err instanceof ValidationError ? err.message : "Error");
+      return;
+    }
     toast.success(t("expense_added"));
     setExpAmount("");
     setExpNote("");
@@ -173,7 +166,7 @@ export default function DailyClose() {
 
   async function handleDeleteExpense(id: string) {
     await deleteExpense(id);
-    toast.success(t("expense_deleted"));
+    toast.success(`${t("expense_deleted")} — ${t("deleted_to_bin")}`);
   }
 
   function sendWhatsApp() {
@@ -181,16 +174,16 @@ export default function DailyClose() {
       `📊 ${shopName} — Daily Close`,
       `📅 ${printDate}`,
       ``,
-      `💵 Cash Sales: Rs. ${cashSales.toLocaleString()}`,
-      `💰 Payments (Wapsi): Rs. ${payments.toLocaleString()}`,
-      `📒 Udhar Diya: Rs. ${credit.toLocaleString()}`,
-      `🧾 Expenses: Rs. ${expensesTotal.toLocaleString()}`,
+      `💵 Cash Sales: ${formatCurrency(cashSales)}`,
+      `💰 Payments (Wapsi): ${formatCurrency(payments)}`,
+      `📒 Udhar Diya: ${formatCurrency(credit)}`,
+      `🧾 Expenses: ${formatCurrency(expensesTotal)}`,
       ...(supplierPayments > 0
-        ? [`🚚 Supplier Paid: Rs. ${supplierPayments.toLocaleString()}`]
+        ? [`🚚 Supplier Paid: ${formatCurrency(supplierPayments)}`]
         : []),
       ``,
-      `🪙 Opening Cash: Rs. ${opening.toLocaleString()}`,
-      `✅ Closing Cash: Rs. ${closingCash.toLocaleString()}`,
+      `🪙 Opening Cash: ${formatCurrency(opening)}`,
+      `✅ Closing Cash: ${formatCurrency(closingCash)}`,
       ``,
       `Bahi — Digital Khata`,
     ];
@@ -400,7 +393,7 @@ export default function DailyClose() {
                 type="number"
                 placeholder="0"
                 value={openingCash}
-                onChange={(e) => setOpeningCash(e.target.value)}
+                onChange={(e) => changeOpeningCash(e.target.value)}
                 className="w-full px-4 py-3 rounded-lg border border-input bg-background text-foreground text-2xl font-mono font-bold focus:outline-none focus:ring-2 focus:ring-ring"
               />
               <p className="text-xs text-muted-foreground mt-1.5">

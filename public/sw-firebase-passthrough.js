@@ -1,91 +1,132 @@
 /**
- * sw-firebase-passthrough.js
+ * sw-firebase-passthrough.js — Bahi service worker (web/PWA only; never
+ * registered inside the Android app).
  *
- * Minimal service worker for Bahi.
- * Passes ALL Firebase, auth, and external API calls straight through —
- * never caches or intercepts them. This fixes the bug where the SW was
- * intercepting Firebase SDK network calls in Capacitor WebView.
- *
- * Place this file in: public/sw-firebase-passthrough.js
- * Register it from: src/lib/registerSW.ts (see below)
+ *  • Never touches cross-origin traffic (Firebase, Google APIs, WhatsApp):
+ *    those requests are not intercepted at all. Exception: Google Fonts, which
+ *    are cached so Urdu text renders offline.
+ *  • Pre-caches EVERY file of the current build (list written by the build to
+ *    /sw-precache.json), so all screens — including lazily loaded ones like
+ *    Reports — work offline after the first visit.
+ *  • Navigations: network first (always fresh after a deploy), falling back to
+ *    the cached app shell when offline. Any route (/customers/123) works.
+ *  • Hashed build assets (/assets/*) are immutable: cache first.
+ *  • Old build files are removed when a new build list is fetched.
  */
 
-const CACHE_NAME = "bahi-v1";
+const CACHE = "bahi-app-v2";
+const FONT_CACHE = "bahi-fonts-v1";
+const SHELL = ["/", "/index.html", "/manifest.json", "/favicon.svg", "/icon-192.png", "/icon-512.png"];
+const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 
-// URLs that must NEVER be intercepted — pass directly to network
-const PASSTHROUGH_PATTERNS = [
-  /firestore\.googleapis\.com/,
-  /firebase\.googleapis\.com/,
-  /identitytoolkit\.googleapis\.com/,
-  /securetoken\.googleapis\.com/,
-  /firebaseapp\.com/,
-  /googleapis\.com/,
-  /wa\.me/,
-  /whatsapp/,
-];
+let lastRefresh = 0;
 
-function shouldPassthrough(url) {
-  return PASSTHROUGH_PATTERNS.some((pattern) => pattern.test(url));
+/** Fetch the build's file list and cache whatever is missing; drop stale assets. */
+async function refreshPrecache(force = false) {
+  if (!force && Date.now() - lastRefresh < 60 * 60 * 1000) return;
+  lastRefresh = Date.now();
+  try {
+    const res = await fetch("/sw-precache.json", { cache: "no-store" });
+    if (!res.ok) return;
+    const { files } = await res.json();
+    const wanted = new Set(files.map((f) => new URL("/" + f.replace(/^\//, ""), self.location.origin).href));
+    const cache = await caches.open(CACHE);
+    for (const url of wanted) {
+      if (!(await cache.match(url))) {
+        try {
+          await cache.add(url);
+        } catch {
+          /* retry on next refresh */
+        }
+      }
+    }
+    // Remove hashed assets from older builds.
+    for (const req of await cache.keys()) {
+      if (new URL(req.url).pathname.startsWith("/assets/") && !wanted.has(req.url)) await cache.delete(req);
+    }
+  } catch {
+    /* offline — try again later */
+  }
 }
 
-// ── Install: skip waiting so new SW activates immediately ────────────────────
-self.addEventListener("install", () => {
-  self.skipWaiting();
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((c) => c.addAll(SHELL))
+      .then(() => refreshPrecache(true))
+      .then(() => self.skipWaiting()),
+  );
 });
 
-// ── Activate: claim all clients immediately ───────────────────────────────────
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((k) => k !== CACHE_NAME)
-            .map((k) => caches.delete(k)),
-        ),
-      )
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== FONT_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
 
-// ── Fetch: passthrough Firebase, cache-first for app shell ───────────────────
-self.addEventListener("fetch", (event) => {
-  const { url, method } = event.request;
+async function networkFirstNavigation(request) {
+  try {
+    const res = await fetch(request);
+    if (res.ok) {
+      const cache = await caches.open(CACHE);
+      await cache.put("/index.html", res.clone());
+    }
+    return res;
+  } catch {
+    const cache = await caches.open(CACHE);
+    return (
+      (await cache.match("/index.html")) ||
+      (await cache.match("/")) ||
+      new Response("Offline — open Bahi once while online.", { status: 503, headers: { "Content-Type": "text/plain" } })
+    );
+  }
+}
 
-  // Always passthrough non-GET and Firebase/external URLs
-  if (method !== "GET" || shouldPassthrough(url)) {
-    event.respondWith(fetch(event.request));
-    return;
+async function cacheFirst(request, cacheName) {
+  const cache = await caches.open(cacheName);
+  const hit = await cache.match(request);
+  if (hit) return hit;
+  const res = await fetch(request);
+  if (res.ok || res.type === "opaque") await cache.put(request, res.clone());
+  return res;
+}
+
+async function networkFirst(request) {
+  const cache = await caches.open(CACHE);
+  try {
+    const res = await fetch(request);
+    if (res.ok && res.type === "basic") await cache.put(request, res.clone());
+    return res;
+  } catch {
+    const hit = await cache.match(request);
+    if (hit) return hit;
+    throw new Error("offline");
+  }
+}
+
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.method !== "GET") return; // let the browser handle it
+  const url = new URL(request.url);
+
+  if (url.origin !== self.location.origin) {
+    if (FONT_HOSTS.includes(url.hostname)) event.respondWith(cacheFirst(request, FONT_CACHE));
+    return; // Firebase & everything else: not intercepted
   }
 
-  // For local app assets: network-first with cache fallback
-  // (ensures fresh builds always load, offline falls back to cache)
-  event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        // Only cache successful, same-origin responses
-        if (
-          response.ok &&
-          response.type === "basic" &&
-          !url.includes("hot-update")
-        ) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return response;
-      })
-      .catch(async () => {
-        // Network failed → try cache
-        const cached = await caches.match(event.request);
-        if (cached) return cached;
-        // Nothing cached either — return offline fallback for navigation
-        if (event.request.mode === "navigate") {
-          const indexCache = await caches.match("/index.html");
-          if (indexCache) return indexCache;
-        }
-        // Give up
-        return new Response("Offline", { status: 503 });
-      }),
-  );
+  if (request.mode === "navigate") {
+    event.respondWith(networkFirstNavigation(request));
+    event.waitUntil(refreshPrecache());
+    return;
+  }
+  if (url.pathname === "/sw-precache.json") return;
+  if (url.pathname.startsWith("/assets/")) {
+    event.respondWith(cacheFirst(request, CACHE));
+    return;
+  }
+  event.respondWith(networkFirst(request));
 });

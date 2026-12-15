@@ -12,9 +12,9 @@ import {
   X,
   Scan,
 } from "lucide-react";
-import { useLiveQuery } from "dexie-react-hooks";
-import { db, addProduct, updateProduct, deleteProduct } from "@/lib/db";
-import { formatCurrency } from "@/lib/utils";
+import { addProduct, updateProduct, deleteProduct, setProductStock, isLowStock as isLow, ValidationError } from "@/lib/db";
+import { formatCurrency, sumMoney } from "@/lib/utils";
+import { useProducts } from "@/hooks/useData";
 import { toast } from "sonner";
 import { SelectField } from "@/components/ui/select-field";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -60,7 +60,8 @@ const emptyForm = {
 
 export default function Products() {
   const { t } = useLanguage();
-  const productsRaw = useLiveQuery(() => db.products.toArray(), []);
+  // Live products with stock computed from opening stock + sales/purchases/adjustments.
+  const productsRaw = useProducts();
   const products = useMemo(() => {
     const all = [...(productsRaw ?? [])];
     all.sort(
@@ -77,11 +78,13 @@ export default function Products() {
   const loading = productsRaw === undefined;
   const [showScanner, setShowScanner] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
+  /** Stock shown when the edit form opened — only a real change is recorded. */
+  const [stockAtEditStart, setStockAtEditStart] = useState<number | null>(null);
 
   const filtered = products.filter((p) => {
     const matchesSearch =
       p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.sku.toLowerCase().includes(search.toLowerCase());
+      (p.sku ?? "").toLowerCase().includes(search.toLowerCase());
     if (!matchesSearch) return false;
     if (filterCategory && p.category !== filterCategory) return false;
     return true;
@@ -93,19 +96,38 @@ export default function Products() {
       toast.error("Product name is required");
       return;
     }
-    if (editingId) {
-      await updateProduct(editingId, form);
-      toast.success("Product updated");
-    } else {
-      await addProduct({ ...form, isActive: true });
-      toast.success("Product added");
+    if (form.price < 0 || form.costPrice < 0 || form.minStock < 0) {
+      toast.error("Prices and minimum stock cannot be negative");
+      return;
     }
-    closeForm();
+    if (!Number.isFinite(form.stock)) {
+      toast.error("Invalid stock quantity");
+      return;
+    }
+    try {
+      if (editingId) {
+        const { stock, ...details } = form;
+        await updateProduct(editingId, details);
+        // Stock is derived from history: a changed count is saved as an
+        // adjustment entry (so sales on other phones are never overwritten).
+        if (stockAtEditStart !== null && stock !== stockAtEditStart) {
+          await setProductStock(editingId, stock, "Stock count (edit)");
+        }
+        toast.success("Product updated");
+      } else {
+        await addProduct({ ...form, isActive: true });
+        toast.success("Product added");
+      }
+      closeForm();
+    } catch (err) {
+      toast.error(err instanceof ValidationError ? err.message : "Could not save product");
+    }
   }
 
   function closeForm() {
     setShowForm(false);
     setEditingId(null);
+    setStockAtEditStart(null);
     setForm(emptyForm);
   }
 
@@ -127,6 +149,7 @@ export default function Products() {
       minStock: p.minStock,
     });
     setEditingId(p.id);
+    setStockAtEditStart(p.stock);
     setShowForm(true);
   }
 
@@ -138,7 +161,7 @@ export default function Products() {
   async function confirmDeleteProduct() {
     if (!deleteTarget) return;
     await deleteProduct(deleteTarget.id);
-    toast.success("Product deleted");
+    toast.success(`Product deleted — ${t("deleted_to_bin")}`);
     setDeleteTarget(null);
   }
 
@@ -167,10 +190,10 @@ export default function Products() {
     );
   }
 
-  const lowStock = products.filter((p) => p.isActive && p.stock <= p.minStock);
-  const totalValue = products
-    .filter((p) => p.isActive)
-    .reduce((s, p) => s + p.price * p.stock, 0);
+  const lowStock = products.filter(isLow);
+  const totalValue = sumMoney(
+    products.filter((p) => p.isActive).map((p) => p.price * Math.max(0, p.stock)),
+  );
   const filterCategoryOptions = [
     { value: "", label: t("category") },
     ...CATEGORY_OPTIONS,
@@ -503,7 +526,7 @@ export default function Products() {
         ) : (
           <div className="divide-y divide-border">
             {filtered.map((p) => {
-              const isLowStock = p.isActive && p.stock <= p.minStock;
+              const isLowStock = isLow(p);
               const profitMargin =
                 p.price > 0 && p.costPrice > 0
                   ? (((p.price - p.costPrice) / p.costPrice) * 100).toFixed(0)

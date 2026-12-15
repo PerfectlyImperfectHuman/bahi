@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { Lock, Delete } from "lucide-react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
@@ -74,28 +74,68 @@ interface PinLockProps {
   onSuccess: () => void;
 }
 
+// Brute-force protection: after 5 wrong PINs, wait 30 s, doubling per extra
+// miss (max 15 min). Stored so a reload does not reset the counter.
+const ATTEMPTS_KEY = "bahi_pin_attempts";
+const FREE_ATTEMPTS = 5;
+function readAttempts(): { fails: number; lockedUntil: number } {
+  try {
+    const v = JSON.parse(localStorage.getItem(ATTEMPTS_KEY) || "{}");
+    return { fails: Number(v.fails) || 0, lockedUntil: Number(v.lockedUntil) || 0 };
+  } catch {
+    return { fails: 0, lockedUntil: 0 };
+  }
+}
+function writeAttempts(a: { fails: number; lockedUntil: number }) {
+  try {
+    if (a.fails === 0) localStorage.removeItem(ATTEMPTS_KEY);
+    else localStorage.setItem(ATTEMPTS_KEY, JSON.stringify(a));
+  } catch {
+    /* ignore */
+  }
+}
+
 export default function PinLock({ expectedPin, onSuccess }: PinLockProps) {
   const { t } = useLanguage();
   const [pin, setPin] = useState("");
   const [shake, setShake] = useState(false);
+  const [lockedUntil, setLockedUntil] = useState(() => readAttempts().lockedUntil);
+  const [now, setNow] = useState(() => Date.now());
+  const waitSecs = Math.max(0, Math.ceil((lockedUntil - now) / 1000));
+
+  useEffect(() => {
+    if (lockedUntil <= Date.now()) return;
+    const id = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(id);
+  }, [lockedUntil]);
 
   const tryComplete = useCallback(
     (next: string) => {
       if (next.length < 4) return;
       if (next === expectedPin) {
+        writeAttempts({ fails: 0, lockedUntil: 0 });
         onSuccess();
-      } else {
-        toast.error(t("pin_wrong"));
-        setPin("");
-        setShake(true);
-        window.setTimeout(() => setShake(false), 450);
+        return;
       }
+      const prev = readAttempts();
+      const fails = prev.fails + 1;
+      const until =
+        fails >= FREE_ATTEMPTS
+          ? Date.now() + Math.min(15 * 60_000, 30_000 * 2 ** (fails - FREE_ATTEMPTS))
+          : 0;
+      writeAttempts({ fails, lockedUntil: until });
+      setLockedUntil(until);
+      setNow(Date.now());
+      toast.error(t("pin_wrong"));
+      setPin("");
+      setShake(true);
+      window.setTimeout(() => setShake(false), 450);
     },
     [expectedPin, onSuccess, t],
   );
 
   const onDigit = (d: string) => {
-    if (pin.length >= 4) return;
+    if (waitSecs > 0 || pin.length >= 4) return;
     const next = pin + d;
     setPin(next);
     if (next.length === 4) tryComplete(next);
@@ -117,7 +157,11 @@ export default function PinLock({ expectedPin, onSuccess }: PinLockProps) {
           <h1 className="font-display text-xl font-bold text-foreground">
             {t("pin_lock_title")}
           </h1>
-          <p className="text-sm text-muted-foreground">{t("pin_enter")}</p>
+          <p className="text-sm text-muted-foreground">
+            {waitSecs > 0
+              ? `Bohat zyada ghalat koshishen — ${waitSecs}s baad dobara try karein`
+              : t("pin_enter")}
+          </p>
         </div>
 
         <PinDots filled={pin.length} />

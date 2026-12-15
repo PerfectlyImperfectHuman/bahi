@@ -14,8 +14,9 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
-import { useLiveQuery } from "dexie-react-hooks";
-import { db } from "@/lib/db";
+import { useMemo } from "react";
+import { isLowStock } from "@/lib/db";
+import { useProducts } from "@/hooks/useData";
 import { formatCurrency } from "@/lib/utils";
 import { useNavigate } from "react-router-dom";
 
@@ -24,21 +25,18 @@ export function LowStockBanner() {
   const [dismissed, setDismissed] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
-  const lowStock =
-    useLiveQuery(
-      () =>
-        db.products
-          .filter((p) => p.isActive && p.minStock > 0 && p.stock <= p.minStock)
-          .toArray()
-          .then((list) => list.sort((a, b) => a.stock - b.stock)), // worst first
-      [],
-    ) ?? [];
+  // Computed stock (opening + purchases − sales ± adjustments), worst first.
+  const products = useProducts();
+  const lowStock = useMemo(
+    () => (products ?? []).filter(isLowStock).sort((a, b) => a.stock - b.stock),
+    [products],
+  );
 
-  // Re-show banner if new items become low after dismissal
+  // Re-show the banner whenever the number of low items grows again.
   const [lastCount, setLastCount] = useState(0);
-  if (lowStock.length > lastCount) {
+  if (lowStock.length !== lastCount) {
+    if (lowStock.length > lastCount) setDismissed(false);
     setLastCount(lowStock.length);
-    setDismissed(false);
   }
 
   if (dismissed || lowStock.length === 0) return null;

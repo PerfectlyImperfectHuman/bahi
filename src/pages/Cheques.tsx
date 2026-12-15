@@ -21,8 +21,9 @@ import {
   updateChequeStatus,
   clearCheque,
   deleteCheque,
+  ValidationError,
 } from "@/lib/db";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate, sumMoney, parseAmount, todayLocal, dateInputToISO, toLocalDateInput } from "@/lib/utils";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { ChequeStatus, ChequeType } from "@/types";
@@ -72,7 +73,7 @@ const emptyForm = {
   amount: "",
   chequeNo: "",
   bankName: "",
-  chequeDate: new Date().toISOString().split("T")[0],
+  chequeDate: todayLocal(),
   notes: "",
 };
 
@@ -104,24 +105,31 @@ export default function Cheques() {
   const stats = useMemo(() => {
     const all = cheques;
     return {
-      pendingReceived: all
-        .filter((c) => c.type === "received" && c.status === "pending")
-        .reduce((s, c) => s + c.amount, 0),
-      pendingIssued: all
-        .filter((c) => c.type === "issued" && c.status === "pending")
-        .reduce((s, c) => s + c.amount, 0),
+      // "Pending" = not yet settled: still with us or deposited at the bank.
+      pendingReceived: sumMoney(
+        all
+          .filter((c) => c.type === "received" && (c.status === "pending" || c.status === "deposited"))
+          .map((c) => c.amount),
+      ),
+      pendingIssued: sumMoney(
+        all
+          .filter((c) => c.type === "issued" && (c.status === "pending" || c.status === "deposited"))
+          .map((c) => c.amount),
+      ),
       bouncedCount: all.filter((c) => c.status === "bounced").length,
-      clearedThisMonth: all
-        .filter((c) => {
-          if (c.status !== "cleared") return false;
-          const d = new Date(c.updatedAt);
-          const now = new Date();
-          return (
-            d.getMonth() === now.getMonth() &&
-            d.getFullYear() === now.getFullYear()
-          );
-        })
-        .reduce((s, c) => s + c.amount, 0),
+      clearedThisMonth: sumMoney(
+        all
+          .filter((c) => {
+            if (c.status !== "cleared") return false;
+            const d = new Date(c.clearedAt || c.updatedAt);
+            const now = new Date();
+            return (
+              d.getMonth() === now.getMonth() &&
+              d.getFullYear() === now.getFullYear()
+            );
+          })
+          .map((c) => c.amount),
+      ),
     };
   }, [cheques]);
 
@@ -147,8 +155,9 @@ export default function Cheques() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const amt = parseFloat(form.amount);
-    if (!amt || amt <= 0) {
+    if (submitting) return;
+    const amt = parseAmount(form.amount);
+    if (amt === null) {
       toast.error("Enter a valid amount");
       return;
     }
@@ -175,38 +184,38 @@ export default function Cheques() {
         amount: amt,
         chequeNo: form.chequeNo.trim(),
         bankName: form.bankName.trim(),
-        chequeDate: new Date(form.chequeDate).toISOString(),
+        chequeDate: dateInputToISO(form.chequeDate),
         status: "pending",
         notes: form.notes.trim(),
       });
       toast.success("Cheque recorded ✓");
       setShowForm(false);
       setForm(emptyForm);
-    } catch {
-      toast.error("Failed to save cheque");
+    } catch (err) {
+      toast.error(err instanceof ValidationError ? err.message : "Failed to save cheque");
     } finally {
       setSubmitting(false);
     }
   }
 
   async function handleStatusUpdate(id: string, status: ChequeStatus) {
-    if (status === "cleared") {
-      try {
+    try {
+      if (status === "cleared") {
         await clearCheque(id);
         toast.success("Cheque cleared — payment transaction created ✓");
-      } catch {
-        toast.error("Failed to clear cheque");
+      } else {
+        await updateChequeStatus(id, status);
+        toast.success(`Cheque marked as ${status}`);
       }
-    } else {
-      await updateChequeStatus(id, status);
-      toast.success(`Cheque marked as ${status}`);
+    } catch (err) {
+      toast.error(err instanceof ValidationError ? err.message : "Failed to update cheque");
     }
   }
 
   async function confirmDelete() {
     if (!deleteId) return;
     await deleteCheque(deleteId);
-    toast.success("Cheque deleted");
+    toast.success("Cheque deleted — moved to Recycle Bin");
     setDeleteId(null);
   }
 
@@ -505,7 +514,7 @@ export default function Cheques() {
               const cfg = STATUS_CONFIG[cheque.status];
               const isExpanded = expandedId === cheque.id;
               const StatusIcon = cfg.icon;
-              const isPast = new Date(cheque.chequeDate) < new Date();
+              const isPast = toLocalDateInput(cheque.chequeDate) < todayLocal();
               const isActionable =
                 cheque.status === "pending" || cheque.status === "deposited";
 

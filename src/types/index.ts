@@ -182,6 +182,8 @@ export interface Cheque {
   status: ChequeStatus;
   notes: string;
   clearedTransactionId?: string;
+  /** When the cheque was marked cleared. */
+  clearedAt?: string;
   createdAt: string;
   updatedAt: string;
 }

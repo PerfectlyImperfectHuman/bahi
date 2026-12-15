@@ -1,51 +1,66 @@
-# Bahi — Project Context
+# Bahi — Project Context (short version)
+
+For the full audit, design decisions and roadmap read **AUDIT_AND_ROADMAP.md**.
 
 ## What this is
-Pakistani shop management PWA. React + TypeScript + Tailwind + Dexie.js (IndexedDB).
-Two modes: Kiryana (simple udhar/khata) and Pro (full POS + inventory).
-GitHub: PerfectlyImperfectHuman/shop-management-system
+An offline-first shop management app (digital bahi khata) for Pakistani shops.
+It runs as a PWA (web, hosted on Vercel) and as an Android app (Capacitor 8).
+There are three modes, all on the same data: **Simple**, then **Pro**, then **Advanced**
+(see `src/lib/modeConfig.ts`).
+
 Live: shop-management-software.vercel.app
 
 ## Stack
-React 18, TypeScript, Tailwind CSS, Dexie.js (IndexedDB - all data stored on device),
-React Router 7, Radix UI, Framer Motion, Recharts, Sonner (toasts), Lucide icons
+React 18, TypeScript (strict), Vite 5, Tailwind, Dexie 4 (IndexedDB), Firebase 12
+(Auth and Firestore, for optional cloud sync), Capacitor 8, Radix UI, Framer Motion,
+Recharts, Sonner, React Router 7. Tests use Vitest and fake-indexeddb.
 
-## Key files
-- src/lib/db.ts — all database logic (Dexie/IndexedDB)
-- src/lib/utils.ts — helpers (formatCurrency, formatDate etc.)
-- src/types/index.ts — TypeScript interfaces (Customer, Transaction, Product, Settings)
-- src/pages/ — one file per page
-- src/components/Layout.tsx — navigation shell, sidebar, bottom nav
-- src/components/BarcodeScanner.tsx — camera barcode scanner
-- src/App.tsx — routing, first-run check, loading state
-- src/index.css — CSS variables / design tokens
+## Commands
+- `npm run dev`: dev server
+- `npm test`: unit tests (money, stock, ledger, backup, sync rules)
+- `npm run typecheck`: TypeScript check
+- `npm run build`: production build (also writes `dist/sw-precache.json`)
+- `npm run apk`: build, then `cap sync android`
 
-## Database (Dexie/IndexedDB - offline, on device)
-Tables: customers, transactions, settings, products
-Settings id is always "default"
-Transaction types: "credit" (udhar), "payment" (wapsi), "sale" (cash sale)
+## Architecture (where things live)
 
-## What's already built
-- Customer management with credit limits
-- Transaction ledger with running balance
-- Barcode scanner (BarcodeDetector API + manual fallback)
-- Daily close report with opening cash
-- PWA offline support + service worker
-- Settings page with dark mode + data export/import
-- Product inventory management
-- POS sale page with cart
-- First-run shop type selector (kiryana vs pro)
-- Print receipts (80mm thermal)
-- WhatsApp balance message to customer
+**`src/data/`** is the only code that writes to the database:
+- `schema.ts`: Dexie schema and versions. Never edit an old `version()` block.
+- `core.ts`: `writeTx` (atomic write plus outbox row), validators, Recycle Bin helper.
+- `ledger.ts`: balances, dashboard stats, daily summary and profit. This is the single source of truth.
+- `inventory.ts`: stock is derived as opening + purchases − sales ± adjustments.
+- `transactions.ts`, `parties.ts`, `kists.ts`, `cheques.ts`: domain operations.
+- `trash.ts`: the Recycle Bin.
+- `backup.ts`: export, import (merge or replace), safety snapshots and delete-all.
+- `remote.ts`: applying cloud changes and account linking. It has no Firebase imports, so it can be tested.
 
-## Settings object shape
-{ id, currency, shopName, ownerName, phone, address, 
-  autoBackup, darkMode, language, taxRate, receiptFooter, shopType }
+**`src/lib/db.ts`** is a facade that re-exports the data layer. Pages import from `@/lib/db`.
 
-## Pending features (priority order)
-1. Urdu/English language toggle
-2. Expense tracking in Daily Close
-3. Supplier ledger (what shopkeeper owes suppliers)
-4. Cloud sync via Supabase
-5. 58mm thermal printer CSS mode
-6. Daily WhatsApp summary to owner
+**`src/lib/syncService.ts`** is the Firestore sync engine:
+- It flushes the outbox to Firestore.
+- It runs incremental listeners.
+- It publishes sync status.
+
+**`src/hooks/useData.ts`** has live hooks: products with stock, customers and suppliers with balances, and sync status.
+
+**`src/contexts/`**:
+- `ModeContext`: the only holder of the mode.
+- `LanguageContext`: language (en/ur) and printer width.
+
+## Rules
+1. Never write `db.<table>.put/delete` from a page. Use a data-layer function, so the sync outbox and the Recycle Bin stay correct.
+2. Never store stock or balances. Derive them using `ledger.ts` and `inventory.ts`.
+3. Dates:
+   - Never use `toISOString().split("T")[0]` or `new Date("YYYY-MM-DD")`.
+   - Use `todayLocal`, `dateInputToISO`, `startOfLocalDay` and the other helpers in `utils.ts`. Pakistan is UTC+5.
+4. Money:
+   - Parse with `parseAmount`.
+   - Sum with `sumMoney`.
+   - Round with `roundMoney`.
+5. Deleting anything goes to the Recycle Bin, which is restorable for 60 days.
+
+## Firestore layout
+- `users/{uid}/{table}/{id}`: each document is `{ ...record, _updatedAt, _updatedBy, _deleted }`.
+- `shops/{uid}/private/recovery` and `recoveryLookup/{sha256(phone)}`: PIN recovery.
+- `backups/{uid}/tables/*`: legacy and read-only. It can be merged from Settings.
+- The rules are in `firestore.rules`. They must be deployed.

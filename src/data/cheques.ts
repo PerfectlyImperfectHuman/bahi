@@ -73,7 +73,7 @@ export async function clearCheque(chequeId: string): Promise<void> {
     }
     await putRecord(
       "cheques",
-      asRec(stripUndefined({ ...cheque, status: "cleared", clearedTransactionId: txnId, updatedAt: nowIso() })),
+      asRec(stripUndefined({ ...cheque, status: "cleared", clearedTransactionId: txnId, clearedAt: nowIso(), updatedAt: nowIso() })),
     );
   });
 }
