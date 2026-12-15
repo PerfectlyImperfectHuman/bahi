@@ -173,7 +173,7 @@ export default function App() {
                   <Route path="/products" element={<Products />} />
                   <Route path="/settings" element={<SettingsPage />} />
 
-                  {/* ── Pro mode and above ────────────────────────────────── */}
+                  {/* ── Advanced mode and above ─────────────────────────────── */}
                   <Route
                     path="/suppliers"
                     element={
@@ -215,7 +215,7 @@ export default function App() {
                     }
                   />
 
-                  {/* ── Advanced mode only ────────────────────────────────── */}
+                  {/* ── Pro mode only (top tier) ────────────────────────────── */}
                   <Route
                     path="/reports"
                     element={

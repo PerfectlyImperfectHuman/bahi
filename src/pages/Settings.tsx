@@ -503,7 +503,7 @@ export default function SettingsPage() {
         />
 
         <div className="space-y-3">
-          {(["simple", "pro", "advanced"] as AppMode[]).map((m) => (
+          {(["simple", "advanced", "pro"] as AppMode[]).map((m) => (
             <ModeSelectorCard
               key={m}
               info={MODE_INFO[m]}

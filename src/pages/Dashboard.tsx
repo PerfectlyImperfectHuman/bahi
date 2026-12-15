@@ -21,7 +21,8 @@ function signOf(type: Transaction["type"]): "+" | "-" | "" {
 export default function Dashboard() {
   const t = useT();
   const { mode } = useMode();
-  const isPro = modeIncludes(mode, "pro");
+  // Suppliers / POS widgets start at the Advanced (middle) tier.
+  const isPro = modeIncludes(mode, "advanced");
   const stats = useLiveQuery(() => getDashboardStats(), []);
   const settingsRow = useLiveQuery(() => db.settings.get("default"), []);
   const recent = useLiveQuery(async () => {
@@ -60,7 +61,7 @@ export default function Dashboard() {
     { label: t("give_credit"), sublabel: "Udhar", icon: ArrowUpRight, action: () => navigate("/new-transaction?type=credit"), color: "bg-destructive text-destructive-foreground" },
     { label: t("take_payment"), sublabel: "Wapsi", icon: ArrowDownRight, action: () => navigate("/new-transaction?type=payment"), color: "bg-success text-success-foreground" },
     { label: t("add_customer"), sublabel: "New", icon: Users, action: () => navigate("/customers"), color: "bg-primary text-primary-foreground" },
-    // Suppliers is a Pro feature; Simple mode gets the (always available) products shortcut.
+    // Suppliers is an Advanced+ feature; Simple mode gets the (always available) products shortcut.
     ...(isPro
       ? [{ label: t("suppliers"), sublabel: "Mujhe dena", icon: Truck, action: () => navigate("/suppliers"), color: "bg-info text-info-foreground" }]
       : [{ label: t("add_product"), sublabel: "Inventory", icon: Package, action: () => navigate("/products"), color: "bg-info text-info-foreground" }]

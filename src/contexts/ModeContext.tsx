@@ -1,6 +1,6 @@
 /**
- * ModeContext — the ONE source of truth for the app mode (Simple / Pro /
- * Advanced). Previously LanguageContext kept its own copy, so choosing "Pro"
+ * ModeContext — the ONE source of truth for the app mode (Simple / Advanced /
+ * Pro). Previously LanguageContext kept its own copy, so choosing "Pro"
  * on first run left routes locked until the app was reloaded.
  */
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react";

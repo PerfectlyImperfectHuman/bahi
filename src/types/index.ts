@@ -127,6 +127,11 @@ export interface Settings {
   pinCode: string;
   /** ISO time of the last backup file export (used for backup reminders). */
   lastExportAt?: string;
+  /**
+   * Meaning of shopType. Missing/1 = old order (simple < pro < advanced);
+   * 2 = current order (simple < advanced < pro). See migrateModeScheme().
+   */
+  modeScheme?: number;
 }
 
 export type KistFrequency = "weekly" | "biweekly" | "monthly";

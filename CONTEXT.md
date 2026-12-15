@@ -5,8 +5,9 @@ For the full audit, design decisions and roadmap read **AUDIT_AND_ROADMAP.md**.
 ## What this is
 An offline-first shop management app (digital bahi khata) for Pakistani shops.
 It runs as a PWA (web, hosted on Vercel) and as an Android app (Capacitor 8).
-There are three modes, all on the same data: **Simple**, then **Pro**, then **Advanced**
-(see `src/lib/modeConfig.ts`).
+There are three modes, all on the same data: **Simple**, then **Advanced**, then **Pro** (top tier)
+(see `src/lib/modeConfig.ts`). Settings rows carry `modeScheme: 2`; rows and backup files
+without it use the old order and are translated by `migrateModeScheme()` in `src/data/settings.ts`.
 
 Live: shop-management-software.vercel.app
 

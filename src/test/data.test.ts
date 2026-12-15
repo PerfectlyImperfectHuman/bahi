@@ -414,3 +414,41 @@ describe("aggregates", () => {
     expect(profitOf({ ...base, type: "payment", amount: 500 }).revenue).toBe(0);
   });
 });
+
+describe("tier order migration (Pro is the top tier)", () => {
+  it("swaps old stored modes once so each shop keeps its features", async () => {
+    // Old scheme: "pro" was the middle tier, "advanced" the top tier.
+    await db.settings.put({ ...(await initSettings()), shopType: "pro", modeScheme: undefined });
+    let s = await initSettings();
+    expect(s.shopType).toBe("advanced");
+    expect(s.modeScheme).toBe(2);
+    // Running again must not swap back.
+    s = await initSettings();
+    expect(s.shopType).toBe("advanced");
+
+    await db.settings.put({ ...s, shopType: "advanced", modeScheme: undefined });
+    expect((await initSettings()).shopType).toBe("pro");
+
+    await db.settings.put({ ...s, shopType: "kiryana", modeScheme: undefined });
+    expect((await initSettings()).shopType).toBe("simple");
+  });
+
+  it("fresh installs and new writes use the current scheme", async () => {
+    await db.settings.clear();
+    const s = await initSettings();
+    expect(s.modeScheme).toBe(2);
+    await updateSettings({ shopType: "pro" });
+    expect((await initSettings()).shopType).toBe("pro");
+  });
+
+  it("translates the mode in old backup files, not in new ones", async () => {
+    await updateSettings({ shopName: "My Shop", shopType: "simple" });
+    const oldFile = JSON.stringify({ version: 6, settings: [{ id: "default", shopName: "Old", shopType: "advanced" }] });
+    await applyImport(parseBackup(oldFile), "replace");
+    expect((await initSettings()).shopType).toBe("pro");
+
+    const newFile = JSON.stringify({ version: 7, settings: [{ id: "default", shopName: "New", shopType: "advanced", modeScheme: 2 }] });
+    await applyImport(parseBackup(newFile), "replace");
+    expect((await initSettings()).shopType).toBe("advanced");
+  });
+});

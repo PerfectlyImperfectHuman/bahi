@@ -21,13 +21,15 @@ Branch: `claude/affectionate-sagan-pmt5dj`.
 
 **Stack.** React 18, TypeScript, Vite 5, Tailwind 3, Dexie 4 (IndexedDB), Firebase 12 (Auth and Firestore), Radix, framer-motion, recharts, sonner, react-router 7 (BrowserRouter), lucide.
 
-**Modes**, defined in `src/lib/modeConfig.ts` and stored in `settings.shopType`; the legacy value `"kiryana"` means Simple:
+**Modes**, defined in `src/lib/modeConfig.ts` and stored in `settings.shopType`; the legacy value `"kiryana"` means Simple. Originally the order was Simple < Pro < Advanced. At the owner's request it is now:
 
 | Mode | Rank | Features |
 |---|---|---|
 | Simple | 0 | Dashboard, customers and udhar, products, payments, settings |
-| Pro | 1 | Adds suppliers, POS, transaction history, daily close |
-| Advanced | 2 | Adds reports (P&L) and cheques |
+| Advanced | 1 | Adds suppliers, POS, transaction history, daily close |
+| Pro (top tier) | 2 | Adds reports (P&L) and cheques |
+
+Migration: `settings.modeScheme` marks the new meaning (2). On boot, `initSettings()` runs `migrateModeScheme()` once: an old stored `"pro"` becomes `"advanced"` and an old `"advanced"` becomes `"pro"`, so every shop keeps exactly its features. Imported backup files (and the legacy cloud backup) without `modeScheme: 2` are translated the same way. Settings are device-local and never synced, so there is no cross-device double swap. Phones still on an older app version will show the old labels until updated.
 
 **Pages** (`src/pages`):
 - Dashboard
@@ -225,7 +227,7 @@ Severity tags:
 
 | Page | Changes |
 |---|---|
-| App boot | Requests persistent storage, takes the daily snapshot, purges old trash, lazy-loads Pro and Advanced screens, starts sync from the auth state, and handles account mismatch. |
+| App boot | Requests persistent storage, takes the daily snapshot, purges old trash, lazy-loads Advanced and Pro screens, starts sync from the auth state, and handles account mismatch. |
 | Mode | One `ModeContext`; FirstRun uses it. Dashboard and NewTransaction use rank checks (`modeIncludes`). |
 | Dashboard | Correct greeting and supplier names. Signs: `+` for udhar or purchase, `−` for payment, none for a sale. Simple mode gets a Products shortcut. |
 | NewTransaction | Udhar is a **plain amount or a product cart**. Local dates. One atomic record with items. Live balances and credit-limit warning. Double-tap guard. |
@@ -268,7 +270,7 @@ Severity tags:
 ### 3.6 Verification done
 
 - `npm run typecheck`: 0 errors.
-- `npm test`: 39 tests pass. They also pass in the `Asia/Karachi` and `America/New_York` time zones. They cover:
+- `npm test`: 45 tests pass. They also pass in the `Asia/Karachi` and `America/New_York` time zones. They cover:
   - money and dates;
   - balances;
   - stock derivation, including delete/restore and migration;
@@ -339,7 +341,7 @@ Severity tags:
 12. **Time zone.** Day boundaries use the device time zone. That is correct for Pakistan; if an owner's phone is set to another zone, days shift.
 13. **Revenue definition.** Reports treat sales and udhar entries as revenue (accrual).
     - A plain udhar entry that was a cash loan, not goods, inflates revenue.
-    - Consider an "udhar type" (goods / cash loan) in Advanced mode.
+    - Consider an "udhar type" (goods / cash loan) in Pro mode.
 14. **More tests:**
     - component tests for NewTransaction, POS and Settings import;
     - a Playwright E2E run in CI (the smoke script is easy to add).
@@ -365,7 +367,7 @@ Keep one data model and gate features by tier in `modeConfig.ts`. Each feature s
 - Big-font / elderly mode and full Urdu.
 - Contacts import for customers.
 
-### Pro: kiryana, general store
+### Advanced (middle tier): kiryana, general store
 
 - POS with barcode, quick-add favourites, held carts, returns and refunds (negative sale with items).
 - Purchases with items, so stock-in comes from supplier bills.
@@ -375,7 +377,7 @@ Keep one data model and gate features by tier in `modeConfig.ts`. Each feature s
 - Staff accounts with roles (cashier cannot delete or see profit). This needs `shopId` membership in Firestore rules.
 - JazzCash / Easypaisa / Raast payment recording, and QR display for customers to pay.
 
-### Advanced: pharmacy, electronics, wholesale
+### Pro (top tier): pharmacy, electronics, wholesale
 
 - Batch and expiry tracking (pharmacy). Serial / IMEI tracking (electronics).
 - Multiple price lists (retail and wholesale). Units with conversion (carton = 12 pcs).
@@ -387,7 +389,7 @@ Keep one data model and gate features by tier in `modeConfig.ts`. Each feature s
 
 ### Business model
 
-- Simple stays free. Pro and Advanced become a subscription.
+- Simple stays free. Advanced and Pro become a subscription.
 - The tier is checked from the account. Use a Firestore doc written by a backend or RevenueCat, never trusted from the device.
 - Cloud sync is free in all tiers, because it is the data-safety feature.
 
@@ -395,10 +397,6 @@ Keep one data model and gate features by tier in `modeConfig.ts`. Each feature s
 
 ## 6. Open decisions for the owner
 
-- **Tier order.**
-  - The code ranks **Simple < Pro < Advanced**, so Advanced is the top tier.
-  - The request listed "simple, advanced and pro", which may mean Pro should be the top tier.
-  - The order was not changed because `shopType` values are stored on devices.
-  - Renaming is cheap if the stored keys stay the same: only change labels in `MODE_INFO` and FirstRun. Swapping which features each key unlocks needs a small migration.
+- **Tier order: decided.** Pro is the top tier (Simple < Advanced < Pro). Done with a one-time migration; see section 1.
 - **Kist "add as udhar".** It is checked by default. Confirm this matches how shops use kists.
 - **Hosting of the Android app.** Its web files come from the APK, not Vercel. Each release needs `npm run apk` and a new build in Android Studio.

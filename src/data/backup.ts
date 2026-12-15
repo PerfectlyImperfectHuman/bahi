@@ -15,7 +15,7 @@ import {
   setMeta,
   ValidationError,
 } from "./core";
-import { DEFAULT_SETTINGS, updateSettings } from "./settings";
+import { DEFAULT_SETTINGS, migrateModeScheme, updateSettings } from "./settings";
 
 // ── Backup: export / import ──────────────────────────────────────────────────
 
@@ -192,7 +192,9 @@ export async function applyImport(preview: ImportPreview, mode: "merge" | "repla
       }
     }
     // Settings: replace restores shop details; merge only fills defaults. PIN always kept.
-    const incomingSettings = preview.data.settings?.[0];
+    // Old backup files store shopType in the old tier order — translate it.
+    const rawSettings = preview.data.settings?.[0];
+    const incomingSettings = rawSettings ? migrateModeScheme(rawSettings) : undefined;
     if (incomingSettings) {
       const current = (await db.settings.get("default")) ?? DEFAULT_SETTINGS;
       const shouldApply = mode === "replace" || current.shopName === DEFAULT_SETTINGS.shopName;

@@ -27,14 +27,16 @@ import type { StringKey } from "@/lib/i18n";
 // ─── Mode type ────────────────────────────────────────────────────────────────
 
 /**
- * Modes ordered from least to most capable.
+ * Modes ordered from least to most capable: Simple < Advanced < Pro.
+ * (Until settings modeScheme 2 the stored keys meant Simple < Pro < Advanced;
+ * initSettings() swaps old stored values so every shop keeps its features.)
  * The numeric rank is used to check "does mode X include feature Y?"
  * without needing a lookup table or switch statement.
  */
 export const MODE_RANK = {
   simple: 0,
-  pro: 1,
-  advanced: 2,
+  advanced: 1,
+  pro: 2,
 } as const;
 
 export type AppMode = keyof typeof MODE_RANK;
@@ -110,27 +112,27 @@ export const ALL_FEATURES: FeatureConfig[] = [
     minMode: "simple",
   },
 
-  // ── Pro ────────────────────────────────────────────────────────────────────
+  // ── Advanced (middle tier) ────────────────────────────────────────────────────────────────────
   {
     key: "suppliers",
     to: "/suppliers",
     icon: Truck,
     labelKey: "nav_suppliers",
-    minMode: "pro",
+    minMode: "advanced",
   },
   {
     key: "pos",
     to: "/sale",
     icon: ShoppingCart,
     labelKey: "nav_pos",
-    minMode: "pro",
+    minMode: "advanced",
   },
   {
     key: "transactions",
     to: "/transactions",
     icon: History,
     labelKey: "nav_history",
-    minMode: "pro",
+    minMode: "advanced",
     sidebarOnly: true,
   },
   {
@@ -138,16 +140,16 @@ export const ALL_FEATURES: FeatureConfig[] = [
     to: "/daily-close",
     icon: ClipboardCheck,
     labelKey: "nav_daily_close",
-    minMode: "pro",
+    minMode: "advanced",
   },
 
-  // ── Advanced ───────────────────────────────────────────────────────────────
+  // ── Pro (top tier) ───────────────────────────────────────────────────────────────
   {
     key: "reports",
     to: "/reports",
     icon: BarChart3,
     labelKey: "nav_reports",
-    minMode: "advanced",
+    minMode: "pro",
     sidebarOnly: true,
   },
   {
@@ -155,7 +157,7 @@ export const ALL_FEATURES: FeatureConfig[] = [
     to: "/cheques",
     icon: Banknote,
     labelKey: "nav_cheques",
-    minMode: "advanced",
+    minMode: "pro",
     sidebarOnly: true,
   },
 ];
@@ -176,8 +178,8 @@ export function getSidebarFeatures(mode: AppMode): FeatureConfig[] {
 export function getBottomNavFeatures(mode: AppMode): FeatureConfig[] {
   const BOTTOM_NAV_KEYS: Record<AppMode, string[]> = {
     simple: ["dashboard", "customers", "new_transaction", "settings"],
-    pro: ["dashboard", "customers", "new_transaction", "pos", "daily_close"],
     advanced: ["dashboard", "customers", "new_transaction", "pos", "daily_close"],
+    pro: ["dashboard", "customers", "new_transaction", "pos", "daily_close"],
   };
 
   const allowedKeys = BOTTOM_NAV_KEYS[mode];
@@ -237,9 +239,9 @@ export const MODE_INFO: Record<AppMode, ModeInfo> = {
       "Settings",
     ],
   },
-  pro: {
-    mode: "pro",
-    label: "Pro",
+  advanced: {
+    mode: "advanced",
+    label: "Advanced",
     tagline: "Poori dukan manage karein",
     audience: "Kiryana store · General store",
     colorClasses:
@@ -252,15 +254,15 @@ export const MODE_INFO: Record<AppMode, ModeInfo> = {
       "Daily Close",
     ],
   },
-  advanced: {
-    mode: "advanced",
-    label: "Advanced",
+  pro: {
+    mode: "pro",
+    label: "Pro",
     tagline: "Business-level tools",
     audience: "Pharmacy · Electronics · Wholesale",
     colorClasses:
       "text-violet-700 bg-violet-50 border-violet-200 dark:bg-violet-950/30 dark:text-violet-400 dark:border-violet-800",
     features: [
-      "Everything in Pro, plus:",
+      "Everything in Advanced, plus:",
       "Reports & Analytics",
       "Cheque Management",
     ],

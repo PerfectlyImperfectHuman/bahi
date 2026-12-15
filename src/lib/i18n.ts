@@ -245,7 +245,7 @@ const en = {
   language_urdu: "اردو",
   shop_mode: "Shop Mode",
   shop_mode_kiryana: "Kiryana / Khata",
-  shop_mode_pro: "Pro / POS",
+  shop_mode_pro: "Pro",
   shop_mode_kiryana_desc: "Simple udhar tracking — no products needed",
   shop_mode_pro_desc: "Full POS with barcode + inventory",
   printer_width: "Receipt Printer",
