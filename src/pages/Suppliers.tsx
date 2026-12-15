@@ -1,62 +1,52 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { motion } from "framer-motion";
 import { Plus, Search, Phone, Edit2, Trash2, ChevronRight, X, Truck } from "lucide-react";
-import { useLiveQuery } from "dexie-react-hooks";
-import { db, addSupplier, updateSupplier, deleteSupplier } from "@/lib/db";
-import { formatCurrency } from "@/lib/utils";
+import { addSupplier, updateSupplier, deleteSupplier, ValidationError } from "@/lib/db";
+import { formatCurrency, sumMoney } from "@/lib/utils";
+import { useSuppliersWithBalance, type SupplierWithBalance } from "@/hooks/useData";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { useT } from "@/contexts/LanguageContext";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { Supplier } from "@/types";
 
-interface SupplierWithBalance extends Supplier { balance: number; }
 
 const emptyForm = { name: "", phone: "", address: "", notes: "", openingBalance: 0 };
 
 export default function Suppliers() {
   const t = useT();
   const navigate = useNavigate();
-  const suppliersRaw = useLiveQuery(() => db.suppliers.toArray(), []);
-  const transactionsRaw = useLiveQuery(() => db.transactions.toArray(), []);
-  const suppliers = useMemo((): SupplierWithBalance[] => {
-    const list = suppliersRaw ?? [];
-    const txns = transactionsRaw ?? [];
-    return list.map(s => {
-      const opening = s.openingBalance || 0;
-      const bal = txns
-        .filter(tr => tr.supplierId === s.id)
-        .reduce((b, tr) => {
-          if (tr.type === "purchase") return b + tr.amount;
-          if (tr.type === "supplier_payment") return b - tr.amount;
-          return b;
-        }, opening);
-      return { ...s, balance: bal };
-    });
-  }, [suppliersRaw, transactionsRaw]);
+  const suppliersLive = useSuppliersWithBalance();
+  const suppliers = suppliersLive ?? [];
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
-  const loading = suppliersRaw === undefined || transactionsRaw === undefined;
+  const loading = suppliersLive === undefined;
   const [deleteTarget, setDeleteTarget] = useState<SupplierWithBalance | null>(null);
 
   const filtered = suppliers.filter(s => {
     const q = search.toLowerCase();
-    return s.name.toLowerCase().includes(q) || s.phone.includes(search);
+    return s.name.toLowerCase().includes(q) || (s.phone ?? "").includes(search);
   });
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!form.name.trim()) { toast.error(t("required")); return; }
-    if (editingId) {
-      await updateSupplier(editingId, { ...form, openingBalance: Number(form.openingBalance) || 0 });
-      toast.success(t("supplier_updated"));
-    } else {
-      await addSupplier({ ...form, isActive: true, openingBalance: Number(form.openingBalance) || 0 });
-      toast.success(t("supplier_added"));
+    const opening = Number(form.openingBalance) || 0;
+    if (opening < 0) { toast.error("Opening balance cannot be negative"); return; }
+    try {
+      if (editingId) {
+        await updateSupplier(editingId, { ...form, openingBalance: opening });
+        toast.success(t("supplier_updated"));
+      } else {
+        await addSupplier({ ...form, isActive: true, openingBalance: opening });
+        toast.success(t("supplier_added"));
+      }
+      closeForm();
+    } catch (err) {
+      toast.error(err instanceof ValidationError ? err.message : "Error");
     }
-    closeForm();
   }
 
   function closeForm() { setShowForm(false); setEditingId(null); setForm(emptyForm); }
@@ -70,7 +60,7 @@ export default function Suppliers() {
   async function confirmDeleteSupplier() {
     if (!deleteTarget) return;
     await deleteSupplier(deleteTarget.id);
-    toast.success(t("supplier_deleted"));
+    toast.success(`${t("supplier_deleted")} — ${t("deleted_to_bin")}`);
     setDeleteTarget(null);
   }
 
@@ -78,7 +68,7 @@ export default function Suppliers() {
     return <div className="flex items-center justify-center h-64"><div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" /></div>;
   }
 
-  const totalToPay = suppliers.reduce((s, sup) => s + Math.max(0, sup.balance), 0);
+  const totalToPay = sumMoney(suppliers.map(sup => Math.max(0, sup.balance)));
 
   return (
     <div className="space-y-5 animate-fade-in">

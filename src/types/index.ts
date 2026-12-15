@@ -31,7 +31,14 @@ export interface Product {
   sku: string;
   price: number;
   costPrice: number;
+  /**
+   * Current stock. NOTE: on stored records this is legacy/compat only — the
+   * real current stock is COMPUTED (see src/data/inventory.ts). Objects
+   * returned by getProductsWithStock()/useProducts() have it filled in.
+   */
   stock: number;
+  /** Stock when the product was added (or when stock tracking was migrated). */
+  openingStock?: number;
   unit: string;
   minStock: number;
   isActive: boolean;
@@ -46,18 +53,43 @@ export type TransactionType =
   | "purchase"
   | "supplier_payment";
 
+/**
+ * One product line on a sale / udhar / purchase.
+ * Name and prices are copied at the time of the entry so receipts and profit
+ * reports stay correct even if the product is later edited or deleted.
+ */
+export interface TxnItem {
+  productId: string;
+  name: string;
+  qty: number;
+  unitPrice: number;
+  /** Cost price per unit at time of sale (for profit). 0 if unknown. */
+  costPrice: number;
+  unit?: string;
+}
+
 export interface Transaction {
   id: string;
+  /** Customer id for credit/payment (and optionally sale). "" when none. */
   customerId: string;
   supplierId?: string;
   partyType?: "customer" | "supplier";
   type: TransactionType;
+  /** Final amount (after discount and tax). Always > 0. */
   amount: number;
   description: string;
+  /** When the entry happened (ISO timestamp, user-chosen day). */
   date: string;
+  /** Product lines. Stock is moved per item and reversed on delete. */
+  items?: TxnItem[];
+  discount?: number;
+  tax?: number;
+  receiptNo?: string;
+  /** Legacy single-product fields (pre-v7 data). Still honoured for stock reversal. */
   productId?: string;
   quantity?: number;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface Expense {
@@ -67,6 +99,7 @@ export interface Expense {
   amount: number;
   note: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface Settings {
@@ -92,6 +125,8 @@ export interface Settings {
   printerWidth: "58mm" | "80mm";
   pinEnabled: boolean;
   pinCode: string;
+  /** ISO time of the last backup file export (used for backup reminders). */
+  lastExportAt?: string;
 }
 
 export type KistFrequency = "weekly" | "biweekly" | "monthly";
@@ -109,6 +144,7 @@ export interface KistPlan {
   description: string;
   status: KistStatus;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface KistInstallment {
@@ -122,6 +158,7 @@ export interface KistInstallment {
   paidDate?: string;
   transactionId?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export type ChequeStatus =
@@ -163,4 +200,26 @@ export interface DailySummary {
   purchaseCount: number;
   supplierPaymentCount: number;
   expenseCount: number;
+}
+
+/** A deleted item kept in the Recycle Bin so it can be restored. */
+export interface TrashEntry {
+  id: string;
+  kind: "customer" | "supplier" | "product" | "transaction" | "expense" | "cheque" | "kist";
+  label: string;
+  deletedAt: string;
+  /** Every record removed by the delete, so restore puts all of them back. */
+  records: { table: string; data: Record<string, unknown> }[];
+}
+
+/** Manual stock change (count correction, damage, received without a bill…). */
+export interface StockAdjustment {
+  id: string;
+  productId: string;
+  /** + adds stock, − removes stock */
+  delta: number;
+  reason: string;
+  date: string;
+  createdAt: string;
+  updatedAt?: string;
 }

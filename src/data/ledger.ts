@@ -1,0 +1,156 @@
+/**
+ * ledger.ts — balances, profit and day summaries. PURE functions over records:
+ * every page computes money the same way by calling these.
+ */
+import type { DailySummary, Expense, Transaction, TransactionType } from "@/types";
+import { roundMoney, sumMoney, startOfLocalDay, endOfLocalDay, isWithin } from "@/lib/utils";
+import { db } from "./schema";
+import { withComputedStock, isLowStock } from "./inventory";
+
+// ── Balances (single source of truth — every page must use these) ───────────
+
+/** Customer balance: positive = customer owes the shop; negative = advance. */
+export function customerBalanceOf(txns: Transaction[]): number {
+  let cents = 0;
+  for (const t of txns) {
+    if (t.type === "credit") cents += Math.round(t.amount * 100);
+    else if (t.type === "payment") cents -= Math.round(t.amount * 100);
+  }
+  return cents / 100;
+}
+
+/** Balance per customer id from a list of all transactions. */
+export function customerBalanceMap(txns: Transaction[]): Map<string, number> {
+  const cents = new Map<string, number>();
+  for (const t of txns) {
+    if (!t.customerId) continue;
+    const delta = t.type === "credit" ? t.amount : t.type === "payment" ? -t.amount : 0;
+    if (!delta) continue;
+    cents.set(t.customerId, (cents.get(t.customerId) ?? 0) + Math.round(delta * 100));
+  }
+  const out = new Map<string, number>();
+  cents.forEach((v, k) => out.set(k, v / 100));
+  return out;
+}
+
+/** Supplier balance: positive = shop owes the supplier. */
+export function supplierBalanceOf(opening: number, txns: Transaction[]): number {
+  let cents = Math.round((opening || 0) * 100);
+  for (const t of txns) {
+    if (t.type === "purchase") cents += Math.round(t.amount * 100);
+    else if (t.type === "supplier_payment") cents -= Math.round(t.amount * 100);
+  }
+  return cents / 100;
+}
+
+/** Does this transaction belong in the customer's udhar ledger? */
+export function affectsCustomerBalance(t: Transaction): boolean {
+  return t.type === "credit" || t.type === "payment";
+}
+
+
+// ── Aggregates ───────────────────────────────────────────────────────────────
+
+export async function getDashboardStats() {
+  const [customers, transactions, rawProducts, suppliers, adjustments] = await Promise.all([
+    db.customers.toArray(),
+    db.transactions.toArray(),
+    db.products.toArray(),
+    db.suppliers.toArray(),
+    db.stockAdjustments.toArray(),
+  ]);
+  const products = withComputedStock(rawProducts, transactions, adjustments);
+
+  const balances = customerBalanceMap(transactions);
+  let receivable = 0;
+  let advances = 0;
+  balances.forEach((b) => {
+    if (b > 0) receivable += b;
+    else advances += -b;
+  });
+
+  let supplierOutstanding = 0;
+  const bySupplier = new Map<string, Transaction[]>();
+  for (const t of transactions) {
+    if (!t.supplierId) continue;
+    const list = bySupplier.get(t.supplierId) ?? [];
+    list.push(t);
+    bySupplier.set(t.supplierId, list);
+  }
+  for (const s of suppliers) {
+    const bal = supplierBalanceOf(s.openingBalance || 0, bySupplier.get(s.id) ?? []);
+    if (bal > 0) supplierOutstanding += bal;
+  }
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const weekAgo = new Date(today);
+  weekAgo.setDate(weekAgo.getDate() - 6); // today + previous 6 days = 7 days
+
+  const sumOf = (list: Transaction[], type: TransactionType) =>
+    sumMoney(list.filter((t) => t.type === type).map((t) => t.amount));
+  const todayTxns = transactions.filter((t) => new Date(t.date) >= today);
+  const weekTxns = transactions.filter((t) => new Date(t.date) >= weekAgo);
+
+  return {
+    totalCustomers: customers.length,
+    activeCustomers: customers.filter((c) => c.isActive).length,
+    totalSuppliers: suppliers.length,
+    outstandingBalance: roundMoney(receivable),
+    customerAdvances: roundMoney(advances),
+    supplierOutstanding: roundMoney(supplierOutstanding),
+    todayCredit: sumOf(todayTxns, "credit"),
+    todayPayments: sumOf(todayTxns, "payment"),
+    todayCashSales: sumOf(todayTxns, "sale"),
+    weekCredit: sumOf(weekTxns, "credit"),
+    weekPayments: sumOf(weekTxns, "payment"),
+    weekSales: sumOf(weekTxns, "sale"),
+    lowStockProducts: products.filter(isLowStock).length,
+  };
+}
+
+export function summarizeDay(
+  ymd: string,
+  allTxns: Transaction[],
+  allExpenses: Expense[],
+): DailySummary {
+  const start = startOfLocalDay(ymd);
+  const end = endOfLocalDay(ymd);
+  const day = allTxns.filter((t) => isWithin(t.date, start, end));
+  const dayExp = allExpenses.filter((e) => isWithin(e.date, start, end));
+  const of = (type: TransactionType) => day.filter((t) => t.type === type);
+  const sum = (list: { amount: number }[]) => sumMoney(list.map((x) => x.amount));
+  return {
+    date: ymd,
+    cashSales: sum(of("sale")),
+    creditGiven: sum(of("credit")),
+    paymentsReceived: sum(of("payment")),
+    purchases: sum(of("purchase")),
+    supplierPayments: sum(of("supplier_payment")),
+    expenses: sum(dayExp),
+    salesCount: of("sale").length,
+    creditCount: of("credit").length,
+    paymentCount: of("payment").length,
+    purchaseCount: of("purchase").length,
+    supplierPaymentCount: of("supplier_payment").length,
+    expenseCount: dayExp.length,
+  };
+}
+
+export async function getDailySummary(ymd: string): Promise<DailySummary> {
+  const [allTxns, allExpenses] = await Promise.all([db.transactions.toArray(), db.expenses.toArray()]);
+  return summarizeDay(ymd, allTxns, allExpenses);
+}
+
+
+/**
+ * Revenue and cost of goods for a sale/udhar entry. `known` is false when the
+ * entry has no product lines (or some lines lack a cost price), meaning its
+ * profit cannot be computed exactly.
+ */
+export function profitOf(t: Transaction): { revenue: number; cost: number; known: boolean } {
+  if (t.type !== "sale" && t.type !== "credit") return { revenue: 0, cost: 0, known: true };
+  if (!t.items || t.items.length === 0) return { revenue: t.amount, cost: 0, known: false };
+  const cost = sumMoney(t.items.map((i) => i.costPrice * i.qty));
+  return { revenue: t.amount, cost, known: t.items.every((i) => i.costPrice > 0) };
+}

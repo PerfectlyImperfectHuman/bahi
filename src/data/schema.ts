@@ -1,0 +1,139 @@
+/**
+ * schema.ts — IndexedDB schema (Dexie) and table registry.
+ *
+ * NEVER remove or edit an old this.version(n) block: existing installs upgrade
+ * through them. To change the schema add a NEW version at the bottom.
+ */
+import Dexie, { type Table } from "dexie";
+import type {
+  Customer,
+  Supplier,
+  Transaction,
+  Settings,
+  Product,
+  Expense,
+  KistPlan,
+  KistInstallment,
+  Cheque,
+  TrashEntry,
+  StockAdjustment,
+} from "@/types";
+
+/** Tables whose records are synced to the cloud and included in backups. */
+export const SYNC_TABLES = [
+  "customers",
+  "suppliers",
+  "transactions",
+  "products",
+  "expenses",
+  "kists",
+  "kistInstallments",
+  "cheques",
+  "stockAdjustments",
+] as const;
+
+export type SyncableTable = (typeof SYNC_TABLES)[number];
+
+export interface SyncQueueItem {
+  id: string; // "{table}__{recordId}"
+  table: string;
+  recordId: string;
+  data: Record<string, unknown>;
+  op: "put" | "delete";
+  timestamp: number;
+  retries: number;
+  lastError?: string;
+}
+
+export interface MetaRow {
+  key: string;
+  value: unknown;
+}
+
+export interface Snapshot {
+  id: string;
+  createdAt: string;
+  reason: string;
+  json: string;
+}
+
+export type AnyRecord = Record<string, unknown> & { id: string };
+
+class ShopDatabase extends Dexie {
+  customers!: Table<Customer, string>;
+  suppliers!: Table<Supplier, string>;
+  transactions!: Table<Transaction, string>;
+  settings!: Table<Settings, string>;
+  products!: Table<Product, string>;
+  expenses!: Table<Expense, string>;
+  kists!: Table<KistPlan, string>;
+  kistInstallments!: Table<KistInstallment, string>;
+  cheques!: Table<Cheque, string>;
+  stockAdjustments!: Table<StockAdjustment, string>;
+  syncQueue!: Table<SyncQueueItem, string>;
+  trash!: Table<TrashEntry, string>;
+  meta!: Table<MetaRow, string>;
+  snapshots!: Table<Snapshot, string>;
+
+  constructor(name = "ShopManagementDB") {
+    super(name);
+    // Old versions MUST stay declared so existing installs upgrade cleanly.
+    this.version(2).stores({
+      customers: "id, name, phone, isActive, createdAt, cnic",
+      transactions: "id, customerId, type, date, createdAt, productId",
+      settings: "id",
+      products: "id, name, category, sku, isActive",
+    });
+    this.version(3)
+      .stores({
+        customers: "id, name, phone, isActive, createdAt, cnic",
+        suppliers: "id, name, phone, isActive, createdAt",
+        transactions:
+          "id, customerId, supplierId, partyType, type, date, createdAt, productId",
+        settings: "id",
+        products: "id, name, category, sku, isActive",
+        expenses: "id, date, category, createdAt",
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table("transactions")
+          .toCollection()
+          .modify((t) => {
+            if (!t.partyType) t.partyType = "customer";
+          });
+      });
+    this.version(4).stores({
+      kists: "id, customerId, status, createdAt",
+      kistInstallments: "id, kistPlanId, customerId, dueDate, isPaid",
+    });
+    this.version(5).stores({
+      cheques: "id, type, partyId, status, chequeDate, createdAt",
+    });
+    this.version(6).stores({
+      syncQueue: "id, table, timestamp",
+    });
+    // v7 — recycle bin, key/value meta (sync cursors, linked account), safety snapshots
+    this.version(7).stores({
+      trash: "id, kind, deletedAt",
+      meta: "key",
+      snapshots: "id, createdAt",
+    });
+    // v8 — event-sourced stock. Current stock becomes the opening stock and
+    // from now on stock = opening − sold + bought + adjustments.
+    this.version(8)
+      .stores({
+        stockAdjustments: "id, productId, date, createdAt",
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table("products")
+          .toCollection()
+          .modify((p) => {
+            if (p.openingStock === undefined) p.openingStock = Number(p.stock) || 0;
+          });
+      });
+  }
+}
+
+export const db = new ShopDatabase();
+export type { ShopDatabase };

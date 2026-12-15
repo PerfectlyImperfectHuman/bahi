@@ -1,30 +1,44 @@
-import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Users, TrendingUp, TrendingDown, ArrowUpRight, ArrowDownRight, Package, AlertTriangle, Wallet, CalendarDays, Truck } from "lucide-react";
-import { db, getDashboardStats } from "@/lib/db";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { db, getDashboardStats, sortNewestFirst } from "@/lib/db";
+import { formatCurrency, formatDate, getGreetingKey } from "@/lib/utils";
 import { useNavigate } from "react-router-dom";
-import { useT, useLanguage } from "@/contexts/LanguageContext";
+import { useT } from "@/contexts/LanguageContext";
+import { useMode } from "@/contexts/ModeContext";
+import { modeIncludes } from "@/lib/modeConfig";
 import type { Transaction } from "@/types";
 
 interface EnrichedTransaction extends Transaction { customerName?: string; }
 
+/** +: amount owed grows (udhar given / bought on credit); −: money came back / was paid; none: cash sale. */
+function signOf(type: Transaction["type"]): "+" | "-" | "" {
+  if (type === "credit" || type === "purchase") return "+";
+  if (type === "payment" || type === "supplier_payment") return "-";
+  return "";
+}
+
 export default function Dashboard() {
   const t = useT();
-  const { shopType } = useLanguage();
+  const { mode } = useMode();
+  const isPro = modeIncludes(mode, "pro");
   const stats = useLiveQuery(() => getDashboardStats(), []);
   const settingsRow = useLiveQuery(() => db.settings.get("default"), []);
   const recent = useLiveQuery(async () => {
-    const [txns, custs] = await Promise.all([
+    const [txns, custs, sups] = await Promise.all([
       db.transactions.orderBy("date").reverse().limit(50).toArray(),
       db.customers.toArray(),
+      db.suppliers.toArray(),
     ]);
-    const map = new Map(custs.map(c => [c.id, c.name]));
-    const sorted = [...txns].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 10);
-    return sorted.map(tt => ({
+    const names = new Map<string, string>();
+    custs.forEach(c => names.set(c.id, c.name));
+    sups.forEach(s => names.set(s.id, s.name));
+    return sortNewestFirst(txns).slice(0, 10).map(tt => ({
       ...tt,
-      customerName: map.get(tt.customerId) || (tt.type === "sale" ? "Cash Sale" : "—"),
+      customerName:
+        (tt.supplierId && names.get(tt.supplierId)) ||
+        (tt.customerId && names.get(tt.customerId)) ||
+        (tt.type === "sale" ? t("cash_sale") : "—"),
     })) as EnrichedTransaction[];
   }, []);
   const shopName = settingsRow?.shopName || "My Shop";
@@ -46,9 +60,10 @@ export default function Dashboard() {
     { label: t("give_credit"), sublabel: "Udhar", icon: ArrowUpRight, action: () => navigate("/new-transaction?type=credit"), color: "bg-destructive text-destructive-foreground" },
     { label: t("take_payment"), sublabel: "Wapsi", icon: ArrowDownRight, action: () => navigate("/new-transaction?type=payment"), color: "bg-success text-success-foreground" },
     { label: t("add_customer"), sublabel: "New", icon: Users, action: () => navigate("/customers"), color: "bg-primary text-primary-foreground" },
-    ...(shopType === "pro"
-      ? [{ label: t("add_product"), sublabel: "Inventory", icon: Package, action: () => navigate("/products"), color: "bg-info text-info-foreground" }]
-      : [{ label: t("suppliers"), sublabel: "Mujhe dena", icon: Truck, action: () => navigate("/suppliers"), color: "bg-info text-info-foreground" }]
+    // Suppliers is a Pro feature; Simple mode gets the (always available) products shortcut.
+    ...(isPro
+      ? [{ label: t("suppliers"), sublabel: "Mujhe dena", icon: Truck, action: () => navigate("/suppliers"), color: "bg-info text-info-foreground" }]
+      : [{ label: t("add_product"), sublabel: "Inventory", icon: Package, action: () => navigate("/products"), color: "bg-info text-info-foreground" }]
     ),
   ];
 
@@ -56,10 +71,10 @@ export default function Dashboard() {
     <div className="space-y-5 animate-fade-in">
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-xl lg:text-2xl font-display font-bold text-foreground">{t("good_morning")}! 👋</h1>
+          <h1 className="text-xl lg:text-2xl font-display font-bold text-foreground">{t(getGreetingKey())}! 👋</h1>
           <p className="text-sm text-muted-foreground mt-0.5">{shopName} — {t("shop_overview")}</p>
         </div>
-        {shopType === "pro" && stats.lowStockProducts > 0 && (
+        {stats.lowStockProducts > 0 && (
           <motion.button initial={{ scale: 0.9 }} animate={{ scale: 1 }}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-warning/10 text-warning text-xs font-semibold border border-warning/20"
             onClick={() => navigate("/products")}>
@@ -119,7 +134,7 @@ export default function Dashboard() {
       <div className="bg-card rounded-xl border border-border shadow-sm">
         <div className="flex items-center justify-between px-5 py-4 border-b border-border">
           <h3 className="font-display font-semibold text-card-foreground text-sm">{t("recent_transactions")}</h3>
-          {shopType === "pro" && (
+          {isPro && (
             <button onClick={() => navigate("/transactions")} className="text-xs text-primary font-medium hover:underline">{t("view_all")} →</button>
           )}
         </div>
@@ -136,19 +151,22 @@ export default function Dashboard() {
           <div className="divide-y divide-border">
             {(recent ?? []).map(txn => (
               <div key={txn.id} className="flex items-center justify-between px-5 py-3 hover:bg-muted/30 transition-colors cursor-pointer"
-                onClick={() => txn.customerId ? navigate(`/customers/${txn.customerId}`) : null}>
+                onClick={() => {
+                  if (txn.customerId) navigate(`/customers/${txn.customerId}`);
+                  else if (txn.supplierId && isPro) navigate(`/suppliers/${txn.supplierId}`);
+                }}>
                 <div className="flex items-center gap-3">
                   <div className={`p-1.5 rounded-full ${txn.type === "credit" || txn.type === "purchase" ? "bg-destructive/10 text-destructive" : "bg-success/10 text-success"}`}>
                     {txn.type === "credit" || txn.type === "purchase" ? <ArrowUpRight className="w-4 h-4" /> : <ArrowDownRight className="w-4 h-4" />}
                   </div>
                   <div>
                     <p className="text-sm font-medium text-card-foreground">{txn.customerName}</p>
-                    <p className="text-xs text-muted-foreground">{txn.description || (txn.type === "credit" ? t("udhar_credit") : t("payment_wapsi"))}</p>
+                    <p className="text-xs text-muted-foreground">{txn.description || (txn.type === "credit" ? t("udhar_credit") : txn.type === "payment" ? t("payment_wapsi") : txn.type === "sale" ? t("cash_sale") : txn.type === "purchase" ? t("purchase") : t("supplier_payment"))}</p>
                   </div>
                 </div>
                 <div className="text-right">
                   <p className={`text-sm font-semibold font-mono ${txn.type === "credit" || txn.type === "purchase" ? "text-destructive" : "text-success"}`}>
-                    {txn.type === "credit" || txn.type === "purchase" ? "+" : "-"}{formatCurrency(txn.amount)}
+                    {signOf(txn.type)}{formatCurrency(txn.amount)}
                   </p>
                   <p className="text-[11px] text-muted-foreground">{formatDate(txn.date)}</p>
                 </div>

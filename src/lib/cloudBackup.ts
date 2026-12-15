@@ -1,109 +1,47 @@
 /**
- * cloudBackup.ts — Firestore backup & restore
+ * cloudBackup.ts — LEGACY cloud backups only.
  *
- * Auth is handled entirely by authService.ts.
- * This file only deals with data backup/restore.
+ * Older app versions saved whole-table JSON snapshots to
+ * backups/{uid}/tables/{table}. That design could wipe data (restore replaced
+ * everything; auto-backup on every tab switch could overwrite a good backup
+ * with an empty device; tables >1 MB silently failed) and has been replaced by
+ * live per-record sync (syncService.ts).
+ *
+ * This module only lets a user MERGE such an old backup into the device —
+ * it never deletes or overwrites newer data.
  */
-
-import { doc, setDoc, getDoc } from "firebase/firestore";
+import { doc, getDoc } from "firebase/firestore";
 import { auth, firestore } from "./firebase";
-import { exportData, importData } from "./db";
+import { parseBackup, applyImport, SYNC_TABLES, type ImportResult } from "./db";
 
-const TABLES = [
-  "customers",
-  "suppliers",
-  "transactions",
-  "products",
-  "expenses",
-  "settings",
-  "kists",
-  "kistInstallments",
-  "cheques",
-] as const;
-
-// ── Backup ────────────────────────────────────────────────────────────────────
-
-export async function backupToCloud(): Promise<void> {
-  const user = auth.currentUser;
-  if (!user) throw new Error("Not signed in");
-
-  const json = await exportData();
-  const data = JSON.parse(json);
-
-  await Promise.all(
-    TABLES.map((table) =>
-      setDoc(doc(firestore, "backups", user.uid, "tables", table), {
-        data: JSON.stringify(data[table] ?? []),
-        updatedAt: new Date().toISOString(),
-      }),
-    ),
-  );
-
-  await setDoc(doc(firestore, "backups", user.uid, "tables", "_meta"), {
-    version: 5,
-    backedUpAt: new Date().toISOString(),
-    shopName: data.settings?.[0]?.shopName ?? "My Shop",
-  });
-}
-
-export async function getCloudBackupInfo(): Promise<{
-  backedUpAt: string;
-  shopName: string;
-} | null> {
+export async function getLegacyBackupInfo(): Promise<{ backedUpAt: string; shopName: string } | null> {
   const user = auth.currentUser;
   if (!user) return null;
   try {
-    const snap = await getDoc(
-      doc(firestore, "backups", user.uid, "tables", "_meta"),
-    );
+    const snap = await getDoc(doc(firestore, "backups", user.uid, "tables", "_meta"));
     if (!snap.exists()) return null;
     const d = snap.data();
-    return { backedUpAt: d.backedUpAt, shopName: d.shopName };
+    return { backedUpAt: String(d.backedUpAt ?? ""), shopName: String(d.shopName ?? "") };
   } catch {
     return null;
   }
 }
 
-export async function restoreFromCloud(): Promise<void> {
+/** Merge (never replace) an old-style cloud backup into this device. */
+export async function mergeLegacyCloudBackup(): Promise<ImportResult> {
   const user = auth.currentUser;
   if (!user) throw new Error("Not signed in");
-
-  const restored: Record<string, unknown[]> = {};
-
+  const restored: Record<string, unknown> = {};
   await Promise.all(
-    TABLES.map(async (table) => {
-      const snap = await getDoc(
-        doc(firestore, "backups", user.uid, "tables", table),
-      );
-      restored[table] = snap.exists()
-        ? JSON.parse(snap.data().data ?? "[]")
-        : [];
+    [...SYNC_TABLES, "settings"].map(async (table) => {
+      const snap = await getDoc(doc(firestore, "backups", user.uid, "tables", table));
+      if (!snap.exists()) return;
+      try {
+        restored[table] = JSON.parse(snap.data().data ?? "[]");
+      } catch {
+        /* skip damaged table */
+      }
     }),
   );
-
-  await importData(
-    JSON.stringify({
-      ...restored,
-      version: 5,
-      exportedAt: new Date().toISOString(),
-    }),
-  );
-}
-
-// ── Auto-backup on tab hide / close ──────────────────────────────────────────
-
-let _autoSetup = false;
-
-export function setupAutoBackup(): void {
-  if (_autoSetup) return;
-  _autoSetup = true;
-
-  const tryBackup = () => {
-    if (auth.currentUser) backupToCloud().catch(() => {});
-  };
-
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") tryBackup();
-  });
-  window.addEventListener("beforeunload", tryBackup);
+  return applyImport(parseBackup(JSON.stringify(restored)), "merge");
 }

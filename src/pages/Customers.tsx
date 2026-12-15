@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { motion } from "framer-motion";
 import {
   Plus,
@@ -18,9 +18,9 @@ import {
   Copy,
   Check as CheckIcon,
 } from "lucide-react";
-import { useLiveQuery } from "dexie-react-hooks";
-import { db, addCustomer, updateCustomer, deleteCustomer } from "@/lib/db";
-import { formatCurrency } from "@/lib/utils";
+import { addCustomer, updateCustomer, deleteCustomer, ValidationError } from "@/lib/db";
+import { formatCurrency, sumMoney, shareOnWhatsApp } from "@/lib/utils";
+import { useCustomersWithBalance, type CustomerWithBalance } from "@/hooks/useData";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { SelectField } from "@/components/ui/select-field";
@@ -28,9 +28,6 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { Customer } from "@/types";
 
-interface CustomerWithBalance extends Customer {
-  balance: number;
-}
 
 const emptyForm = {
   name: "",
@@ -44,26 +41,13 @@ const emptyForm = {
 
 export default function Customers() {
   const { t } = useLanguage();
-  const customersRaw = useLiveQuery(() => db.customers.toArray(), []);
-  const transactionsRaw = useLiveQuery(() => db.transactions.toArray(), []);
-  const customers = useMemo((): CustomerWithBalance[] => {
-    const list = customersRaw ?? [];
-    const txns = transactionsRaw ?? [];
-    const balById: Record<string, number> = {};
-    for (const tr of txns) {
-      if (!tr.customerId) continue;
-      if (tr.type === "credit")
-        balById[tr.customerId] = (balById[tr.customerId] ?? 0) + tr.amount;
-      else if (tr.type === "payment")
-        balById[tr.customerId] = (balById[tr.customerId] ?? 0) - tr.amount;
-    }
-    return list.map((c) => ({ ...c, balance: balById[c.id] ?? 0 }));
-  }, [customersRaw, transactionsRaw]);
+  const customersLive = useCustomersWithBalance();
+  const customers = customersLive ?? [];
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
-  const loading = customersRaw === undefined || transactionsRaw === undefined;
+  const loading = customersLive === undefined;
   const [filterStatus, setFilterStatus] = useState("all");
   const [sortBy, setSortBy] = useState("newest");
   const [deleteTarget, setDeleteTarget] = useState<CustomerWithBalance | null>(
@@ -93,7 +77,7 @@ export default function Customers() {
     const q = search.toLowerCase();
     const matchesSearch =
       c.name.toLowerCase().includes(q) ||
-      c.phone.includes(search) ||
+      (c.phone ?? "").includes(search) ||
       (c.cnic || "").includes(search);
     if (!matchesSearch) return false;
     if (filterStatus === "active") return c.isActive;
@@ -110,21 +94,23 @@ export default function Customers() {
       toast.error(t("customer_name") + " " + t("required"));
       return;
     }
-    if (editingId) {
-      await updateCustomer(editingId, {
-        ...form,
-        creditLimit: Number(form.creditLimit) || 0,
-      });
-      toast.success(t("customer_updated"));
-    } else {
-      await addCustomer({
-        ...form,
-        isActive: true,
-        creditLimit: Number(form.creditLimit) || 0,
-      });
-      toast.success(t("customer_added"));
+    const creditLimit = Number(form.creditLimit) || 0;
+    if (creditLimit < 0) {
+      toast.error("Credit limit cannot be negative");
+      return;
     }
-    closeForm();
+    try {
+      if (editingId) {
+        await updateCustomer(editingId, { ...form, creditLimit });
+        toast.success(t("customer_updated"));
+      } else {
+        await addCustomer({ ...form, isActive: true, creditLimit });
+        toast.success(t("customer_added"));
+      }
+      closeForm();
+    } catch (err) {
+      toast.error(err instanceof ValidationError ? err.message : "Error");
+    }
   }
 
   function closeForm() {
@@ -160,8 +146,9 @@ export default function Customers() {
 
   async function confirmDeleteCustomer() {
     if (!deleteTarget) return;
+    // Moves the customer and all their entries to the Recycle Bin (restorable).
     await deleteCustomer(deleteTarget.id);
-    toast.success(t("customer_deleted"));
+    toast.success(`${t("customer_deleted")} — ${t("deleted_to_bin")}`);
     setDeleteTarget(null);
   }
 
@@ -170,23 +157,13 @@ export default function Customers() {
       toast.error(t("no_phone_saved"));
       return;
     }
-    const digits = c.phone.replace(/\D/g, "");
-    const intl = digits.startsWith("0")
-      ? "92" + digits.slice(1)
-      : digits.startsWith("92")
-        ? digits
-        : "92" + digits;
     const balMsg =
       balance > 0
-        ? `Aapka balance Rs. ${balance.toLocaleString()} hai (baaki hua)`
+        ? `Aapka balance ${formatCurrency(balance)} hai (baaki hua)`
         : balance < 0
-          ? `Aapka advance balance Rs. ${Math.abs(balance).toLocaleString()} hai`
+          ? `Aapka advance balance ${formatCurrency(Math.abs(balance))} hai`
           : "Aapka account settled hai";
-    const msg = `Assalam u Alaikum ${c.name}!\n\n${balMsg}.\n\nShukriya!`;
-    window.open(
-      `https://wa.me/${intl}?text=${encodeURIComponent(msg)}`,
-      "_blank",
-    );
+    shareOnWhatsApp(`Assalam u Alaikum ${c.name}!\n\n${balMsg}.\n\nShukriya!`, c.phone);
   }
 
   // Customers with outstanding balance, sorted highest first
@@ -194,46 +171,37 @@ export default function Customers() {
     .filter((c) => c.balance > 0 && c.isActive)
     .sort((a, b) => b.balance - a.balance);
 
-  function toIntlPhone(phone: string): string {
-    const digits = phone.replace(/\D/g, "");
-    if (digits.startsWith("92")) return digits;
-    if (digits.startsWith("0")) return "92" + digits.slice(1);
-    return "92" + digits;
-  }
-
   function openBulkWhatsApp(c: CustomerWithBalance) {
     if (!c.phone) {
       toast.error(`${c.name} ka phone number nahi hai`);
       return;
     }
-    const intl = toIntlPhone(c.phone);
     const msg =
       `Assalam u Alaikum ${c.name}!\n\n` +
-      `Aapka baaki balance Rs. ${c.balance.toLocaleString()} hai.\n\n` +
+      `Aapka baaki balance ${formatCurrency(c.balance)} hai.\n\n` +
       `Meherbani karke jald payment kar dein.\n\nShukriya! 🙏`;
-    window.open(
-      `https://wa.me/${intl}?text=${encodeURIComponent(msg)}`,
-      "_blank",
-    );
+    shareOnWhatsApp(msg, c.phone);
   }
 
   async function copyAllBalances() {
-    const totalOutstandingBulk = debtorCustomers.reduce(
-      (s, c) => s + c.balance,
-      0,
-    );
+    const totalOutstandingBulk = sumMoney(debtorCustomers.map((c) => c.balance));
     const lines = [
       `📋 Outstanding Balances — ${new Date().toLocaleDateString("en-PK", { day: "numeric", month: "short", year: "numeric" })}`,
       ``,
       ...debtorCustomers.map(
         (c, i) =>
-          `${i + 1}. ${c.name}${c.phone ? ` (${c.phone})` : ""} — Rs. ${c.balance.toLocaleString()}`,
+          `${i + 1}. ${c.name}${c.phone ? ` (${c.phone})` : ""} — ${formatCurrency(c.balance)}`,
       ),
       ``,
-      `Total: Rs. ${totalOutstandingBulk.toLocaleString()}`,
+      `Total: ${formatCurrency(totalOutstandingBulk)}`,
       `(${debtorCustomers.length} customers)`,
     ];
-    await navigator.clipboard.writeText(lines.join("\n"));
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+    } catch {
+      toast.error("Copy failed");
+      return;
+    }
     setCopied(true);
     toast.success("List copied! Paste it anywhere.");
     setTimeout(() => setCopied(false), 2500);
@@ -247,10 +215,7 @@ export default function Customers() {
     );
   }
 
-  const totalOutstanding = customers.reduce(
-    (sum, c) => sum + Math.max(0, c.balance),
-    0,
-  );
+  const totalOutstanding = sumMoney(customers.map((c) => Math.max(0, c.balance)));
   const sortOptions = [
     { value: "newest", label: t("sort_newest") },
     { value: "balance", label: t("sort_balance") },
@@ -491,9 +456,7 @@ export default function Customers() {
               </h3>
               <span className="text-xs text-muted-foreground">
                 — {debtorCustomers.length} customers, Rs.{" "}
-                {debtorCustomers
-                  .reduce((s, c) => s + c.balance, 0)
-                  .toLocaleString()}{" "}
+                {sumMoney(debtorCustomers.map((c) => c.balance)).toLocaleString()}{" "}
                 total
               </span>
             </div>
@@ -578,9 +541,7 @@ export default function Customers() {
             </p>
             <p className="text-xs font-semibold text-destructive">
               Total baaki: Rs.{" "}
-              {debtorCustomers
-                .reduce((s, c) => s + c.balance, 0)
-                .toLocaleString()}
+              {sumMoney(debtorCustomers.map((c) => c.balance)).toLocaleString()}
             </p>
           </div>
         </motion.div>

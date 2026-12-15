@@ -1,0 +1,169 @@
+/**
+ * parties.ts — customers and suppliers.
+ */
+import type { Customer, Supplier } from "@/types";
+import { roundMoney } from "@/lib/utils";
+import { db } from "./schema";
+import {
+  writeTx,
+  putRecord,
+  deleteRecord,
+  asRec,
+  nowIso,
+  nonNegative,
+  requireName,
+  ValidationError,
+  addTrash,
+} from "./core";
+import { customerBalanceOf, supplierBalanceOf } from "./ledger";
+
+// ── Customers ────────────────────────────────────────────────────────────────
+
+export async function addCustomer(
+  c: Omit<Customer, "id" | "createdAt" | "updatedAt">,
+): Promise<Customer> {
+  const now = nowIso();
+  const n: Customer = {
+    name: requireName(c.name),
+    phone: (c.phone ?? "").trim(),
+    address: (c.address ?? "").trim(),
+    notes: (c.notes ?? "").trim(),
+    cnic: (c.cnic ?? "").trim(),
+    email: (c.email ?? "").trim(),
+    isActive: c.isActive !== false,
+    creditLimit: nonNegative(c.creditLimit),
+    id: crypto.randomUUID(),
+    createdAt: now,
+    updatedAt: now,
+  };
+  await writeTx(["customers"], () => putRecord("customers", asRec(n)));
+  return n;
+}
+
+export async function updateCustomer(id: string, updates: Partial<Customer>): Promise<void> {
+  await writeTx(["customers"], async () => {
+    const existing = await db.customers.get(id);
+    if (!existing) throw new ValidationError("Customer not found");
+    const updated: Customer = {
+      ...existing,
+      ...updates,
+      id,
+      createdAt: existing.createdAt,
+      updatedAt: nowIso(),
+    };
+    updated.name = requireName(updated.name);
+    updated.creditLimit = nonNegative(updated.creditLimit);
+    await putRecord("customers", asRec(updated));
+  });
+}
+
+/**
+ * Delete a customer AND their ledger. Everything goes to the Recycle Bin and
+ * can be restored. Stock is NOT changed (the goods really left the shop).
+ */
+export async function deleteCustomer(id: string): Promise<void> {
+  await writeTx(["customers", "transactions", "kists", "kistInstallments", "trash"], async () => {
+    const customer = await db.customers.get(id);
+    if (!customer) return;
+    const [txns, kists, insts] = await Promise.all([
+      db.transactions.where("customerId").equals(id).toArray(),
+      db.kists.where("customerId").equals(id).toArray(),
+      db.kistInstallments.where("customerId").equals(id).toArray(),
+    ]);
+    await addTrash("customer", customer.name, [
+      { table: "customers", data: asRec(customer) },
+      ...txns.map((t) => ({ table: "transactions", data: asRec(t) })),
+      ...kists.map((k) => ({ table: "kists", data: asRec(k) })),
+      ...insts.map((i) => ({ table: "kistInstallments", data: asRec(i) })),
+    ]);
+    for (const t of txns) await deleteRecord("transactions", t.id);
+    for (const k of kists) await deleteRecord("kists", k.id);
+    for (const i of insts) await deleteRecord("kistInstallments", i.id);
+    await deleteRecord("customers", id);
+  });
+}
+
+export async function getCustomers(activeOnly = false): Promise<Customer[]> {
+  const all = await db.customers.toArray();
+  return activeOnly ? all.filter((c) => c.isActive) : all;
+}
+
+export async function getCustomer(id: string): Promise<Customer | undefined> {
+  return db.customers.get(id);
+}
+
+export async function getCustomerBalance(customerId: string): Promise<number> {
+  const txns = await db.transactions.where("customerId").equals(customerId).toArray();
+  return customerBalanceOf(txns);
+}
+
+
+// ── Suppliers ────────────────────────────────────────────────────────────────
+
+export async function addSupplier(
+  s: Omit<Supplier, "id" | "createdAt" | "updatedAt">,
+): Promise<Supplier> {
+  const now = nowIso();
+  const n: Supplier = {
+    name: requireName(s.name),
+    phone: (s.phone ?? "").trim(),
+    address: (s.address ?? "").trim(),
+    notes: (s.notes ?? "").trim(),
+    isActive: s.isActive !== false,
+    openingBalance: roundMoney(Number(s.openingBalance) || 0),
+    id: crypto.randomUUID(),
+    createdAt: now,
+    updatedAt: now,
+  };
+  await writeTx(["suppliers"], () => putRecord("suppliers", asRec(n)));
+  return n;
+}
+
+export async function updateSupplier(id: string, updates: Partial<Supplier>): Promise<void> {
+  await writeTx(["suppliers"], async () => {
+    const existing = await db.suppliers.get(id);
+    if (!existing) throw new ValidationError("Supplier not found");
+    const updated: Supplier = {
+      ...existing,
+      ...updates,
+      id,
+      createdAt: existing.createdAt,
+      updatedAt: nowIso(),
+    };
+    updated.name = requireName(updated.name);
+    updated.openingBalance = roundMoney(Number(updated.openingBalance) || 0);
+    await putRecord("suppliers", asRec(updated));
+  });
+}
+
+export async function deleteSupplier(id: string): Promise<void> {
+  await writeTx(["suppliers", "transactions", "trash"], async () => {
+    const supplier = await db.suppliers.get(id);
+    if (!supplier) return;
+    const txns = await db.transactions.where("supplierId").equals(id).toArray();
+    await addTrash("supplier", supplier.name, [
+      { table: "suppliers", data: asRec(supplier) },
+      ...txns.map((t) => ({ table: "transactions", data: asRec(t) })),
+    ]);
+    for (const t of txns) await deleteRecord("transactions", t.id);
+    await deleteRecord("suppliers", id);
+  });
+}
+
+export async function getSuppliers(activeOnly = false): Promise<Supplier[]> {
+  const all = await db.suppliers.toArray();
+  return activeOnly ? all.filter((s) => s.isActive) : all;
+}
+
+export async function getSupplier(id: string): Promise<Supplier | undefined> {
+  return db.suppliers.get(id);
+}
+
+export async function getSupplierBalance(supplierId: string): Promise<number> {
+  const [supplier, txns] = await Promise.all([
+    db.suppliers.get(supplierId),
+    db.transactions.where("supplierId").equals(supplierId).toArray(),
+  ]);
+  return supplierBalanceOf(supplier?.openingBalance || 0, txns);
+}
+

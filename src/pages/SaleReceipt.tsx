@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Scan,
@@ -15,19 +15,15 @@ import {
   ChevronDown,
   Tag,
 } from "lucide-react";
-import {
-  getProducts,
-  getCustomers,
-  addTransaction,
-  updateProductStock,
-  initSettings,
-} from "@/lib/db";
-import { formatCurrency } from "@/lib/utils";
+import { addTransaction, makeReceiptNo, ValidationError } from "@/lib/db";
+import { formatCurrency, sumMoney, roundMoney, parseNonNegative } from "@/lib/utils";
+import { useProducts, useCustomersWithBalance, useSettings } from "@/hooks/useData";
+import { notifyIfNewlyLowStock } from "@/lib/notifications";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { BarcodeScanner } from "@/components/BarcodeScanner";
 import { useLanguage } from "@/contexts/LanguageContext";
-import type { Product, Customer, Settings } from "@/types";
+import type { Product, Customer, TxnItem } from "@/types";
 
 interface CartItem {
   product: Product;
@@ -54,7 +50,9 @@ function ReceiptDoc({
   receiptNo,
   now,
   width,
+  currency,
 }: {
+  currency: string;
   shopName: string;
   shopPhone: string;
   shopAddress: string;
@@ -251,7 +249,7 @@ function ReceiptDoc({
           }}
         >
           <span>Subtotal ({cart.reduce((s, i) => s + i.qty, 0)} items)</span>
-          <span>Rs. {subtotal.toLocaleString()}</span>
+          <span>{currency} {subtotal.toLocaleString()}</span>
         </div>
         {discountAmount > 0 && (
           <div
@@ -262,7 +260,7 @@ function ReceiptDoc({
             }}
           >
             <span>Discount</span>
-            <span>- Rs. {discountAmount.toLocaleString()}</span>
+            <span>- {currency} {discountAmount.toLocaleString()}</span>
           </div>
         )}
         {taxRatePct > 0 && (
@@ -275,7 +273,7 @@ function ReceiptDoc({
           >
             <span>Tax ({taxRatePct}%)</span>
             <span>
-              Rs.{" "}
+              {currency}{" "}
               {taxAmount.toLocaleString(undefined, {
                 maximumFractionDigits: 2,
               })}
@@ -296,7 +294,7 @@ function ReceiptDoc({
       >
         <span>TOTAL</span>
         <span>
-          Rs.{" "}
+          {currency}{" "}
           {grandTotal.toLocaleString(undefined, { maximumFractionDigits: 2 })}
         </span>
       </div>
@@ -306,7 +304,7 @@ function ReceiptDoc({
         <div style={{ fontSize: "10px", marginTop: "3px" }}>
           <div style={{ display: "flex", justifyContent: "space-between" }}>
             <span>Cash Received</span>
-            <span>Rs. {cash.toLocaleString()}</span>
+            <span>{currency} {cash.toLocaleString()}</span>
           </div>
           <div
             style={{
@@ -316,7 +314,7 @@ function ReceiptDoc({
             }}
           >
             <span>Change</span>
-            <span>Rs. {Math.max(0, change).toLocaleString()}</span>
+            <span>{currency} {roundMoney(Math.max(0, change)).toLocaleString()}</span>
           </div>
         </div>
       )}
@@ -354,11 +352,14 @@ function ReceiptDoc({
 
 // ── Main POS Page ─────────────────────────────────────────────────────────────
 export default function SaleReceipt() {
-  const { t, shopType, printerWidth } = useLanguage();
+  const { t, printerWidth } = useLanguage();
 
-  const [products, setProducts] = useState<Product[]>([]);
-  const [customers, setCustomers] = useState<Customer[]>([]);
-  const [settings, setSettings] = useState<Settings | null>(null);
+  // Live data: computed stock and current balances.
+  const allProducts = useProducts();
+  const allCustomers = useCustomersWithBalance();
+  const settings = useSettings();
+  const products = useMemo(() => (allProducts ?? []).filter((x) => x.isActive), [allProducts]);
+  const customers = useMemo(() => (allCustomers ?? []).filter((x) => x.isActive), [allCustomers]);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [search, setSearch] = useState("");
   const [showSearch, setShowSearch] = useState(false);
@@ -369,7 +370,7 @@ export default function SaleReceipt() {
   const [showCustomerPicker, setShowCustomerPicker] = useState(false);
   const [customerSearch, setCustomerSearch] = useState("");
   const [cashReceived, setCashReceived] = useState("");
-  const [discountInput, setDiscountInput] = useState(""); // new: flat discount
+  const [discountInput, setDiscountInput] = useState(""); // flat discount
   const [saleMode, setSaleMode] = useState<"cash" | "credit">("cash");
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -378,25 +379,16 @@ export default function SaleReceipt() {
   const [saleTime, setSaleTime] = useState(new Date());
   const navigate = useNavigate();
 
-  useEffect(() => {
-    Promise.all([getProducts(), getCustomers(), initSettings()]).then(
-      ([p, c, s]) => {
-        setProducts(p.filter((x) => x.isActive));
-        setCustomers(c.filter((x) => x.isActive));
-        setSettings(s);
-      },
-    );
-  }, []);
-
-  // ── Calculations ──────────────────────────────────────────────────────────
-  const subtotal = cart.reduce((s, i) => s + i.qty * i.unitPrice, 0);
-  const discountAmount = Math.min(parseFloat(discountInput) || 0, subtotal);
-  const taxRatePct = settings?.taxRate ?? 0;
-  const taxBase = subtotal - discountAmount;
-  const taxAmount = taxRatePct > 0 ? taxBase * (taxRatePct / 100) : 0;
-  const grandTotal = taxBase + taxAmount;
-  const cash = parseFloat(cashReceived) || 0;
-  const change = cash - grandTotal;
+  // ── Calculations (all rounded to paisa) ───────────────────────────────────
+  const subtotal = sumMoney(cart.map((i) => i.qty * i.unitPrice));
+  const discountAmount = roundMoney(Math.min(parseNonNegative(discountInput) ?? 0, subtotal));
+  const taxRatePct = Math.min(100, Math.max(0, Number(settings?.taxRate) || 0));
+  const taxBase = roundMoney(subtotal - discountAmount);
+  const taxAmount = taxRatePct > 0 ? roundMoney(taxBase * (taxRatePct / 100)) : 0;
+  const grandTotal = roundMoney(taxBase + taxAmount);
+  const cash = parseNonNegative(cashReceived) ?? 0;
+  const change = roundMoney(cash - grandTotal);
+  const currency = settings?.currency || "Rs.";
 
   // ── Cart actions ──────────────────────────────────────────────────────────
   function addToCart(product: Product) {
@@ -414,11 +406,10 @@ export default function SaleReceipt() {
   }
 
   function handleBarcodeScan(code: string) {
-    const p = products.find(
-      (p) =>
-        p.sku?.toLowerCase() === code.toLowerCase() ||
-        p.name.toLowerCase() === code.toLowerCase(),
-    );
+    const c = code.trim().toLowerCase();
+    const p =
+      products.find((p) => p.sku?.toLowerCase() === c) ??
+      products.find((p) => p.name.toLowerCase() === c);
     if (p) {
       addToCart(p);
       toast.success(`Added: ${p.name}`);
@@ -438,7 +429,9 @@ export default function SaleReceipt() {
         .filter((i) => i.qty > 0),
     );
   }
-  function updatePrice(id: string, price: number) {
+  function updatePrice(id: string, raw: string) {
+    const price = raw === "" ? 0 : Number(raw);
+    if (!Number.isFinite(price) || price < 0) return;
     setCart((prev) =>
       prev.map((i) => (i.product.id === id ? { ...i, unitPrice: price } : i)),
     );
@@ -449,6 +442,7 @@ export default function SaleReceipt() {
 
   // ── Save sale ─────────────────────────────────────────────────────────────
   async function handleSave() {
+    if (saving || saved) return; // double-tap guard
     if (cart.length === 0) {
       toast.error("Cart is empty");
       return;
@@ -457,38 +451,46 @@ export default function SaleReceipt() {
       toast.error("Please select a customer for credit sale");
       return;
     }
+    if (grandTotal <= 0) {
+      toast.error("Total must be more than zero");
+      return;
+    }
     setSaving(true);
     const now = new Date();
-    const receiptNo = `RCP-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+    const receiptNo = makeReceiptNo("RCP");
     try {
       const desc = cart.map((i) => `${i.product.name} ×${i.qty}`).join(", ");
-      if (saleMode === "credit" && selectedCustomer) {
-        await addTransaction({
-          customerId: selectedCustomer.id,
-          type: "credit",
-          amount: grandTotal,
-          description: `Sale: ${desc}`,
-          date: now.toISOString(),
-        });
-      } else {
-        await addTransaction({
-          customerId: selectedCustomer?.id || "",
-          type: "sale",
-          amount: grandTotal,
-          description: `Cash Sale: ${desc}`,
-          date: now.toISOString(),
-        });
+      const items: TxnItem[] = cart.map((i) => ({
+        productId: i.product.id,
+        name: i.product.name,
+        qty: i.qty,
+        unitPrice: i.unitPrice,
+        costPrice: i.product.costPrice || 0,
+        unit: i.product.unit,
+      }));
+      // ONE record holds items, discount and tax; stock is derived from it.
+      // A cash sale never touches the customer's udhar balance.
+      await addTransaction({
+        type: saleMode === "credit" ? "credit" : "sale",
+        customerId: selectedCustomer?.id,
+        amount: grandTotal,
+        description: saleMode === "credit" ? `Sale: ${desc}` : `Cash Sale: ${desc}`,
+        date: now.toISOString(),
+        items,
+        discount: discountAmount || undefined,
+        tax: taxAmount || undefined,
+        receiptNo,
+      });
+      for (const i of cart) {
+        notifyIfNewlyLowStock(i.product.name, roundMoney(i.product.stock - i.qty), i.product.minStock, i.product.unit);
       }
-      await Promise.all(
-        cart.map((i) => updateProductStock(i.product.id, -i.qty)),
-      );
       setSaleReceiptNo(receiptNo);
       setSaleTime(now);
       setSaved(true);
       setReceiptVisible(true);
       toast.success("Sale recorded!");
-    } catch {
-      toast.error("Failed to save sale");
+    } catch (err) {
+      toast.error(err instanceof ValidationError ? err.message : "Failed to save sale");
     } finally {
       setSaving(false);
     }
@@ -520,7 +522,7 @@ export default function SaleReceipt() {
   const shopAddress = settings?.address || "";
   const receiptFooter = settings?.receiptFooter || "Shukriya! Thank you!";
   const now = new Date();
-  const receiptNo = `RCP-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+  const receiptNo = "—"; // assigned when the sale is saved
 
   // Shared receipt props (for both print and preview)
   const receiptProps = {
@@ -538,6 +540,7 @@ export default function SaleReceipt() {
     change,
     saleMode,
     selectedCustomer,
+    currency,
   };
 
   return (
@@ -718,14 +721,12 @@ export default function SaleReceipt() {
 
         {/* Add items toolbar */}
         <div className="flex gap-2">
-          {shopType !== "kiryana" && (
-            <button
-              onClick={() => setShowScanner(true)}
-              className="flex items-center gap-2 px-4 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-medium hover:opacity-90 transition shrink-0"
-            >
-              <Scan className="w-4 h-4" /> {t("scan")}
-            </button>
-          )}
+          <button
+            onClick={() => setShowScanner(true)}
+            className="flex items-center gap-2 px-4 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-medium hover:opacity-90 transition shrink-0"
+          >
+            <Scan className="w-4 h-4" /> {t("scan")}
+          </button>
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <input
@@ -831,12 +832,14 @@ export default function SaleReceipt() {
                     </button>
                   </div>
                   <div className="flex items-center gap-2 pl-9">
-                    <span className="text-xs text-muted-foreground">Rs.</span>
+                    <span className="text-xs text-muted-foreground">{currency}</span>
                     <input
                       type="number"
+                      min="0"
+                      inputMode="decimal"
                       value={item.unitPrice}
                       onChange={(e) =>
-                        updatePrice(item.product.id, Number(e.target.value))
+                        updatePrice(item.product.id, e.target.value)
                       }
                       className="w-16 text-xs font-mono text-card-foreground bg-transparent border-b border-dashed border-border focus:outline-none focus:border-primary"
                     />
@@ -881,7 +884,7 @@ export default function SaleReceipt() {
                     Discount
                   </span>
                   <div className="flex items-center gap-1 ml-auto">
-                    <span className="text-xs text-muted-foreground">Rs.</span>
+                    <span className="text-xs text-muted-foreground">{currency}</span>
                     <input
                       type="number"
                       min="0"
@@ -948,7 +951,7 @@ export default function SaleReceipt() {
             {saleMode === "cash" && (
               <div>
                 <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
-                  Cash Received (Rs.)
+                  Cash Received ({currency})
                 </label>
                 <input
                   type="number"

@@ -25,8 +25,23 @@ import {
   addKistPlan,
   markInstallmentPaid,
   deleteKistPlan,
+  splitInstallments,
+  customerBalanceOf,
+  affectsCustomerBalance,
+  ValidationError,
 } from "@/lib/db";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import {
+  formatCurrency,
+  formatDate,
+  parseAmount,
+  sumMoney,
+  byDateAsc,
+  byDateDesc,
+  todayLocal,
+  toLocalDateInput,
+  dateInputToISO,
+  shareOnWhatsApp,
+} from "@/lib/utils";
 import { toast } from "sonner";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -36,14 +51,18 @@ interface LedgerRow extends Transaction {
   runningBalance: number;
 }
 
-const today = new Date().toISOString().split("T")[0];
-const emptyKistForm = {
+const makeEmptyKistForm = () => ({
   totalAmount: "",
   count: "6",
   frequency: "monthly" as KistFrequency,
-  startDate: today,
+  startDate: todayLocal(),
   description: "",
-};
+  /** Item sold on installments → the total is new udhar. Untick if it is already in the khata. */
+  addAsCredit: true,
+});
+
+/** Due (or overdue) when its due day is today or earlier, in local time. */
+const isDue = (dueIso: string) => toLocalDateInput(dueIso) <= todayLocal();
 
 export default function CustomerLedger() {
   const { t } = useLanguage();
@@ -62,15 +81,10 @@ export default function CustomerLedger() {
       db.customers.get(id),
       db.transactions.where("customerId").equals(id).toArray(),
     ]);
-    const sorted = [...txns].sort(
-      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
-    );
-    const bal = sorted.reduce((b, tr) => {
-      if (tr.type === "credit") return b + tr.amount;
-      if (tr.type === "payment") return b - tr.amount;
-      return b;
-    }, 0);
-    return { customer: c ?? null, transactions: sorted, balance: bal };
+    // The khata shows udhar and payments only; cash sales never change the balance.
+    const own = txns.filter(affectsCustomerBalance);
+    const sorted = [...own].sort(byDateDesc);
+    return { customer: c ?? null, transactions: sorted, balance: customerBalanceOf(own) };
   }, [id]);
 
   // ── Kist data ────────────────────────────────────────────────────────────
@@ -101,17 +115,21 @@ export default function CustomerLedger() {
   // ── State ────────────────────────────────────────────────────────────────
   const [deleteTxnId, setDeleteTxnId] = useState<string | null>(null);
   const [showKistForm, setShowKistForm] = useState(false);
-  const [kistForm, setKistForm] = useState(emptyKistForm);
+  const [kistForm, setKistForm] = useState(makeEmptyKistForm);
   const [kistSubmitting, setKistSubmitting] = useState(false);
   const [expandedPlanId, setExpandedPlanId] = useState<string | null>(null);
   const [deletePlanId, setDeletePlanId] = useState<string | null>(null);
 
-  const installmentPreview =
-    kistForm.totalAmount && kistForm.count
-      ? Math.round(parseFloat(kistForm.totalAmount) / parseInt(kistForm.count))
-      : 0;
-
-  const nowMs = Date.now();
+  const installmentPreview = (() => {
+    const total = parseAmount(kistForm.totalAmount);
+    const count = parseInt(kistForm.count, 10);
+    if (total === null || !(count >= 2)) return 0;
+    try {
+      return splitInstallments(total, count)[0];
+    } catch {
+      return 0;
+    }
+  })();
 
   // ── Handlers ─────────────────────────────────────────────────────────────
   async function confirmDeleteTransaction() {
@@ -126,30 +144,24 @@ export default function CustomerLedger() {
       toast.error(t("no_phone_saved"));
       return;
     }
-    const digits = customer.phone.replace(/\D/g, "");
-    const intl = digits.startsWith("0")
-      ? "92" + digits.slice(1)
-      : digits.startsWith("92")
-        ? digits
-        : "92" + digits;
     const balMsg =
       balance > 0
-        ? `Aapka balance Rs. ${balance.toLocaleString()} baaki hai.`
+        ? `Aapka balance ${formatCurrency(balance)} baaki hai.`
         : balance < 0
-          ? `Aapka advance Rs. ${Math.abs(balance).toLocaleString()} hai.`
+          ? `Aapka advance ${formatCurrency(Math.abs(balance))} hai.`
           : "Aapka account bilkul theek hai (settled).";
-    const msg = `Assalam u Alaikum ${customer.name}!\n\n${balMsg}\n\nShukriya apni dukaan par trust karne ka! 🙏`;
-    window.open(
-      `https://wa.me/${intl}?text=${encodeURIComponent(msg)}`,
-      "_blank",
+    shareOnWhatsApp(
+      `Assalam u Alaikum ${customer.name}!\n\n${balMsg}\n\nShukriya apni dukaan par trust karne ka! 🙏`,
+      customer.phone,
     );
   }
 
   async function handleKistSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const total = parseFloat(kistForm.totalAmount);
-    const count = parseInt(kistForm.count);
-    if (!total || total <= 0) {
+    if (kistSubmitting) return;
+    const total = parseAmount(kistForm.totalAmount);
+    const count = parseInt(kistForm.count, 10);
+    if (total === null) {
       toast.error("Please enter a valid total amount");
       return;
     }
@@ -163,17 +175,17 @@ export default function CustomerLedger() {
       await addKistPlan({
         customerId: id,
         totalAmount: total,
-        installmentAmount: Math.round(total / count),
         totalInstallments: count,
         frequency: kistForm.frequency,
-        startDate: new Date(kistForm.startDate).toISOString(),
+        startDate: dateInputToISO(kistForm.startDate),
         description: kistForm.description.trim(),
+        addAsCredit: kistForm.addAsCredit,
       });
       toast.success("Kist plan created ✓");
       setShowKistForm(false);
-      setKistForm(emptyKistForm);
-    } catch {
-      toast.error("Failed to create kist plan");
+      setKistForm(makeEmptyKistForm());
+    } catch (err) {
+      toast.error(err instanceof ValidationError ? err.message : "Failed to create kist plan");
     } finally {
       setKistSubmitting(false);
     }
@@ -219,25 +231,19 @@ export default function CustomerLedger() {
     );
   }
 
-  // Running balance calc
-  const reversedTxns = [...transactions].reverse();
-  let running = 0;
-  const ledgerRows: LedgerRow[] = reversedTxns
+  // Running balance, oldest → newest (credit +, payment −), computed in cents.
+  let runningCents = 0;
+  const ledgerRows: LedgerRow[] = [...transactions]
+    .sort(byDateAsc)
     .map((txn) => {
-      running += txn.type === "credit" ? txn.amount : -txn.amount;
-      return { ...txn, runningBalance: running };
+      runningCents += Math.round(txn.amount * 100) * (txn.type === "credit" ? 1 : -1);
+      return { ...txn, runningBalance: runningCents / 100 };
     })
     .reverse();
 
-  const totalCredit = transactions
-    .filter((t) => t.type === "credit")
-    .reduce((s, t) => s + t.amount, 0);
-  const totalPayments = transactions
-    .filter((t) => t.type === "payment")
-    .reduce((s, t) => s + t.amount, 0);
-  const totalOverdue = kistInsts.filter(
-    (i) => !i.isPaid && new Date(i.dueDate).getTime() <= nowMs,
-  ).length;
+  const totalCredit = sumMoney(transactions.filter((t) => t.type === "credit").map((t) => t.amount));
+  const totalPayments = sumMoney(transactions.filter((t) => t.type === "payment").map((t) => t.amount));
+  const totalOverdue = kistInsts.filter((i) => !i.isPaid && isDue(i.dueDate)).length;
 
   return (
     <div className="space-y-5 animate-fade-in">
@@ -611,6 +617,23 @@ export default function CustomerLedger() {
               </div>
             </div>
 
+            <label className="flex items-start gap-2 px-1 text-xs text-muted-foreground cursor-pointer">
+              <input
+                type="checkbox"
+                checked={kistForm.addAsCredit}
+                onChange={(e) =>
+                  setKistForm((f) => ({ ...f, addAsCredit: e.target.checked }))
+                }
+                className="mt-0.5 accent-primary"
+              />
+              <span>
+                Total ko udhar mein jama karein (cheez kist par di).{" "}
+                <span className="opacity-80">
+                  Agar yeh raqam pehle se khate mein hai to tick hata dein.
+                </span>
+              </span>
+            </label>
+
             <button
               type="submit"
               disabled={kistSubmitting}
@@ -640,7 +663,7 @@ export default function CustomerLedger() {
                 .sort((a, b) => a.installmentNumber - b.installmentNumber);
               const isExpanded = expandedPlanId === plan.id;
               const overdueInPlan = planInsts.filter(
-                (i) => !i.isPaid && new Date(i.dueDate).getTime() <= nowMs,
+                (i) => !i.isPaid && isDue(i.dueDate),
               ).length;
               const pct =
                 plan.totalInstallments > 0
@@ -711,7 +734,7 @@ export default function CustomerLedger() {
                       {planInsts.map((inst) => {
                         const isOverdue =
                           !inst.isPaid &&
-                          new Date(inst.dueDate).getTime() <= nowMs;
+                          isDue(inst.dueDate);
                         return (
                           <div
                             key={inst.id}

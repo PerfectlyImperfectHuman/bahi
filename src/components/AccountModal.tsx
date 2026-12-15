@@ -19,16 +19,19 @@ import {
   resetPinWithRecoveryCode,
   hasLocalAccount,
   formatPakistaniPhone,
+  signOutAccount,
 } from "@/lib/authService";
-import { getCloudBackupInfo, restoreFromCloud } from "@/lib/cloudBackup";
-import { initialPushToFirestore } from "@/lib/syncService";
+import { getLegacyBackupInfo } from "@/lib/cloudBackup";
+import { startSync } from "@/lib/syncService";
+import { AccountMismatchError } from "@/lib/db";
 import { toast } from "sonner";
 import type { User } from "firebase/auth";
 
 interface AccountModalProps {
+  /** `legacyBackup` is set when an old-style (pre-sync) cloud backup exists. */
   onSuccess: (
     user: User,
-    backupInfo: { backedUpAt: string; shopName: string } | null,
+    legacyBackup: { backedUpAt: string; shopName: string } | null,
   ) => void;
   onClose: () => void;
 }
@@ -151,6 +154,32 @@ export function AccountModal({ onSuccess, onClose }: AccountModalProps) {
     });
   }
 
+  /**
+   * Link this device to the account and start two-way sync. Local data is
+   * never overwritten: records are merged, newest version wins.
+   * Returns false (and signs out) if this phone holds another account's data.
+   */
+  async function linkAndSync(user: User): Promise<boolean> {
+    try {
+      await startSync(user);
+      return true;
+    } catch (err) {
+      if (err instanceof AccountMismatchError) {
+        await signOutAccount().catch(() => {});
+        toast.error(
+          "Is phone par kisi aur account ka data hai. Pehle Settings se backup lein, phir data hata kar sign in karein.",
+          { id: "account-mismatch", duration: 10_000 },
+        );
+        setStep("phone");
+        setPin("");
+        return false;
+      }
+      // Sync will retry by itself (offline etc.) — sign-in still succeeded.
+      console.warn("[account] sync start failed", err);
+      return true;
+    }
+  }
+
   // ── Phone next ───────────────────────────────────────────────────────────────
 
   function handlePhoneNext() {
@@ -171,14 +200,8 @@ export function AccountModal({ onSuccess, onClose }: AccountModalProps) {
     setBusy(true);
     try {
       const user = await signInWithPhonePin(phone, pin);
-      const info = await getCloudBackupInfo();
-      if (!info) {
-        // No cloud backup yet — push this device's local data up
-        await initialPushToFirestore().catch(() => {});
-      } else {
-        // Cloud backup exists — pull it down so this device is in sync
-        await restoreFromCloud().catch(() => {});
-      }
+      if (!(await linkAndSync(user))) return;
+      const info = await getLegacyBackupInfo().catch(() => null);
       setSignedInUser(user);
       setStep("success");
       setTimeout(() => onSuccess(user, info), 900);
@@ -189,6 +212,10 @@ export function AccountModal({ onSuccess, onClose }: AccountModalProps) {
         code === "auth/wrong-password"
       ) {
         toast.error("PIN galat hai — dobara try karein", { duration: 5000 });
+      } else if (code === "auth/too-many-requests") {
+        toast.error("Bohat zyada koshishen — thori dair baad try karein", { duration: 6000 });
+      } else if (code === "auth/network-request-failed") {
+        toast.error("Internet connection check karein");
       } else {
         toast.error(`Error: ${code || err?.message || "unknown"}`);
       }
@@ -213,8 +240,7 @@ export function AccountModal({ onSuccess, onClose }: AccountModalProps) {
     setBusy(true);
     try {
       const { user, recoveryCode: rc } = await registerWithPhonePin(phone, pin);
-      // New account — push any existing local Dexie data to Firestore
-      await initialPushToFirestore().catch(() => {});
+      // Sync is linked after the user confirms the recovery code.
       setRecoveryCode(rc);
       setSignedInUser(user);
       setConfirmed(false);
@@ -241,14 +267,16 @@ export function AccountModal({ onSuccess, onClose }: AccountModalProps) {
       toast.error("Pehle confirm karein ke code save kar liya");
       return;
     }
-    const info = await getCloudBackupInfo();
-    if (!info) {
-      await initialPushToFirestore().catch(() => {});
-    } else {
-      await restoreFromCloud().catch(() => {});
+    if (!signedInUser) return;
+    setBusy(true);
+    try {
+      if (!(await linkAndSync(signedInUser))) return;
+      const info = await getLegacyBackupInfo().catch(() => null);
+      setStep("success");
+      setTimeout(() => onSuccess(signedInUser, info), 900);
+    } finally {
+      setBusy(false);
     }
-    setStep("success");
-    setTimeout(() => onSuccess(signedInUser!, info), 900);
   }
 
   // ── PIN reset via recovery code ───────────────────────────────────────────────
@@ -287,8 +315,10 @@ export function AccountModal({ onSuccess, onClose }: AccountModalProps) {
         toast.error(
           "Recovery code galat hai — bilkul sahi darj karein (BAHI-XXXX-XXXX)",
         );
-      } else if (code === "bahi/decrypt-failed") {
-        toast.error("Code se verify nahi hua — barabar check karein");
+      } else if (code === "bahi/bad-pin") {
+        toast.error("PIN sirf 4 digits ka hona chahiye");
+      } else if (code === "auth/too-many-requests") {
+        toast.error("Bohat zyada koshishen — thori dair baad try karein", { duration: 6000 });
       } else if (
         code === "auth/invalid-credential" ||
         code === "auth/wrong-password"

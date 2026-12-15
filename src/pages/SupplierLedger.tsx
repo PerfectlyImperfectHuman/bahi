@@ -3,8 +3,8 @@ import { useParams, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { useLiveQuery } from "dexie-react-hooks";
 import { ArrowLeft, Phone, ShoppingBag, DollarSign, Trash2, Plus, X, Truck } from "lucide-react";
-import { db, addTransaction, deleteTransaction } from "@/lib/db";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { db, addTransaction, deleteTransaction, supplierBalanceOf, ValidationError } from "@/lib/db";
+import { formatCurrency, formatDate, parseAmount, sumMoney, byDateAsc, byDateDesc, todayLocal, dateInputToISO } from "@/lib/utils";
 import { toast } from "sonner";
 import { useT } from "@/contexts/LanguageContext";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -20,14 +20,9 @@ export default function SupplierLedger() {
     if (!id) return { supplier: null as Supplier | null, transactions: [] as Transaction[], balance: 0 };
     const s = await db.suppliers.get(id);
     const txns = await db.transactions.where("supplierId").equals(id).toArray();
-    const sortedDesc = [...txns].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-    const opening = s?.openingBalance || 0;
-    const bal = txns.reduce((b, tr) => {
-      if (tr.type === "purchase") return b + tr.amount;
-      if (tr.type === "supplier_payment") return b - tr.amount;
-      return b;
-    }, opening);
-    return { supplier: s ?? null, transactions: sortedDesc, balance: bal };
+    const own = txns.filter(tr => tr.type === "purchase" || tr.type === "supplier_payment");
+    const sortedDesc = [...own].sort(byDateDesc);
+    return { supplier: s ?? null, transactions: sortedDesc, balance: supplierBalanceOf(s?.openingBalance || 0, own) };
   }, [id]);
   const supplier = bundle?.supplier ?? null;
   const transactions = bundle?.transactions ?? [];
@@ -37,30 +32,28 @@ export default function SupplierLedger() {
   const [mode, setMode] = useState<"purchase" | "supplier_payment">("purchase");
   const [amount, setAmount] = useState("");
   const [desc, setDesc] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [date, setDate] = useState(todayLocal());
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [deleteTxnId, setDeleteTxnId] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!id) return;
-    const amt = parseFloat(amount);
-    if (!amt || amt <= 0) { toast.error(t("amount_required")); return; }
+    if (!id || submitting) return;
+    const amt = parseAmount(amount);
+    if (amt === null) { toast.error(t("amount_required")); return; }
     setSubmitting(true);
     try {
       await addTransaction({
-        customerId: "",
         supplierId: id,
-        partyType: "supplier",
         type: mode,
         amount: amt,
         description: desc.trim() || (mode === "purchase" ? t("purchase") : t("supplier_payment")),
-        date: new Date(date).toISOString(),
+        date: dateInputToISO(date),
       });
       toast.success(mode === "purchase" ? t("purchase_recorded") : t("supplier_payment_recorded"));
       setAmount(""); setDesc(""); setShowForm(false);
-    } catch { toast.error("Error"); }
+    } catch (err) { toast.error(err instanceof ValidationError ? err.message : "Error"); }
     finally { setSubmitting(false); }
   }
 
@@ -85,16 +78,16 @@ export default function SupplierLedger() {
   }
 
   // Running balance (oldest → newest) starting from openingBalance
-  const sortedAsc = [...transactions].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  let running = supplier.openingBalance || 0;
+  const sortedAsc = [...transactions].sort(byDateAsc);
+  let runningCents = Math.round((supplier.openingBalance || 0) * 100);
   const rowsAsc: LedgerRow[] = sortedAsc.map(t => {
-    running += t.type === "purchase" ? t.amount : -t.amount;
-    return { ...t, runningBalance: running };
+    runningCents += Math.round(t.amount * 100) * (t.type === "purchase" ? 1 : -1);
+    return { ...t, runningBalance: runningCents / 100 };
   });
   const ledgerRows = rowsAsc.reverse();
 
-  const totalPurchased = transactions.filter(t => t.type === "purchase").reduce((s, t) => s + t.amount, 0);
-  const totalPaid = transactions.filter(t => t.type === "supplier_payment").reduce((s, t) => s + t.amount, 0);
+  const totalPurchased = sumMoney(transactions.filter(t => t.type === "purchase").map(t => t.amount));
+  const totalPaid = sumMoney(transactions.filter(t => t.type === "supplier_payment").map(t => t.amount));
 
   return (
     <div className="space-y-5 animate-fade-in">

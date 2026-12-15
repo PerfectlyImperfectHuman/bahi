@@ -21,9 +21,18 @@ import {
   RefreshCw,
   ChevronRight,
 } from "lucide-react";
-import { initSettings, exportData, importData, db } from "@/lib/db";
+import {
+  initSettings,
+  updateSettings,
+  exportData,
+  parseBackup,
+  markExported,
+  wipeAllData,
+  clearDeviceData,
+  type ImportPreview,
+} from "@/lib/db";
 import { PinNumpad, PinDots } from "@/pages/PinLock";
-import { cn } from "@/lib/utils";
+import { cn, todayLocal, daysAgo } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { AccountModal } from "@/components/AccountModal";
 import { toast } from "sonner";
@@ -41,11 +50,11 @@ import {
   getCurrentUser,
   formatPakistaniPhone,
 } from "@/lib/authService";
-import {
-  backupToCloud,
-  restoreFromCloud,
-  getCloudBackupInfo,
-} from "@/lib/cloudBackup";
+import { getLegacyBackupInfo, mergeLegacyCloudBackup } from "@/lib/cloudBackup";
+import { flushOutbox, retryStuckItems, waitForOutboxEmpty, stopSync } from "@/lib/syncService";
+import { useSyncStatus } from "@/hooks/useData";
+import { saveTextFile } from "@/lib/fileShare";
+import { ImportPreviewDialog, RecycleBinSection, SnapshotsSection } from "@/components/DataSafety";
 import type { User } from "firebase/auth";
 import type { Settings } from "@/types";
 
@@ -218,15 +227,17 @@ export default function SettingsPage() {
   const [clearStep, setClearStep] = useState<0 | 1 | 2>(0);
   const [pinPair, setPinPair] = useState({ a: "", b: "" });
 
-  // Cloud backup state
+  // Cloud account / sync state
   const [cloudUser, setCloudUser] = useState<User | null>(getCurrentUser());
-  const [backupInfo, setBackupInfo] = useState<{
+  const [legacyBackup, setLegacyBackup] = useState<{
     backedUpAt: string;
     shopName: string;
   } | null>(null);
   const [cloudBusy, setCloudBusy] = useState(false);
-  const [showRestoreConfirm, setShowRestoreConfirm] = useState(false);
+  const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
   const [showPhoneModal, setShowPhoneModal] = useState(false);
+  const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
+  const sync = useSyncStatus();
 
   useEffect(() => {
     initSettings().then((s) => {
@@ -238,27 +249,24 @@ export default function SettingsPage() {
   useEffect(() => {
     const unsub = onAuthChange(async (user) => {
       setCloudUser(user);
-      if (user) {
-        const info = await getCloudBackupInfo();
-        setBackupInfo(info);
-      } else {
-        setBackupInfo(null);
-      }
+      setLegacyBackup(user ? await getLegacyBackupInfo() : null);
     });
     return unsub;
   }, []);
 
+  // PIN: stored as soon as both entries match (no separate Save step to forget).
   useEffect(() => {
     const { a, b } = pinPair;
     if (a.length !== 4 || b.length !== 4) return;
-    if (a === b) {
-      setSettings((s) => (s ? { ...s, pinCode: b } : s));
-      setPinPair({ a: "", b: "" });
-      toast.success(t("pin_ready_save"));
-    } else {
+    setPinPair({ a: "", b: "" });
+    if (a !== b) {
       toast.error(t("pin_mismatch"));
-      setPinPair({ a: "", b: "" });
+      return;
     }
+    void updateSettings({ pinCode: b }).then((next) => {
+      setSettings((s) => (s ? { ...s, pinCode: next.pinCode } : s));
+      toast.success(t("pin_ready_save"));
+    });
   }, [pinPair.a, pinPair.b, t]);
 
   const pinPadDigit = useCallback((d: string) => {
@@ -276,118 +284,146 @@ export default function SettingsPage() {
     });
   }, []);
 
+  async function togglePinLock() {
+    if (!settings) return;
+    const next = !settings.pinEnabled;
+    if (next && !/^\d{4}$/.test(settings.pinCode)) {
+      toast.error(t("pin_enable_needs_pin"));
+      return;
+    }
+    setSettings((s) => (s ? { ...s, pinEnabled: next } : s));
+    await updateSettings({ pinEnabled: next });
+  }
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!settings) return;
-    if (settings.pinEnabled && !/^\d{4}$/.test(settings.pinCode)) {
-      toast.error(t("pin_enable_needs_pin"));
+    const taxRate = Number(settings.taxRate);
+    if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) {
+      toast.error("Tax rate 0 se 100 ke darmiyan hona chahiye");
       return;
     }
     setSaving(true);
     try {
-      // Write mode (shopType), lang, printerWidth explicitly to avoid stale
-      // local `settings` state overwriting context-managed values (Bug 2 fix).
-      await db.settings.put({
-        ...settings,
-        shopType: mode,
-        language: lang,
-        printerWidth,
+      // Only the shop-detail fields of this form are written; mode, language,
+      // printer, PIN and dark mode are saved by their own controls.
+      const next = await updateSettings({
+        shopName: settings.shopName.trim() || "My Shop",
+        ownerName: settings.ownerName.trim(),
+        phone: settings.phone.trim(),
+        address: settings.address.trim(),
+        currency: settings.currency.trim() || "Rs.",
+        taxRate: Math.round(taxRate * 100) / 100,
+        receiptFooter: (settings.receiptFooter ?? "").trim(),
       });
+      setSettings(next);
       toast.success(t("settings_saved"));
     } finally {
       setSaving(false);
     }
   }
 
-  async function handleExport() {
-    const json = await exportData();
-    const blob = new Blob([json], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `bahi-backup-${new Date().toISOString().split("T")[0]}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success(t("backup_downloaded"));
+  async function downloadBackup(): Promise<boolean> {
+    try {
+      const json = await exportData();
+      await saveTextFile(`bahi-backup-${todayLocal()}.json`, json);
+      await markExported();
+      setSettings((s) => (s ? { ...s, lastExportAt: new Date().toISOString() } : s));
+      return true;
+    } catch (err) {
+      console.error("[backup] export failed", err);
+      toast.error("Backup file save nahi ho saki");
+      return false;
+    }
   }
 
-  async function handleImport() {
+  async function handleExport() {
+    if (await downloadBackup()) toast.success(t("backup_downloaded"));
+  }
+
+  function handleImport() {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = ".json";
+    input.accept = ".json,application/json";
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file) return;
       try {
-        const text = await file.text();
-        await importData(text);
-        toast.success(t("data_imported"));
-        setTimeout(() => window.location.reload(), 1200);
-      } catch {
-        toast.error(t("invalid_backup"));
+        setImportPreview(parseBackup(await file.text()));
+      } catch (err) {
+        toast.error(err instanceof Error && err.message ? err.message : t("invalid_backup"));
       }
     };
     input.click();
   }
 
   async function executeClearAll() {
-    await db.customers.clear();
-    await db.transactions.clear();
-    await db.products.clear();
-    await db.suppliers.clear();
-    await db.expenses.clear();
-    toast.success(t("all_data_cleared"));
     setClearStep(0);
-    setTimeout(() => window.location.reload(), 1000);
+    await downloadBackup(); // best effort; an internal safety copy is also made
+    try {
+      await wipeAllData();
+      toast.success(t("all_data_cleared"));
+      setTimeout(() => window.location.reload(), 1000);
+    } catch (err) {
+      console.error("[wipe] failed", err);
+      toast.error("Data delete nahi ho saka — kuch nahi badla");
+    }
   }
 
   async function handlePhoneAuthSuccess(
     user: User,
-    info: { backedUpAt: string; shopName: string } | null,
+    legacy: { backedUpAt: string; shopName: string } | null,
   ) {
     setCloudUser(user);
-    setBackupInfo(info);
+    setLegacyBackup(legacy);
     setShowPhoneModal(false);
-    toast.success("Account connected — cloud backup active hai ✓");
-    if (!info) {
-      try {
-        await backupToCloud();
-        const i = await getCloudBackupInfo();
-        setBackupInfo(i);
-      } catch {}
-    }
+    toast.success("Account connected — cloud sync active hai ✓");
   }
 
   async function handleCloudSignOut() {
-    const phone = cloudUser?.email?.replace("@bahi.app", "") ?? "";
-    await signOutAccount(phone);
-    setBackupInfo(null);
-    toast.success("Cloud backup disconnected.");
+    if (sync.pending > 0 && !window.confirm(t("sign_out_unsynced") + "\n\nSign out anyway?")) return;
+    // Phone stays in the device's account list so signing back in is one step.
+    await signOutAccount();
+    toast.success("Signed out. Data is still on this phone.");
   }
 
-  async function handleBackupNow() {
+  async function handleSignOutAndRemove() {
+    setShowRemoveConfirm(false);
     setCloudBusy(true);
     try {
-      await backupToCloud();
-      const info = await getCloudBackupInfo();
-      setBackupInfo(info);
-      toast.success("Backup saved to cloud ✓");
-    } catch {
-      toast.error("Backup failed. Check your internet connection.");
+      const uploaded = await waitForOutboxEmpty(20_000);
+      if (!uploaded) {
+        toast.error(t("sign_out_unsynced"), { duration: 8000 });
+        return;
+      }
+      const phone = cloudUser?.email?.replace("@bahi.app", "") ?? "";
+      stopSync();
+      await signOutAccount(phone);
+      await clearDeviceData();
+      toast.success("Signed out and data removed from this phone");
+      setTimeout(() => window.location.reload(), 1000);
     } finally {
       setCloudBusy(false);
     }
   }
 
-  async function handleRestoreConfirmed() {
+  async function handleSyncNow() {
     setCloudBusy(true);
-    setShowRestoreConfirm(false);
     try {
-      await restoreFromCloud();
-      toast.success("Data restored! Reloading...");
-      setTimeout(() => window.location.reload(), 1200);
+      if (sync.stuck > 0) await retryStuckItems();
+      await flushOutbox();
+    } finally {
+      setCloudBusy(false);
+    }
+  }
+
+  async function handleMergeLegacy() {
+    setCloudBusy(true);
+    try {
+      const r = await mergeLegacyCloudBackup();
+      toast.success(`${t("import_done")}: +${r.added}, ↻${r.updated}`);
     } catch {
-      toast.error("Restore failed. Please try again.");
+      toast.error("Purana backup merge nahi ho saka. Internet check karein.");
     } finally {
       setCloudBusy(false);
     }
@@ -395,9 +431,8 @@ export default function SettingsPage() {
 
   function formatBackupTime(iso: string): string {
     const d = new Date(iso);
-    const now = new Date();
-    const diffMs = now.getTime() - d.getTime();
-    const diffMins = Math.floor(diffMs / 60000);
+    if (Number.isNaN(d.getTime())) return "—";
+    const diffMins = Math.floor((Date.now() - d.getTime()) / 60000);
     if (diffMins < 1) return "just now";
     if (diffMins < 60) return `${diffMins}m ago`;
     const diffHrs = Math.floor(diffMins / 60);
@@ -414,7 +449,7 @@ export default function SettingsPage() {
     const next = !settings.darkMode;
     setSettings((s) => (s ? { ...s, darkMode: next } : s));
     document.documentElement.classList.toggle("dark", next);
-    db.settings.update("default", { darkMode: next });
+    void updateSettings({ darkMode: next });
   }
 
   if (loading || !settings) {
@@ -474,7 +509,7 @@ export default function SettingsPage() {
               info={MODE_INFO[m]}
               isActive={mode === m}
               onSelect={() => {
-                setMode(m);
+                void setMode(m);
                 toast.success(`${MODE_INFO[m].label} mode active`);
               }}
             />
@@ -592,7 +627,7 @@ export default function SettingsPage() {
               placeholder="0"
               onChange={(e) =>
                 setSettings((s) =>
-                  s ? { ...s, taxRate: Number(e.target.value) } : s,
+                  s ? { ...s, taxRate: e.target.value === "" ? 0 : Number(e.target.value) } : s,
                 )
               }
               className="w-full px-4 py-2.5 rounded-lg border border-input bg-background text-foreground text-sm font-mono focus:outline-none focus:ring-2 focus:ring-ring"
@@ -675,17 +710,7 @@ export default function SettingsPage() {
               type="button"
               role="switch"
               aria-checked={settings.pinEnabled}
-              onClick={() => {
-                if (!settings.pinEnabled) {
-                  if (!/^\d{4}$/.test(settings.pinCode)) {
-                    toast.error(t("pin_enable_needs_pin"));
-                    return;
-                  }
-                }
-                setSettings((s) =>
-                  s ? { ...s, pinEnabled: !s.pinEnabled } : s,
-                );
-              }}
+              onClick={() => void togglePinLock()}
               className={cn(
                 "relative h-8 w-14 shrink-0 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 settings.pinEnabled ? "bg-primary" : "bg-muted",
@@ -818,48 +843,73 @@ export default function SettingsPage() {
               </button>
             </div>
 
-            {backupInfo && (
-              <div className="flex items-center gap-2 text-xs text-muted-foreground px-1">
+            {/* Sync status */}
+            <div className="flex items-center gap-2 text-xs px-1">
+              {sync.phase === "error" ? (
+                <CloudOff className="w-3.5 h-3.5 text-destructive shrink-0" />
+              ) : sync.pending > 0 || sync.phase === "offline" ? (
+                <RefreshCw className="w-3.5 h-3.5 text-warning shrink-0" />
+              ) : (
                 <Cloud className="w-3.5 h-3.5 text-success shrink-0" />
-                <span>
-                  Last backup:{" "}
+              )}
+              <span className="text-muted-foreground">
+                {sync.phase === "error"
+                  ? `${t("sync_error")}${sync.error ? `: ${sync.error}` : ""}`
+                  : sync.phase === "offline"
+                    ? t("sync_offline")
+                    : sync.pending > 0
+                      ? `${sync.pending} ${t("sync_pending")}`
+                      : t("sync_all_saved")}
+                {sync.lastSyncedAt && sync.pending === 0 && sync.phase !== "error" && (
                   <span className="font-medium text-foreground">
-                    {formatBackupTime(backupInfo.backedUpAt)}
+                    {" "}· {formatBackupTime(new Date(sync.lastSyncedAt).toISOString())}
                   </span>
-                </span>
-              </div>
-            )}
-            {!backupInfo && (
-              <p className="text-xs text-warning px-1">
-                ⚠ No cloud backup yet — tap Backup Now
+                )}
+              </span>
+            </div>
+            {sync.stuck > 0 && (
+              <p className="text-xs text-destructive px-1">
+                ⚠ {sync.stuck} {t("sync_stuck")}
               </p>
             )}
 
             <div className="grid grid-cols-2 gap-2">
               <button
-                onClick={handleBackupNow}
+                onClick={() => void handleSyncNow()}
                 disabled={cloudBusy}
                 className="flex items-center justify-center gap-2 px-4 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:opacity-90 transition disabled:opacity-60"
               >
-                {cloudBusy ? (
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Cloud className="w-4 h-4" />
-                )}
-                Backup Now
+                <RefreshCw className={cn("w-4 h-4", cloudBusy && "animate-spin")} />
+                {sync.stuck > 0 ? t("sync_retry") : t("sync_now")}
               </button>
               <button
-                onClick={() => setShowRestoreConfirm(true)}
-                disabled={cloudBusy || !backupInfo}
-                className="flex items-center justify-center gap-2 px-4 py-2.5 bg-secondary text-secondary-foreground rounded-lg text-sm font-medium hover:opacity-90 transition disabled:opacity-60"
+                onClick={() => setShowRemoveConfirm(true)}
+                disabled={cloudBusy}
+                className="flex items-center justify-center gap-2 px-4 py-2.5 bg-secondary text-secondary-foreground rounded-lg text-xs font-medium hover:opacity-90 transition disabled:opacity-60"
               >
-                <Download className="w-4 h-4" />
-                Restore
+                <LogOut className="w-4 h-4 shrink-0" />
+                {t("sign_out_remove")}
               </button>
             </div>
+
+            {legacyBackup && (
+              <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
+                <Info className="w-4 h-4 text-muted-foreground shrink-0" />
+                <p className="flex-1 text-xs text-muted-foreground">
+                  {t("legacy_backup_found")} ({formatBackupTime(legacyBackup.backedUpAt)})
+                </p>
+                <button
+                  onClick={() => void handleMergeLegacy()}
+                  disabled={cloudBusy}
+                  className="px-3 py-1.5 rounded-lg bg-primary/10 text-primary text-xs font-medium hover:bg-primary/15 transition disabled:opacity-60"
+                >
+                  {t("legacy_backup_merge")}
+                </button>
+              </div>
+            )}
             <p className="text-xs text-muted-foreground px-1">
-              Auto-backup: tab switch ya browser close hone par automatically
-              save hota hai
+              Har entry khud-ba-khud cloud par save hoti hai. Doosre phone par isi
+              number se sign in karein — data wahan bhi aa jayega.
             </p>
           </div>
         )}
@@ -886,11 +936,26 @@ export default function SettingsPage() {
             <Upload className="w-4 h-4" /> {t("import_backup")}
           </button>
         </div>
+        <p className="mt-3 text-xs text-muted-foreground px-1">
+          {t("last_backup_file")}:{" "}
+          <span className="font-medium text-foreground">
+            {settings.lastExportAt ? formatBackupTime(settings.lastExportAt) : t("never")}
+          </span>
+        </p>
+        {(!settings.lastExportAt || daysAgo(settings.lastExportAt) >= 7) && (
+          <div className="mt-2 p-3 bg-warning/10 rounded-lg flex items-start gap-2">
+            <Info className="w-4 h-4 text-warning shrink-0 mt-0.5" />
+            <p className="text-xs text-warning font-medium">{t("backup_reminder")}</p>
+          </div>
+        )}
         <div className="mt-3 flex items-start gap-2 p-3 bg-muted/50 rounded-lg">
           <Info className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
           <p className="text-xs text-muted-foreground">{t("import_warning")}</p>
         </div>
       </div>
+
+      <RecycleBinSection SectionHeader={SectionHeader} />
+      <SnapshotsSection SectionHeader={SectionHeader} />
 
       {/* ── Danger Zone ── */}
       <div className="bg-card rounded-xl border border-destructive/30 p-5 shadow-sm">
@@ -923,16 +988,17 @@ export default function SettingsPage() {
       )}
 
       <ConfirmDialog
-        open={showRestoreConfirm}
+        open={showRemoveConfirm}
         onOpenChange={(o) => {
-          if (!o) setShowRestoreConfirm(false);
+          if (!o) setShowRemoveConfirm(false);
         }}
-        title="Restore from Cloud"
-        description={`This will replace ALL current data with your cloud backup${backupInfo ? ` (${formatBackupTime(backupInfo.backedUpAt)})` : ""}. This cannot be undone. Continue?`}
-        confirmLabel="Restore"
+        title={t("sign_out_remove")}
+        description={t("sign_out_remove_confirm")}
+        confirmLabel={t("sign_out")}
         cancelLabel={t("cancel")}
-        onConfirm={handleRestoreConfirmed}
+        onConfirm={() => void handleSignOutAndRemove()}
       />
+      <ImportPreviewDialog preview={importPreview} onClose={() => setImportPreview(null)} />
       <ConfirmDialog
         open={clearStep === 1}
         onOpenChange={(o) => {

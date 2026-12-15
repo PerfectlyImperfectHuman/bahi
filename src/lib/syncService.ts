@@ -1,237 +1,443 @@
 /**
- * syncService.ts -- Dexie <-> Firestore sync layer
+ * syncService.ts — Dexie ⇄ Firestore sync engine.
  *
- * ARCHITECTURE
- * Every write goes through here:
- *   1. Write to Dexie immediately       -> useLiveQuery re-renders instantly
- *   2. If online  -> write to Firestore -> other devices get it via onSnapshot
- *   3. If offline -> queue the write    -> flush when back online
+ * DATA FLOW
+ *   UI → db.ts write → (same IndexedDB transaction) record + outbox row
+ *   outbox (syncQueue) → flushOutbox() → Firestore batch → outbox row removed
+ *   Firestore → onSnapshot listener → applyRemoteDocs() → IndexedDB → UI
  *
- * All data lives under users/{uid}/... where uid = auth.currentUser.uid.
+ * GUARANTEES
+ *   • Nothing in the outbox is ever dropped. A row is removed only after
+ *     Firestore confirmed the write AND only if it was not changed meanwhile.
+ *   • Saving never waits for the network (the old code awaited setDoc, which
+ *     hung the Save button forever on a bad connection).
+ *   • Listeners are incremental: each table remembers the newest server
+ *     timestamp it has applied (cursor), so app start reads only changes,
+ *     not the whole shop history (big cost/speed win on Firestore).
+ *   • The first sync of a device runs a FULL reconcile (see data/remote.ts).
  *
- * CONFLICT RESOLUTION: last-write-wins per document via _updatedAt.
+ * Firestore layout: users/{uid}/{table}/{recordId}
+ *   { ...record, _updatedAt: serverTimestamp, _updatedBy: deviceId, _deleted }
  */
+import {
+  collection,
+  doc,
+  getDoc,
+  onSnapshot,
+  query,
+  where,
+  writeBatch,
+  serverTimestamp,
+  Timestamp,
+  type Unsubscribe,
+  type DocumentSnapshot,
+  type FirestoreError,
+} from "firebase/firestore";
+import type { User } from "firebase/auth";
+import { firestore } from "./firebase";
+import {
+  db,
+  SYNC_TABLES,
+  onLocalChange,
+  applyRemoteDocs,
+  getCursor,
+  setCursor,
+  linkDevice,
+  getLinkedUid,
+  type SyncableTable,
+  type SyncQueueItem,
+  type RemoteDoc,
+} from "./db";
 
-import { doc, setDoc, serverTimestamp } from "firebase/firestore";
-import { firestore, auth } from "./firebase";
-import { db } from "./db";
-
-// -- Device ID: skip echo writes from our own onSnapshot -------------------
+// ── Device id (diagnostics only — echoes are handled by hasPendingWrites) ────
 
 const DEVICE_ID_KEY = "bahi_device_id";
-
 function getDeviceId(): string {
-  let id = localStorage.getItem(DEVICE_ID_KEY);
-  if (!id) {
-    id = crypto.randomUUID();
-    localStorage.setItem(DEVICE_ID_KEY, id);
+  try {
+    let id = localStorage.getItem(DEVICE_ID_KEY);
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem(DEVICE_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return "unknown";
   }
-  return id;
 }
-
 export const DEVICE_ID = getDeviceId();
 
-// -- Firestore path helper -------------------------------------------------
-// All user data lives under users/{uid}/{collection}/{docId}
+// ── Observable status for the UI ─────────────────────────────────────────────
 
-function userRef(collectionName: string, docId: string) {
-  const user = auth.currentUser;
-  if (!user) throw new Error("Not authenticated");
-  return doc(firestore, "users", user.uid, collectionName, docId);
+export type SyncPhase = "signed_out" | "starting" | "syncing" | "synced" | "offline" | "error";
+
+export interface SyncStatus {
+  phase: SyncPhase;
+  uid: string | null;
+  lastSyncedAt: number | null;
+  error: string | null;
 }
 
-// -- Core write ------------------------------------------------------------
+let status: SyncStatus = { phase: "signed_out", uid: null, lastSyncedAt: null, error: null };
+const statusListeners = new Set<(s: SyncStatus) => void>();
 
-/**
- * Write a record to Dexie + Firestore.
- * Dexie write is always synchronous (instant UI).
- * Firestore write is best-effort; queued if offline.
- */
-export async function syncPut(
-  table: SyncableTable,
-  record: Record<string, unknown> & { id: string },
-): Promise<void> {
-  // 1. Always write to Dexie first
-  await (db[table] as any).put(record);
-
-  if (!auth.currentUser) return;
-
-  const firestoreDoc = {
-    ...record,
-    _updatedAt: serverTimestamp(),
-    _updatedBy: DEVICE_ID,
-    _deleted: false,
-  };
-
-  if (navigator.onLine) {
-    try {
-      await setDoc(userRef(table, record.id), firestoreDoc, { merge: true });
-    } catch {
-      await queueWrite(table, record.id, record, "put");
-    }
-  } else {
-    await queueWrite(table, record.id, record, "put");
-  }
+function setStatus(patch: Partial<SyncStatus>) {
+  status = { ...status, ...patch };
+  statusListeners.forEach((l) => l(status));
 }
 
-/**
- * Soft-delete in Firestore, hard-delete in Dexie.
- * Other devices see _deleted=true via onSnapshot and remove locally.
- */
-export async function syncDelete(
-  table: SyncableTable,
-  id: string,
-): Promise<void> {
-  await (db[table] as any).delete(id);
-
-  if (!auth.currentUser) return;
-
-  const tombstone = {
-    id,
-    _updatedAt: serverTimestamp(),
-    _updatedBy: DEVICE_ID,
-    _deleted: true,
-  };
-
-  if (navigator.onLine) {
-    try {
-      await setDoc(userRef(table, id), tombstone, { merge: true });
-    } catch {
-      await queueWrite(table, id, { id }, "delete");
-    }
-  } else {
-    await queueWrite(table, id, { id }, "delete");
-  }
+export function getSyncStatus(): SyncStatus {
+  return status;
 }
 
-// -- Offline queue ---------------------------------------------------------
-
-type QueueOp = "put" | "delete";
-
-async function queueWrite(
-  table: SyncableTable,
-  id: string,
-  data: Record<string, unknown>,
-  op: QueueOp,
-): Promise<void> {
-  const queueId = `${table}__${id}`;
-  await db.syncQueue.put({
-    id: queueId,
-    table,
-    recordId: id,
-    data,
-    op,
-    timestamp: Date.now(),
-    retries: 0,
-  });
+export function subscribeSyncStatus(cb: (s: SyncStatus) => void): () => void {
+  statusListeners.add(cb);
+  return () => statusListeners.delete(cb);
 }
 
-/**
- * Flush all queued writes to Firestore.
- * Called on: app start (if logged in), window online event.
- */
-export async function flushSyncQueue(): Promise<void> {
-  if (!auth.currentUser || !navigator.onLine) return;
+// ── State ────────────────────────────────────────────────────────────────────
 
-  const queued = await db.syncQueue.toArray();
-  if (queued.length === 0) return;
+let currentUid: string | null = null;
+let unsubscribers: Unsubscribe[] = [];
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retryDelay = 5_000;
+let inflight: Promise<void> | null = null;
+let flushRequested = false;
+/** Records whose remote change was skipped because a local change was pending. */
+const deferred = new Map<string, { table: SyncableTable; id: string }>();
+/** Per-table promise chain so snapshots are applied strictly in order. */
+const tableChains = new Map<string, Promise<void>>();
 
-  await Promise.allSettled(
-    queued.map(async (item) => {
-      try {
-        const ref = userRef(item.table as SyncableTable, item.recordId);
-        if (item.op === "delete") {
-          await setDoc(
-            ref,
-            {
-              id: item.recordId,
-              _deleted: true,
-              _updatedAt: serverTimestamp(),
-              _updatedBy: DEVICE_ID,
-            },
-            { merge: true },
-          );
-        } else {
-          await setDoc(
-            ref,
-            {
-              ...item.data,
-              _updatedAt: serverTimestamp(),
-              _updatedBy: DEVICE_ID,
-              _deleted: false,
-            },
-            { merge: true },
-          );
-        }
-        await db.syncQueue.delete(item.id);
-      } catch {
-        if (item.retries >= 10) {
-          await db.syncQueue.delete(item.id);
-        } else {
-          await db.syncQueue.update(item.id, { retries: item.retries + 1 });
-        }
-      }
-    }),
+const BATCH_SIZE = 400; // Firestore limit is 500 writes per batch
+const STUCK_AFTER = 5; // per-record permanent failures before we stop retrying it automatically
+
+// ── Outbox flushing ──────────────────────────────────────────────────────────
+
+function isTransient(e: unknown): boolean {
+  const code = (e as FirestoreError)?.code;
+  return (
+    !code ||
+    code === "unavailable" ||
+    code === "deadline-exceeded" ||
+    code === "resource-exhausted" ||
+    code === "aborted" ||
+    code === "internal" ||
+    code === "cancelled" ||
+    code === "unauthenticated"
   );
 }
 
-/**
- * Push ALL local Dexie data to Firestore.
- * Called once on first login for an account with existing local data.
- */
-export async function initialPushToFirestore(): Promise<void> {
-  if (!auth.currentUser) return;
-
-  const tables: SyncableTable[] = [
-    "customers",
-    "suppliers",
-    "transactions",
-    "products",
-    "expenses",
-    "kists",
-    "kistInstallments",
-    "cheques",
-  ];
-
-  for (const table of tables) {
-    const records = await (db[table] as any).toArray();
-    await Promise.all(
-      records.map((record: Record<string, unknown> & { id: string }) =>
-        setDoc(
-          userRef(table, record.id),
-          {
-            ...record,
-            _updatedAt: serverTimestamp(),
-            _updatedBy: DEVICE_ID,
-            _deleted: false,
-          },
-          { merge: true },
-        ).catch(() => {}),
-      ),
-    );
-  }
+function toFirestoreDoc(item: SyncQueueItem): Record<string, unknown> {
+  const meta = { _updatedAt: serverTimestamp(), _updatedBy: DEVICE_ID };
+  if (item.op === "delete") return { id: item.recordId, _deleted: true, ...meta };
+  return { ...item.data, id: item.recordId, _deleted: false, ...meta };
 }
 
-// -- Online listener -------------------------------------------------------
-
-let _onlineListenerSetup = false;
-
-export function setupOnlineListener(): void {
-  if (_onlineListenerSetup) return;
-  _onlineListenerSetup = true;
-  window.addEventListener("online", () => {
-    flushSyncQueue().catch(() => {});
+/** Remove outbox rows that were sent — unless they changed while in flight. */
+async function ackItems(items: SyncQueueItem[]): Promise<void> {
+  await db.transaction("rw", db.syncQueue, async () => {
+    for (const item of items) {
+      const cur = await db.syncQueue.get(item.id);
+      if (cur && cur.timestamp === item.timestamp) await db.syncQueue.delete(item.id);
+    }
   });
 }
 
-// -- Types -----------------------------------------------------------------
+async function markFailed(item: SyncQueueItem, e: unknown): Promise<void> {
+  await db.transaction("rw", db.syncQueue, async () => {
+    const row = await db.syncQueue.get(item.id);
+    if (!row || row.timestamp !== item.timestamp) return; // replaced by a newer change
+    await db.syncQueue.put({
+      ...row,
+      retries: (row.retries ?? 0) + 1,
+      lastError: String((e as Error)?.message ?? e).slice(0, 300),
+    });
+  });
+}
 
-export type SyncableTable =
-  | "customers"
-  | "suppliers"
-  | "transactions"
-  | "products"
-  | "expenses"
-  | "kists"
-  | "kistInstallments"
-  | "cheques";
+async function sendBatch(uid: string, items: SyncQueueItem[]): Promise<void> {
+  const batch = writeBatch(firestore);
+  for (const item of items) {
+    batch.set(doc(firestore, "users", uid, item.table, item.recordId), toFirestoreDoc(item));
+  }
+  await batch.commit();
+}
+
+async function flushOnce(uid: string): Promise<void> {
+  for (;;) {
+    if (currentUid !== uid) return;
+    const items = (await db.syncQueue.orderBy("timestamp").toArray())
+      .filter((i) => (i.retries ?? 0) < STUCK_AFTER)
+      .slice(0, BATCH_SIZE);
+    if (items.length === 0) break;
+    try {
+      await sendBatch(uid, items);
+      await ackItems(items);
+    } catch (e) {
+      if (isTransient(e)) throw e;
+      // A permanent error: find the bad record(s) by sending one at a time.
+      for (const item of items) {
+        try {
+          await sendBatch(uid, [item]);
+          await ackItems([item]);
+        } catch (err) {
+          if (isTransient(err)) throw err;
+          await markFailed(item, err);
+        }
+      }
+    }
+  }
+  await refetchDeferred(uid);
+}
+
+/**
+ * Push the outbox to Firestore. Safe to call any time; concurrent calls
+ * coalesce into one run. Never throws.
+ */
+export function flushOutbox(): Promise<void> {
+  const uid = currentUid;
+  if (!uid) return Promise.resolve();
+  if (inflight) {
+    flushRequested = true;
+    return inflight;
+  }
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    setStatus({ phase: "offline" });
+    return Promise.resolve();
+  }
+  setStatus({ phase: "syncing" });
+  inflight = flushOnce(uid)
+    .then(() => {
+      retryDelay = 5_000;
+      setStatus({ phase: "synced", lastSyncedAt: Date.now(), error: null });
+    })
+    .catch((e) => {
+      const offline = typeof navigator !== "undefined" && !navigator.onLine;
+      setStatus({
+        phase: offline ? "offline" : "error",
+        error: offline ? null : String((e as Error)?.message ?? e),
+      });
+      scheduleRetry();
+    })
+    .finally(() => {
+      inflight = null;
+      if (flushRequested) {
+        flushRequested = false;
+        void flushOutbox();
+      }
+    });
+  return inflight;
+}
+
+function scheduleFlush(delay = 400) {
+  if (!currentUid) return;
+  if (flushTimer) clearTimeout(flushTimer);
+  flushTimer = setTimeout(() => {
+    flushTimer = null;
+    void flushOutbox();
+  }, delay);
+}
+
+function scheduleRetry() {
+  if (retryTimer || !currentUid) return;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    void flushOutbox();
+  }, retryDelay);
+  retryDelay = Math.min(retryDelay * 2, 5 * 60_000);
+}
+
+/** Let stuck records (permanent errors) be tried again, e.g. after an app update. */
+export async function retryStuckItems(): Promise<void> {
+  await db.syncQueue.toCollection().modify((r) => {
+    r.retries = 0;
+  });
+  await flushOutbox();
+}
+
+// ── Remote → local ───────────────────────────────────────────────────────────
+
+function toRemoteDoc(snap: DocumentSnapshot): RemoteDoc {
+  const data = snap.data() ?? {};
+  const { _updatedAt: _a, _updatedBy: _b, _deleted, ...rest } = data as Record<string, unknown>;
+  return { id: snap.id, deleted: _deleted === true, data: rest };
+}
+
+function updatedMillis(snap: DocumentSnapshot): number {
+  const ts = snap.get("_updatedAt");
+  return ts instanceof Timestamp ? ts.toMillis() : 0;
+}
+
+async function processSnapshot(
+  uid: string,
+  table: SyncableTable,
+  snaps: DocumentSnapshot[],
+  mode: "full" | "incremental",
+): Promise<void> {
+  if (currentUid !== uid) return;
+  const docs = snaps.map(toRemoteDoc);
+  const res = await applyRemoteDocs(table, docs, mode);
+  for (const id of res.skippedPending) deferred.set(`${table}__${id}`, { table, id });
+  const maxTs = snaps.reduce((m, s) => Math.max(m, updatedMillis(s)), 0);
+  if (maxTs > 0) await setCursor(uid, table, maxTs);
+  if (res.queuedForUpload > 0) scheduleFlush(50);
+}
+
+function enqueueTableWork(table: string, work: () => Promise<void>) {
+  const prev = tableChains.get(table) ?? Promise.resolve();
+  const next = prev.then(work).catch((e) => console.warn(`[sync] ${table}:`, e));
+  tableChains.set(table, next);
+}
+
+/**
+ * Remote changes skipped because a local change was pending: once the outbox
+ * is empty for them, read the server copy again so nothing is missed.
+ */
+async function refetchDeferred(uid: string): Promise<void> {
+  for (const [key, { table, id }] of Array.from(deferred.entries())) {
+    if (await db.syncQueue.get(key)) continue; // still pending
+    deferred.delete(key);
+    try {
+      const snap = await getDoc(doc(firestore, "users", uid, table, id));
+      if (snap.exists() && !snap.metadata.hasPendingWrites) {
+        enqueueTableWork(table, () => processSnapshot(uid, table, [snap], "incremental"));
+      }
+    } catch {
+      /* will be corrected by the live listener */
+    }
+  }
+}
+
+async function startListeners(uid: string): Promise<void> {
+  stopListeners();
+  for (const table of SYNC_TABLES) {
+    const cursor = await getCursor(uid, table);
+    const coll = collection(firestore, "users", uid, table);
+    // ">=" (not ">") so a write sharing the cursor's timestamp is never missed;
+    // re-applying an identical record is a no-op.
+    const q = cursor === null ? query(coll) : query(coll, where("_updatedAt", ">=", Timestamp.fromMillis(cursor)));
+    let reconciled = cursor !== null;
+
+    const unsub = onSnapshot(
+      q,
+      { includeMetadataChanges: true },
+      (snapshot) => {
+        // Never trust cache-only snapshots: an offline empty cache would look
+        // like "the cloud has nothing".
+        if (snapshot.metadata.fromCache) return;
+        if (status.phase === "starting") setStatus({ phase: "synced", lastSyncedAt: Date.now() });
+        if (!reconciled) {
+          reconciled = true;
+          const all = snapshot.docs.filter((d) => !d.metadata.hasPendingWrites);
+          enqueueTableWork(table, () => processSnapshot(uid, table, all, "full"));
+          return;
+        }
+        const changed = snapshot
+          .docChanges()
+          .filter((c) => c.type !== "removed" && !c.doc.metadata.hasPendingWrites)
+          .map((c) => c.doc);
+        if (changed.length) enqueueTableWork(table, () => processSnapshot(uid, table, changed, "incremental"));
+      },
+      (error) => {
+        console.warn(`[sync] listener error on ${table}:`, error.message);
+        setStatus({ phase: "error", error: error.message });
+      },
+    );
+    unsubscribers.push(unsub);
+  }
+}
+
+function stopListeners() {
+  unsubscribers.forEach((u) => u());
+  unsubscribers = [];
+}
+
+// ── Lifecycle ────────────────────────────────────────────────────────────────
+
+let globalSetupDone = false;
+function setupGlobalTriggers() {
+  if (globalSetupDone) return;
+  globalSetupDone = true;
+  onLocalChange(() => scheduleFlush());
+  window.addEventListener("online", () => {
+    retryDelay = 5_000;
+    void flushOutbox();
+  });
+  window.addEventListener("offline", () => {
+    if (currentUid) setStatus({ phase: "offline" });
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") void flushOutbox();
+  });
+  // Safety net: retry periodically while there are pending changes.
+  setInterval(() => {
+    if (!currentUid || inflight) return;
+    void db.syncQueue.count().then((n) => {
+      if (n > 0) void flushOutbox();
+    });
+  }, 60_000);
+}
+
+/**
+ * Called whenever Firebase auth state changes. Starts or stops sync.
+ * Throws AccountMismatchError if this device holds another account's data
+ * (the caller must sign the user out).
+ */
+let starting: { uid: string; promise: Promise<void> } | null = null;
+
+export function startSync(user: User | null): Promise<void> {
+  setupGlobalTriggers();
+  if (!user) {
+    starting = null;
+    stopSync();
+    return Promise.resolve();
+  }
+  if (currentUid === user.uid) return Promise.resolve();
+  // The auth listener and the sign-in dialog may both call this: share one run.
+  if (starting?.uid === user.uid) return starting.promise;
+  const promise = doStartSync(user).finally(() => {
+    if (starting?.promise === promise) starting = null;
+  });
+  starting = { uid: user.uid, promise };
+  return promise;
+}
+
+async function doStartSync(user: User): Promise<void> {
+  setStatus({ phase: "starting", uid: user.uid, error: null });
+  try {
+    // Covers users who were signed in by an older app version (no link stored yet).
+    await linkDevice(user.uid);
+    currentUid = user.uid;
+    await startListeners(user.uid);
+  } catch (err) {
+    currentUid = null;
+    stopListeners();
+    setStatus({ phase: "error", uid: null, error: err instanceof Error ? err.message : String(err) });
+    throw err;
+  }
+  void flushOutbox();
+}
+
+export function stopSync(): void {
+  currentUid = null;
+  stopListeners();
+  deferred.clear();
+  if (flushTimer) clearTimeout(flushTimer);
+  if (retryTimer) clearTimeout(retryTimer);
+  flushTimer = retryTimer = null;
+  setStatus({ phase: "signed_out", uid: null, error: null });
+}
+
+/** Wait until the outbox is empty (or `timeoutMs` passes). Returns true if empty. */
+export async function waitForOutboxEmpty(timeoutMs = 20_000): Promise<boolean> {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    if ((await db.syncQueue.count()) === 0) return true;
+    await flushOutbox();
+    if ((await db.syncQueue.count()) === 0) return true;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  return (await db.syncQueue.count()) === 0;
+}
+
+export { getLinkedUid };

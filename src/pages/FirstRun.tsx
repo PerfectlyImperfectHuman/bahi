@@ -14,8 +14,8 @@ import {
   Banknote,
   ShoppingCart,
 } from "lucide-react";
-import { db, initSettings } from "@/lib/db";
-import { useLanguage, type ShopMode } from "@/contexts/LanguageContext";
+import { useMode } from "@/contexts/ModeContext";
+import type { AppMode as ShopMode } from "@/lib/modeConfig";
 
 interface FirstRunProps {
   onComplete: () => void;
@@ -78,15 +78,17 @@ const modes = [
 export default function FirstRun({ onComplete }: FirstRunProps) {
   const [selected, setSelected] = useState<ShopMode | null>(null);
   const [saving, setSaving] = useState(false);
-  const { setShopType } = useLanguage();
+  const { setMode } = useMode();
 
   async function handleContinue() {
     if (!selected) return;
     setSaving(true);
-    const s = await initSettings();
-    await db.settings.put({ ...s, shopType: selected });
-    setShopType(selected); // update LanguageContext immediately — no reload needed
-    onComplete();
+    try {
+      await setMode(selected); // persists + updates route guards immediately
+      onComplete();
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (

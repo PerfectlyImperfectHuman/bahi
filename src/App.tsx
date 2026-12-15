@@ -1,87 +1,101 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { Toaster } from "sonner";
-import { useEffect, useState } from "react";
+import { Toaster, toast } from "sonner";
+import { lazy, Suspense, useEffect, useState } from "react";
 import Layout from "./components/Layout";
 import Dashboard from "./pages/Dashboard";
 import Customers from "./pages/Customers";
 import CustomerLedger from "./pages/CustomerLedger";
 import NewTransaction from "./pages/NewTransaction";
-import TransactionHistory from "./pages/TransactionHistory";
 import Products from "./pages/Products";
-import Reports from "./pages/Reports";
 import SettingsPage from "./pages/Settings";
-import SaleReceipt from "./pages/SaleReceipt";
-import DailyClose from "./pages/DailyClose";
 import FirstRun from "./pages/FirstRun";
-import Suppliers from "./pages/Suppliers";
-import SupplierLedger from "./pages/SupplierLedger";
 import PinLock from "./pages/PinLock";
-import Cheques from "./pages/Cheques";
-import { initSettings } from "./lib/db";
+import { initSettings, purgeOldTrash, dailySnapshotIfDue, AccountMismatchError } from "./lib/db";
 import { LanguageProvider } from "./contexts/LanguageContext";
 import { ModeProvider } from "./contexts/ModeContext";
 import { ModeGuard } from "./components/ModeGuard";
 import type { Settings } from "./types";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { setupAutoBackup } from "./lib/cloudBackup";
-import {
-  requestNotificationPermission,
-  checkAndNotifyLowStock,
-} from "./lib/notifications";
-import {
-  startFirestoreListeners,
-  stopFirestoreListeners,
-} from "./lib/firestoreListeners";
-import { flushSyncQueue, setupOnlineListener } from "./lib/syncService";
-import { onAuthChange } from "./lib/authService";
+import { requestNotificationPermission, checkAndNotifyLowStock } from "./lib/notifications";
+import { startSync } from "./lib/syncService";
+import { onAuthChange, signOutAccount } from "./lib/authService";
+
+// Pro / Advanced screens are loaded on demand so Simple-mode phones start faster
+// (Reports pulls in the charting library).
+const TransactionHistory = lazy(() => import("./pages/TransactionHistory"));
+const Reports = lazy(() => import("./pages/Reports"));
+const SaleReceipt = lazy(() => import("./pages/SaleReceipt"));
+const DailyClose = lazy(() => import("./pages/DailyClose"));
+const Suppliers = lazy(() => import("./pages/Suppliers"));
+const SupplierLedger = lazy(() => import("./pages/SupplierLedger"));
+const Cheques = lazy(() => import("./pages/Cheques"));
 
 type BootPhase = "splash" | "first_run" | "pin" | "main";
+
+const hasValidPin = (s: Settings | null) => !!s && s.pinEnabled && /^\d{4}$/.test(s.pinCode);
+
+/** Ask the browser not to evict our IndexedDB under storage pressure. */
+async function requestPersistentStorage() {
+  try {
+    if (navigator.storage?.persisted && !(await navigator.storage.persisted())) {
+      await navigator.storage.persist?.();
+    }
+  } catch {
+    /* not supported */
+  }
+}
 
 export default function App() {
   const [phase, setPhase] = useState<BootPhase>("splash");
   const [settings, setSettings] = useState<Settings | null>(null);
 
-  // Boot: load settings and determine which screen to show
+  // Boot: load settings and decide which screen to show.
   useEffect(() => {
-    setupAutoBackup();
-    initSettings().then((s) => {
-      setSettings(s);
-      if (!s.shopType) {
-        setPhase("first_run");
-      } else if (s.pinEnabled && /^\d{4}$/.test(s.pinCode)) {
-        setPhase("pin");
-      } else {
+    initSettings()
+      .then((s) => {
+        setSettings(s);
+        setPhase(!s.shopType ? "first_run" : hasValidPin(s) ? "pin" : "main");
+      })
+      .catch((err) => {
+        console.error("[boot] settings failed", err);
         setPhase("main");
-      }
-    });
+      });
+
+    // Housekeeping — never blocks the UI, never fatal.
+    void requestPersistentStorage();
+    void dailySnapshotIfDue().catch((e) => console.warn("[boot] snapshot", e));
+    void purgeOldTrash().catch((e) => console.warn("[boot] trash purge", e));
   }, []);
 
   useEffect(() => {
     requestNotificationPermission().then((granted) => {
-      if (granted) setTimeout(checkAndNotifyLowStock, 3000);
+      if (granted) setTimeout(() => void checkAndNotifyLowStock(), 3000);
     });
   }, []);
 
+  // Cloud sync follows the auth state.
   useEffect(() => {
-    setupOnlineListener();
-
     const unsubAuth = onAuthChange((user) => {
-      if (user) {
-        startFirestoreListeners();
-        flushSyncQueue().catch(() => {});
-      } else {
-        stopFirestoreListeners();
-      }
+      startSync(user).catch(async (err) => {
+        if (err instanceof AccountMismatchError) {
+          // This device holds another account's shop data. Never mix them.
+          await signOutAccount().catch(() => {});
+          toast.error(
+            "Is phone par kisi aur account ka data hai. Pehle Settings se backup lein, phir data hata kar sign in karein.",
+            { id: "account-mismatch", duration: 10_000 },
+          );
+        } else {
+          console.error("[sync] start failed", err);
+        }
+      });
     });
-
     return () => unsubAuth();
   }, []);
 
   const handleFirstRunComplete = () => {
     initSettings().then((s) => {
       setSettings(s);
-      if (s.pinEnabled && /^\d{4}$/.test(s.pinCode)) setPhase("pin");
-      else setPhase("main");
+      setPhase(hasValidPin(s) ? "pin" : "main");
     });
   };
 
@@ -141,13 +155,14 @@ export default function App() {
             <BrowserRouter>
               <FirstRun onComplete={handleFirstRunComplete} />
             </BrowserRouter>
-          ) : phase === "pin" && settings && /^\d{4}$/.test(settings.pinCode) ? (
+          ) : phase === "pin" && settings && hasValidPin(settings) ? (
             <PinLock
               expectedPin={settings.pinCode}
               onSuccess={handlePinSuccess}
             />
           ) : (
             <BrowserRouter>
+              <Suspense fallback={null}>
               <Routes>
                 <Route element={<Layout />}>
                   {/* ── Always accessible ─────────────────────────────────── */}
@@ -221,6 +236,7 @@ export default function App() {
 
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
+              </Suspense>
             </BrowserRouter>
           )}
         </ModeProvider>

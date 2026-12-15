@@ -7,10 +7,14 @@
  *   email    = {digits}@bahi.app          e.g. 03001234567@bahi.app
  *   password = PBKDF2(pin, salt=phone)    derived in-browser, never stored
  *
- * Recovery code (BAHI-XXXX-XXXX):
+ * Recovery code (BAHI-XXXX-XXXX, 40 bits of crypto-random entropy):
  *   - Shown to user ONCE at registration
  *   - NEVER stored in plaintext anywhere
- *   - Firestore stores: SHA-256(RC) + AES-GCM(firebasePassword, key=RC)
+ *   - Firestore stores ONLY: AES-GCM(firebasePassword, key=PBKDF2(RC, 100k))
+ *     The code is verified by decrypting (GCM authentication tag), so every
+ *     guess costs 100k PBKDF2 rounds. (Older versions also stored an unsalted
+ *     SHA-256 of the code, which is cheap to brute-force; it is no longer
+ *     written and is deleted at the next sign-in.)
  *   - Encrypted password lets us re-auth during PIN reset without knowing old PIN
  *
  * PIN reset flow:
@@ -28,7 +32,7 @@ import {
   onAuthStateChanged,
   type User,
 } from "firebase/auth";
-import { doc, setDoc, getDoc } from "firebase/firestore";
+import { doc, setDoc, getDoc, updateDoc, deleteField } from "firebase/firestore";
 import { auth, firestore } from "./firebase";
 
 // ── Phone helpers ─────────────────────────────────────────────────────────────
@@ -79,12 +83,18 @@ async function deriveFirebasePassword(
 const RC_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no ambiguous I O 0 1
 
 export function generateRecoveryCode(): string {
-  const group = (n: number) =>
-    Array.from(
-      { length: n },
-      () => RC_CHARS[Math.floor(Math.random() * RC_CHARS.length)],
-    ).join("");
-  return `BAHI-${group(4)}-${group(4)}`;
+  // 32 symbols → 256 % 32 === 0, so `byte % 32` has no modulo bias.
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  const chars = Array.from(bytes, (b) => RC_CHARS[b % RC_CHARS.length]);
+  return `BAHI-${chars.slice(0, 4).join("")}-${chars.slice(4).join("")}`;
+}
+
+/** Normalise user-typed recovery codes: "bahi abcd efgh" → "BAHI-ABCD-EFGH". */
+export function normaliseRecoveryCode(raw: string): string {
+  const s = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const body = s.startsWith("BAHI") ? s.slice(4) : s;
+  if (body.length !== 8) return raw.toUpperCase().trim();
+  return `BAHI-${body.slice(0, 4)}-${body.slice(4)}`;
 }
 
 // ── SHA-256 hex ───────────────────────────────────────────────────────────────
@@ -158,7 +168,7 @@ async function decryptWithRC(
 }
 
 // ── Firestore ─────────────────────────────────────────────────────────────────
-//  shops/{uid}/private/recovery  →  { rcHash, encryptedPassword, phone, createdAt }
+//  shops/{uid}/private/recovery  →  { encryptedPassword, phone, createdAt }
 //  recoveryLookup/{sha256(phone)} →  { uid }
 
 async function saveRecovery(
@@ -167,14 +177,13 @@ async function saveRecovery(
   rc: string,
   firebasePassword: string,
 ): Promise<void> {
-  const [rcHash, encryptedPassword, phoneHash] = await Promise.all([
-    sha256hex(rc.toUpperCase().trim()),
+  const [encryptedPassword, phoneHash] = await Promise.all([
     encryptWithRC(firebasePassword, rc, phone),
     sha256hex(normalisePhone(phone)),
   ]);
   await Promise.all([
+    // setDoc (no merge) also drops any legacy rcHash field.
     setDoc(doc(firestore, "shops", uid, "private", "recovery"), {
-      rcHash,
       encryptedPassword,
       phone: normalisePhone(phone),
       createdAt: new Date().toISOString(),
@@ -189,8 +198,16 @@ async function getUidByPhone(phone: string): Promise<string | null> {
   return snap.exists() ? (snap.data().uid as string) : null;
 }
 
+/** Remove the legacy fast hash of the recovery code (best-effort). */
+async function dropLegacyRcHash(uid: string): Promise<void> {
+  try {
+    await updateDoc(doc(firestore, "shops", uid, "private", "recovery"), { rcHash: deleteField() });
+  } catch {
+    /* doc may not exist or rules may forbid — harmless */
+  }
+}
+
 async function fetchRecovery(uid: string): Promise<{
-  rcHash: string;
   encryptedPassword: string;
   phone: string;
 } | null> {
@@ -199,7 +216,6 @@ async function fetchRecovery(uid: string): Promise<{
   );
   if (!snap.exists()) return null;
   return snap.data() as {
-    rcHash: string;
     encryptedPassword: string;
     phone: string;
   };
@@ -248,6 +264,8 @@ export async function registerWithPhonePin(
   phone: string,
   pin: string,
 ): Promise<{ user: User; recoveryCode: string }> {
+  if (normalisePhone(phone).length !== 11) throw Object.assign(new Error("Invalid phone"), { code: "bahi/bad-phone" });
+  if (!/^\d{4}$/.test(pin)) throw Object.assign(new Error("PIN must be 4 digits"), { code: "bahi/bad-pin" });
   const firebasePassword = await deriveFirebasePassword(pin, phone);
   const rc = generateRecoveryCode();
 
@@ -278,6 +296,7 @@ export async function signInWithPhonePin(
     firebasePassword,
   );
   addLocalAccount(phone);
+  void dropLegacyRcHash(user.uid);
   return user;
 }
 
@@ -290,7 +309,9 @@ export async function resetPinWithRecoveryCode(
   recoveryCode: string,
   newPin: string,
 ): Promise<{ user: User; newRecoveryCode: string }> {
-  const rc = recoveryCode.toUpperCase().trim();
+  const rc = normaliseRecoveryCode(recoveryCode);
+  if (!/^\d{4}$/.test(newPin))
+    throw Object.assign(new Error("PIN must be 4 digits"), { code: "bahi/bad-pin" });
 
   const uid = await getUidByPhone(phone);
   if (!uid)
@@ -304,22 +325,14 @@ export async function resetPinWithRecoveryCode(
       code: "bahi/no-recovery",
     });
 
-  // Verify hash
-  const enteredHash = await sha256hex(rc);
-  if (enteredHash !== recovery.rcHash)
-    throw Object.assign(new Error("Recovery code galat hai"), {
-      code: "bahi/wrong-rc",
-    });
-
-  // Decrypt old Firebase password to re-auth
+  // Verify the code by decrypting: AES-GCM fails authentication on a wrong key.
   let oldPassword: string;
   try {
     oldPassword = await decryptWithRC(recovery.encryptedPassword, rc, phone);
   } catch {
-    throw Object.assign(
-      new Error("Decrypt failed — recovery code bilkul sahi darj karein"),
-      { code: "bahi/decrypt-failed" },
-    );
+    throw Object.assign(new Error("Recovery code galat hai"), {
+      code: "bahi/wrong-rc",
+    });
   }
 
   // Sign in with old password

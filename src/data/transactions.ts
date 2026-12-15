@@ -1,0 +1,261 @@
+/**
+ * transactions.ts — ledger entries (udhar, payments, sales, purchases) and expenses.
+ *
+ * Entries are effectively append-only facts. Customer/supplier balances and
+ * product stock are DERIVED from them (see ledger.ts / inventory.ts), so an
+ * entry is saved with a single record write — nothing else has to be kept in
+ * step, and nothing can drift out of step.
+ */
+import type { Expense, Transaction, TransactionType, TxnItem } from "@/types";
+import { roundMoney, startOfLocalDay, endOfLocalDay, isWithin } from "@/lib/utils";
+import { db } from "./schema";
+import {
+  writeTx,
+  putRecord,
+  deleteRecord,
+  asRec,
+  nowIso,
+  stripUndefined,
+  requireAmount,
+  nonNegative,
+  roundQty,
+  validIso,
+  ValidationError,
+  addTrash,
+} from "./core";
+import { recomputeKistProgress } from "./kists";
+
+const CUSTOMER_TYPES: TransactionType[] = ["credit", "payment", "sale"];
+const SUPPLIER_TYPES: TransactionType[] = ["purchase", "supplier_payment"];
+
+export const TRANSACTION_LABELS: Record<TransactionType, string> = {
+  credit: "Udhar",
+  payment: "Payment",
+  sale: "Cash sale",
+  purchase: "Purchase",
+  supplier_payment: "Supplier payment",
+};
+
+export interface NewTransactionInput {
+  type: TransactionType;
+  amount: number;
+  customerId?: string;
+  supplierId?: string;
+  description?: string;
+  date?: string;
+  items?: TxnItem[];
+  discount?: number;
+  tax?: number;
+  receiptNo?: string;
+  /** Legacy single-product form (kept for compatibility). */
+  productId?: string;
+  quantity?: number;
+}
+
+function cleanItems(items: TxnItem[] | undefined): TxnItem[] | undefined {
+  if (!items || items.length === 0) return undefined;
+  const out = items
+    .filter((i) => i && i.productId && Number(i.qty) > 0)
+    .map((i) =>
+      stripUndefined({
+        productId: String(i.productId),
+        name: String(i.name ?? "").slice(0, 120),
+        qty: roundQty(Number(i.qty)),
+        unitPrice: nonNegative(i.unitPrice),
+        costPrice: nonNegative(i.costPrice),
+        unit: i.unit ? String(i.unit) : undefined,
+      }),
+    );
+  return out.length ? out : undefined;
+}
+
+/** Validate input and build the record (pure — no database access). */
+export function buildTransaction(input: NewTransactionInput): Transaction {
+  const type = input.type;
+  if (![...CUSTOMER_TYPES, ...SUPPLIER_TYPES].includes(type))
+    throw new ValidationError(`Unknown transaction type "${type}"`);
+  const isSupplier = SUPPLIER_TYPES.includes(type);
+  const customerId = isSupplier ? "" : (input.customerId ?? "").trim();
+  const supplierId = isSupplier ? (input.supplierId ?? "").trim() : undefined;
+  if ((type === "credit" || type === "payment") && !customerId)
+    throw new ValidationError("Please select a customer");
+  if (isSupplier && !supplierId) throw new ValidationError("Please select a supplier");
+
+  let items = cleanItems(input.items);
+  if (!items && input.productId && input.quantity && input.quantity > 0) {
+    items = cleanItems([
+      {
+        productId: input.productId,
+        name: "",
+        qty: input.quantity,
+        unitPrice: roundMoney(input.amount / input.quantity),
+        costPrice: 0,
+      },
+    ]);
+  }
+  const now = nowIso();
+  return stripUndefined({
+    id: crypto.randomUUID(),
+    type,
+    customerId,
+    supplierId,
+    partyType: isSupplier ? "supplier" : "customer",
+    amount: requireAmount(input.amount),
+    description: (input.description ?? "").trim().slice(0, 500),
+    date: validIso(input.date),
+    items,
+    discount: input.discount ? nonNegative(input.discount) : undefined,
+    tax: input.tax ? nonNegative(input.tax) : undefined,
+    receiptNo: input.receiptNo,
+    createdAt: now,
+    updatedAt: now,
+  } as Transaction);
+}
+
+/** Record an entry. Stock and balances update automatically (derived). */
+export async function addTransaction(input: NewTransactionInput): Promise<Transaction> {
+  const txn = buildTransaction(input);
+  await writeTx(["transactions", "customers", "suppliers"], async () => {
+    if (txn.customerId && !(await db.customers.get(txn.customerId)))
+      throw new ValidationError("Customer not found");
+    if (txn.supplierId && !(await db.suppliers.get(txn.supplierId)))
+      throw new ValidationError("Supplier not found");
+    await putRecord("transactions", asRec(txn));
+  });
+  return txn;
+}
+
+/**
+ * Edit amount / note / date of an entry WITHOUT product lines. Entries with
+ * products must be deleted and re-entered so items, total and stock agree.
+ */
+export async function updateTransaction(
+  id: string,
+  updates: { amount?: number; description?: string; date?: string },
+): Promise<void> {
+  await writeTx(["transactions"], async () => {
+    const t = await db.transactions.get(id);
+    if (!t) throw new ValidationError("Entry not found");
+    if (t.items?.length && updates.amount !== undefined && roundMoney(updates.amount) !== t.amount)
+      throw new ValidationError("Entries with products cannot change amount — delete and re-enter");
+    const next: Transaction = {
+      ...t,
+      amount: updates.amount !== undefined ? requireAmount(updates.amount) : t.amount,
+      description:
+        updates.description !== undefined ? updates.description.trim().slice(0, 500) : t.description,
+      date: updates.date !== undefined ? validIso(updates.date) : t.date,
+      updatedAt: nowIso(),
+    };
+    await putRecord("transactions", asRec(next));
+  });
+}
+
+/** Delete one entry into the Recycle Bin. Kist installments it paid are reopened. */
+export async function deleteTransaction(id: string): Promise<void> {
+  await writeTx(["transactions", "trash", "kistInstallments", "kists"], async () => {
+    const txn = await db.transactions.get(id);
+    if (!txn) return;
+    const insts = await db.kistInstallments.filter((i) => i.transactionId === id).toArray();
+    await addTrash(
+      "transaction",
+      `${TRANSACTION_LABELS[txn.type] ?? txn.type} ${txn.amount}${
+        txn.description ? " — " + txn.description.slice(0, 40) : ""
+      }`,
+      [
+        { table: "transactions", data: asRec(txn) },
+        // Stored as they were (paid) so a restore marks them paid again.
+        ...insts.map((i) => ({ table: "kistInstallments", data: asRec(i) })),
+      ],
+    );
+    await deleteRecord("transactions", id);
+    for (const inst of insts) {
+      await putRecord(
+        "kistInstallments",
+        asRec(
+          stripUndefined({
+            ...inst,
+            isPaid: false,
+            paidDate: undefined,
+            transactionId: undefined,
+            updatedAt: nowIso(),
+          }),
+        ),
+      );
+      await recomputeKistProgress(inst.kistPlanId);
+    }
+  });
+}
+
+/** Newest first; ties broken by creation time. */
+export function sortNewestFirst(list: Transaction[]): Transaction[] {
+  return [...list].sort(
+    (a, b) =>
+      new Date(b.date).getTime() - new Date(a.date).getTime() ||
+      (b.createdAt ?? "").localeCompare(a.createdAt ?? ""),
+  );
+}
+
+export async function getTransactions(customerId?: string): Promise<Transaction[]> {
+  const list = customerId
+    ? await db.transactions.where("customerId").equals(customerId).toArray()
+    : await db.transactions.toArray();
+  return sortNewestFirst(list);
+}
+
+export async function getSupplierTransactions(supplierId: string): Promise<Transaction[]> {
+  return sortNewestFirst(await db.transactions.where("supplierId").equals(supplierId).toArray());
+}
+
+/** Short human-readable receipt number, e.g. RCP-K3F9Q2. */
+export function makeReceiptNo(prefix: string): string {
+  const rand = crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase();
+  return `${prefix}-${Date.now().toString(36).toUpperCase().slice(-4)}${rand.slice(0, 3)}`;
+}
+
+// ── Expenses ─────────────────────────────────────────────────────────────────
+
+export const EXPENSE_CATEGORIES = [
+  "Rent",
+  "Electricity",
+  "Salary",
+  "Transport",
+  "Tea / Food",
+  "Repairs",
+  "Other",
+];
+
+export async function addExpense(e: Omit<Expense, "id" | "createdAt" | "updatedAt">): Promise<Expense> {
+  const now = nowIso();
+  const n: Expense = {
+    date: validIso(e.date),
+    category: (e.category ?? "Other").trim() || "Other",
+    amount: requireAmount(e.amount),
+    note: (e.note ?? "").trim().slice(0, 300),
+    id: crypto.randomUUID(),
+    createdAt: now,
+    updatedAt: now,
+  };
+  await writeTx(["expenses"], () => putRecord("expenses", asRec(n)));
+  return n;
+}
+
+export async function deleteExpense(id: string): Promise<void> {
+  await writeTx(["expenses", "trash"], async () => {
+    const e = await db.expenses.get(id);
+    if (!e) return;
+    await addTrash("expense", `${e.category} ${e.amount}`, [{ table: "expenses", data: asRec(e) }]);
+    await deleteRecord("expenses", id);
+  });
+}
+
+export async function getExpenses(): Promise<Expense[]> {
+  const list = await db.expenses.toArray();
+  return list.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+export async function getExpensesByDate(ymd: string): Promise<Expense[]> {
+  const start = startOfLocalDay(ymd);
+  const end = endOfLocalDay(ymd);
+  const all = await db.expenses.toArray();
+  return all.filter((e) => isWithin(e.date, start, end));
+}
