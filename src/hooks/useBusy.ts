@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ValidationError } from "@/data/core";
+import { logError } from "@/lib/errorLog";
 
 /** Message to show for a failed save/delete: validation text as-is, else a generic one. */
 export function errorText(err: unknown, fallback = "Could not save — please try again"): string {
@@ -26,6 +27,7 @@ export function useBusy(): [boolean, (action: () => Promise<unknown>, fallback?:
       return true;
     } catch (err) {
       console.error(err);
+      if (!(err instanceof ValidationError)) logError("action", err);
       toast.error(errorText(err, fallback));
       return false;
     } finally {

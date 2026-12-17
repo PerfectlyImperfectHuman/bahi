@@ -15,7 +15,7 @@ import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 import { updateSettings } from "@/lib/db";
-import { useSettings } from "@/hooks/useData";
+import { useSettings, useSyncStatus } from "@/hooks/useData";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useMode } from "@/contexts/ModeContext";
 import { getSidebarFeatures, getBottomNavFeatures, MODE_INFO } from "@/lib/modeConfig";
@@ -36,6 +36,7 @@ export default function Layout() {
 
   // Follows the saved setting live (e.g. after a backup restore or a change
   // made in Settings), instead of reading it once at start-up.
+  const sync = useSyncStatus();
   const settingsRow = useSettings();
   const darkMode = !!settingsRow?.darkMode;
   useEffect(() => {
@@ -141,6 +142,14 @@ export default function Layout() {
           className="shrink-0 w-full border-b border-amber-600/25 bg-amber-400 px-4 py-2 text-center text-sm font-medium text-amber-950 dark:border-amber-400/30 dark:bg-amber-500 dark:text-amber-950"
         >
           Offline mode — data saves locally
+        </div>
+      )}
+      {sync.phase === "update_required" && (
+        <div
+          role="alert"
+          className="shrink-0 w-full border-b border-destructive/30 bg-destructive px-4 py-2 text-center text-sm font-medium text-destructive-foreground"
+        >
+          {sync.error} {sync.pending > 0 && `(${sync.pending} changes waiting)`}
         </div>
       )}
       <div className="flex min-h-0 flex-1 overflow-hidden">

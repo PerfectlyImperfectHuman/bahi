@@ -9,6 +9,7 @@ import { useMode } from "@/contexts/ModeContext";
 import { modeIncludes } from "@/lib/modeConfig";
 import type { Transaction } from "@/types";
 import { useToday } from "@/hooks/useToday";
+import { DataSafetyNudge } from "@/components/DataSafetyNudge";
 
 interface EnrichedTransaction extends Transaction { customerName?: string; }
 
@@ -73,6 +74,7 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-5 animate-fade-in">
+      <DataSafetyNudge />
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-xl lg:text-2xl font-display font-bold text-foreground">{t(getGreetingKey())}! 👋</h1>

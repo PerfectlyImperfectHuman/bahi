@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { logError } from "@/lib/errorLog";
 import { exportData } from "@/lib/db";
 import { saveTextFile } from "@/lib/fileShare";
 import { todayLocal } from "@/lib/utils";
@@ -28,6 +29,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error("[Bahi Error]", error, info.componentStack);
+    logError("screen", error);
   }
 
   render() {

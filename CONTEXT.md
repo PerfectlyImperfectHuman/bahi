@@ -20,6 +20,7 @@ Recharts, Sonner, React Router 7. Tests use Vitest and fake-indexeddb.
 - `npm run dev`: dev server
 - `npm test`: unit tests (money, stock, ledger, backup, sync rules)
 - `npm run typecheck`: TypeScript check
+- `npm run test:rules`: Firestore rules tests on the emulator (needs Java 21)
 - `npm run build`: production build (also writes `dist/sw-precache.json`)
 - `npm run apk`: build, then `cap sync android`
 
@@ -59,9 +60,18 @@ Recharts, Sonner, React Router 7. Tests use Vitest and fake-indexeddb.
    - Sum with `sumMoney`.
    - Round with `roundMoney`.
 5. Deleting anything goes to the Recycle Bin, which is restorable for 60 days.
+   Deleting a customer/supplier keeps their entries (history and stock stay right).
+6. Cash drawer: only entries without `method` (or `method: "cash"`) are drawer cash.
+7. Page save/delete handlers use `useBusy()` (double-tap guard + error toast).
+   Date defaults use `useToday()` / `useDateField()` so they roll over at midnight.
+8. Changing the sync data format: bump `SYNC_PROTOCOL` (`src/lib/appVersion.ts`),
+   then raise `minProtocol` in the Firestore doc `config/app` after release.
+9. Never log shop data (names, amounts, phones) with `logError`.
 
 ## Firestore layout
 - `users/{uid}/{table}/{id}`: each document is `{ ...record, _updatedAt, _updatedBy, _deleted }`.
 - `shops/{uid}/private/recovery` and `recoveryLookup/{sha256(phone)}`: PIN recovery.
 - `backups/{uid}/tables/*`: legacy and read-only. It can be merged from Settings.
-- The rules are in `firestore.rules`. They must be deployed.
+- `config/app`: `{ minProtocol, updateMessage? }` — public read, console-only write.
+- Deletes are flag-only merges (`_deleted: true`); hard deletes are refused.
+- The rules are in `firestore.rules`. They must be deployed (after the app release).

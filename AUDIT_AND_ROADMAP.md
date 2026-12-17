@@ -267,7 +267,7 @@ Severity tags:
 - **CI:** `.github/workflows/ci.yml` runs typecheck, tests and build on every push.
 - **Lockfiles:** `bun.lock` and `package-lock.json` are both refreshed so Vercel installs the new dependencies whichever one it uses.
 
-### 3.6 Verification done
+### 3.6 Verification done (first pass)
 
 - `npm run typecheck`: 0 errors.
 - `npm test`: 45 tests pass. They also pass in the `Asia/Karachi` and `America/New_York` time zones. They cover:
@@ -298,56 +298,139 @@ Severity tags:
 
 ---
 
+### 3.7 Second pass: every reviewer finding fixed
+
+Three independent reviews (data/sync, screens, security) were run over the
+redesign. Everything they found is fixed:
+
+**Data and sync**
+- Deleting a customer or supplier moves only the party (and its kist plans)
+  to the Recycle Bin. Their entries are **kept**, so stock and shop totals never
+  change because a party was deleted. Totals skip entries of missing parties.
+- Cloud deletes are sent as flag-only merges (`_deleted`, `_updatedAt`,
+  `_updatedBy`); the rules accept nothing else on a delete. A remote delete
+  always lands in this phone's Recycle Bin.
+- Restoring from the Recycle Bin never overwrites a newer record (a paid
+  installment, a cheque that moved on, anything edited after the delete).
+- Every record that comes from the cloud or a backup file passes a strict
+  per-table sanitizer (`src/data/sanitize.ts`): types coerced, lengths capped,
+  bad records skipped. Imported settings never carry a PIN or dark mode.
+  Replace-mode import leaves tables that are missing from the file alone.
+- Sync listeners: a table is read in full until one complete pass succeeded
+  (`reconciled` marker), a failing listener restarts after 15 s, and late work
+  from a stopped listener is discarded (generation counter).
+- A device with unsynced outbox rows counts as "has data" when linking an
+  account, so another account can never adopt or mix them.
+- Clearing a cheque posts the ledger payment in the same transaction or fails;
+  undoing that payment re-opens the cheque.
+- Payments carry `method` (`cash` default, `cheque`, `bank`, `wallet`).
+
+**Screens**
+- Daily Close: cheque/bank money is shown but never counted as drawer cash;
+  a negative closing cash is shown with a minus sign and a warning; supplier
+  payments have their own label; no hard-coded "Rs." (shop currency is used).
+- Reports: profit only from sales with known cost prices; uncosted revenue is
+  shown separately with a warning; "outstanding" is the sum of positive
+  balances of existing customers.
+- POS: once a sale is saved, any change starts a new sale (the saved receipt
+  can never be edited by accident); cash below the total is refused.
+- All save/delete buttons are guarded against double taps and show an error
+  instead of failing silently (`src/hooks/useBusy.ts`).
+- "Today" rolls over at midnight and when the app returns to the foreground
+  (`src/hooks/useToday.ts`); future dates are blocked on the supplier ledger.
+- Cheques: received cheques link to customers, issued ones to suppliers.
+- Barcode scanner never leaves the camera on after closing.
+- Dark mode follows the saved setting live. 80 mm printers get an 80 mm page.
+
+**Security and accounts**
+- New account PINs are 6 digits (4-digit PINs still sign in and are nudged to
+  change). Recovery codes are 80-bit (`BAHI-XXXX-XXXX-XXXX-XXXX`), encrypted
+  with 600k PBKDF2 rounds; the phone number is no longer stored with them.
+  A recovery doc that failed to upload is retried at the next start.
+- Settings → account: change account PIN, make a new recovery code.
+- Forgotten app-lock PIN: unlock with the account PIN, or request a reset that
+  removes the lock after 48 hours (a correct PIN cancels it). Data is never
+  wiped to get past the lock.
+- Changing or turning off the lock asks for the current lock PIN first.
+- The app re-locks after 60 s in the background (drawn over the app, so a
+  half-entered sale survives). If the database cannot open, an error screen is
+  shown — the lock is never skipped.
+- Firestore rules: shape and size checks, flag-only deletes, recovery doc
+  limited to its three fields, phone-hash lookups only for the caller's own
+  number. **Emulator tests:** `npm run test:rules` (45 cases, also in CI).
+- `vercel.json`: Content-Security-Policy (`script-src 'self'`), Permissions-Policy.
+- Optional Firebase App Check: set `VITE_APPCHECK_SITE_KEY` (reCAPTCHA
+  Enterprise) at build time. The CSP already allows it.
+
+**Offline, Android and support**
+- Service worker: pages wait at most 3.5 s for the network, then use the
+  cached app; only real HTML pages are cached; after a deploy, a stale code
+  file triggers one reload instead of a blank screen.
+- Android Auto Backup now includes only the shop database (WebView IndexedDB,
+  Local Storage, preferences). Before, WebView caches could push the backup
+  over Android's 25 MB limit, and then **nothing** was backed up.
+- Minimum app version gate (`src/lib/appVersion.ts`): see 4.3 below.
+- Backup files can be password-locked (AES-256-GCM, PBKDF2 600k).
+- Local error log (last 50, no shop data) and "Support report" in Settings.
+- Dashboard warns when the khata exists only on this phone (no account, no
+  backup file in 7 days).
+- Pinch-zoom is allowed (was disabled).
+
+**Verified in this pass:** typecheck (also with unused-code checks), 56 unit
+tests, 45 rules tests on the emulator, production build, and a 12-step browser
+smoke test served with the production CSP (no violations, no console errors).
+
+---
+
 ## 4. Before the app is 100% ready for shopkeepers (do these in order)
 
-### Must do (data safety and security)
+### Must do (deploy order matters)
 
-1. **Update every phone to this version, then deploy the Firestore rules.**
-   - Command: `npx firebase-tools deploy --only firestore:rules`.
-   - The rules deny hard deletes and require the sync fields. Old app versions already write those fields, but their deletes are hard deletes and will be refused, which is safe.
-   - Check in the Firebase console what rules are live **today**. If they are the default "test mode", every shop's data is readable by anyone. Deploy immediately in that case.
-2. **Build and test the APK on real low-end Android phones** (Android 8–14):
-   - first run;
-   - offline use for a day, then reconnect;
-   - two phones on one account editing at the same time;
-   - backup via the share sheet (check the file opens);
-   - import of that file on another phone;
-   - reload on a nested screen (the `base: "/"` change);
-   - barcode scanner;
-   - thermal printing on 58 mm and 80 mm.
-3. **Mixed versions.** Old app versions still write `product.stock` directly and save sales without `items`.
-   - Until every device runs this version, stock on old devices will differ.
-   - Add a "minimum app version" document in Firestore that blocks old clients with an "Update" screen.
-4. **Forgotten app-lock PIN.** Today the only way past a forgotten local PIN is clearing app data, which **deletes the local khata**.
-   - Add a recovery path: for example, sign in with the cloud account (phone + account PIN or recovery code) to disable the lock.
-   - Do this before promoting the lock feature.
-5. **Account security:**
-   - The Firebase password is derived from phone + 4-digit PIN, so there are only 10,000 possibilities per phone number. Firebase rate-limits sign-ins, but this is weak.
-   - Recommended: 6-digit PIN for new accounts, **Firebase App Check** (Play Integrity / reCAPTCHA Enterprise), and email-enumeration protection in Firebase Auth.
-   - Long-term: SMS OTP.
-6. **Backups that leave the phone.** Snapshots live in the same IndexedDB, so they protect against mistakes, not against uninstalling or clearing data. Cloud sign-in is the real protection. To push it:
-   - prompt for sign-in after the first 20 entries;
-   - send a weekly local notification reminding the user to export (the Settings reminder exists; native notifications do not yet);
-   - optionally auto-save a weekly file to Documents on Android.
-7. **Crash and error reporting.** Add Sentry or Firebase Crashlytics, without personal data. Nothing reports errors today.
-8. **Backup file privacy.** Backup JSON is plain text (names, phones, amounts). Offer optional password encryption (AES-GCM with PBKDF2) for files shared over WhatsApp.
+1. **Ship this app version first, then deploy the rules.**
+   - `npx firebase-tools deploy --only firestore:rules`.
+   - Old app versions hard-delete; the new rules refuse that (safe: the record
+     simply stays). Old versions also write records the new shape checks accept.
+   - Check what rules are live **today**. If it is "test mode", everyone's data
+     is readable — deploy at once.
+2. **Create `config/app` in Firestore** (console, as admin):
+   `{ minProtocol: 2 }`. When a future release changes the data format, bump
+   `SYNC_PROTOCOL` in `src/lib/appVersion.ts`, release, then raise
+   `minProtocol`. Older apps pause sync (changes wait in their outbox), show an
+   "update" banner, and resume by themselves once updated. Optional field:
+   `updateMessage` (shown in the banner).
+3. **Test on real low-end Android phones** (Android 8–14): first run; a day
+   offline then reconnect; two phones on one account; backup via share sheet
+   (plain and password-locked) and import on another phone; reload on a nested
+   screen; barcode scanner; 58 mm and 80 mm printing; app re-lock after 60 s;
+   Android backup/restore (`adb shell bmgr backupnow <package>`, reinstall,
+   check the khata is back).
+4. **Turn on Firebase protections:** email-enumeration protection in Auth; App
+   Check with `VITE_APPCHECK_SITE_KEY` on the web build, enforcement only after
+   a week of good traffic. The Android app needs the Play Integrity provider
+   (a native plugin) before enforcement — until then, do not enforce for Auth.
+5. **Release signing for Android:** keep the upload keystore and its password
+   outside the repo (a password manager plus an offline copy). Losing it means
+   existing installs can never be updated.
+6. **Crash reporting:** the local error log exists; for fleet-wide visibility
+   add Crashlytics or Sentry without personal data.
 
 ### Should do (quality)
 
-9. **Scale.** Pages load whole tables into memory (`toArray`). This is fine up to tens of thousands of entries.
-   - Beyond that, add indexed date-range queries, pagination in History, and cached per-customer balances (a materialised view rebuilt from history).
-10. **Complete Urdu translation.** Many strings in pages, toasts and new Settings text are still hard-coded English or Roman Urdu. Also do proper RTL testing.
-11. **Accessibility.** `index.html` sets `user-scalable=no` / `maximum-scale=1`. Elderly shopkeepers cannot zoom, so remove it.
-12. **Time zone.** Day boundaries use the device time zone. That is correct for Pakistan; if an owner's phone is set to another zone, days shift.
-13. **Revenue definition.** Reports treat sales and udhar entries as revenue (accrual).
-    - A plain udhar entry that was a cash loan, not goods, inflates revenue.
-    - Consider an "udhar type" (goods / cash loan) in Pro mode.
-14. **More tests:**
-    - component tests for NewTransaction, POS and Settings import;
-    - a Playwright E2E run in CI (the smoke script is easy to add).
-15. **Dependencies.** Capacitor 9, React 19 and Vite 6/7 are available.
-    - Upgrade one at a time, each with a device test. React 19 is low-risk for this code.
-    - Capacitor 9 needs Android Gradle and SDK updates.
+7. **Scale.** Daily Close, Reports, History and balances read whole tables. Fine
+   up to tens of thousands of entries. Beyond that: indexed date-range queries
+   (first normalise every stored `date` to one ISO format, or range queries
+   will miss entries), History pagination, cached per-customer balances.
+8. **Complete Urdu translation** (many new strings are Roman Urdu/English) and
+   RTL testing.
+9. **Time zone.** Day boundaries follow the phone's time zone (Android sets it
+   automatically). A fixed shop time zone would need every date display and
+   helper changed; not worth it unless shops abroad are targeted.
+10. **Revenue definition.** Udhar entries count as revenue; a cash loan given as
+    udhar inflates it. Consider an "udhar type" (goods / cash loan) in Pro.
+11. **More tests:** component tests for NewTransaction, POS and Settings import;
+    the smoke script in CI.
+12. **Dependencies:** Capacitor 9, React 19, Vite 6/7 — one at a time, each
+    with a device test.
 
 ---
 

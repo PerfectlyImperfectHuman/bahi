@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { needsUpdate, SYNC_PROTOCOL } from "@/lib/appVersion";
 import {
   parseAmount,
   parseNonNegative,
@@ -82,4 +83,28 @@ describe("phone helpers", () => {
     expect(toIntlPhone("+92 300 1234567")).toBe("923001234567");
     expect(toIntlPhone("00923001234567")).toBe("923001234567");
   });
+});
+
+describe("minimum app version gate", () => {
+  it("blocks only when the cloud asks for a newer protocol", () => {
+    expect(needsUpdate(undefined)).toBe(false);
+    expect(needsUpdate({})).toBe(false);
+    expect(needsUpdate({ minProtocol: SYNC_PROTOCOL })).toBe(false);
+    expect(needsUpdate({ minProtocol: SYNC_PROTOCOL + 1 })).toBe(true);
+    expect(needsUpdate({ minProtocol: "abc" as unknown as number })).toBe(false);
+  });
+});
+
+describe("password-locked backups", () => {
+  it("round-trips, rejects a wrong password and is detected", async () => {
+    const { encryptBackup, decryptBackup, isEncryptedBackup, WrongPasswordError } = await import("@/lib/backupCrypto");
+    const json = JSON.stringify({ customers: [{ id: "1", name: "Ali — علی" }] });
+    const locked = await encryptBackup(json, "secret123");
+    expect(locked).not.toContain("Ali");
+    expect(isEncryptedBackup(locked)).toBe(true);
+    expect(isEncryptedBackup(json)).toBe(false);
+    expect(await decryptBackup(locked, "secret123")).toBe(json);
+    await expect(decryptBackup(locked, "wrong-pass")).rejects.toBeInstanceOf(WrongPasswordError);
+    await expect(encryptBackup(json, "123")).rejects.toThrow();
+  }, 20_000);
 });

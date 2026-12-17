@@ -20,8 +20,10 @@ import {
   LogOut,
   RefreshCw,
   ChevronRight,
+  LifeBuoy,
 } from "lucide-react";
 import {
+  db,
   initSettings,
   updateSettings,
   exportData,
@@ -32,7 +34,7 @@ import {
   type ImportPreview,
 } from "@/lib/db";
 import { PinNumpad, PinDots } from "@/pages/PinLock";
-import { cn, todayLocal, daysAgo } from "@/lib/utils";
+import { cn, todayLocal, daysAgo, shareOnWhatsApp } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { AccountModal } from "@/components/AccountModal";
 import { AccountSecurity } from "@/components/AccountSecurity";
@@ -53,6 +55,8 @@ import { getLegacyBackupInfo, mergeLegacyCloudBackup } from "@/lib/cloudBackup";
 import { flushOutbox, retryStuckItems, waitForOutboxEmpty, stopSync, isFullySynced } from "@/lib/syncService";
 import { useSyncStatus } from "@/hooks/useData";
 import { saveTextFile, isKept } from "@/lib/fileShare";
+import { diagnosticsText, getErrorLog, clearErrorLog } from "@/lib/errorLog";
+import { encryptBackup, decryptBackup, isEncryptedBackup, MIN_BACKUP_PASSWORD } from "@/lib/backupCrypto";
 
 const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
 import { ImportPreviewDialog, RecycleBinSection, SnapshotsSection } from "@/components/DataSafety";
@@ -238,6 +242,12 @@ export default function SettingsPage() {
   const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
   const [showPhoneModal, setShowPhoneModal] = useState(false);
   const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
+  // Optional backup password — kept only in memory, never saved.
+  const [lockBackup, setLockBackup] = useState(false);
+  const [backupPassword, setBackupPassword] = useState("");
+  const [lockedImport, setLockedImport] = useState<string | null>(null);
+  const [importPassword, setImportPassword] = useState("");
+  const [unlocking, setUnlocking] = useState(false);
   const sync = useSyncStatus();
 
   useEffect(() => {
@@ -350,10 +360,16 @@ export default function SettingsPage() {
     }
   }
 
+  const backupPasswordOk = backupPassword.length >= MIN_BACKUP_PASSWORD;
+
   async function downloadBackup(): Promise<boolean> {
     try {
       const json = await exportData();
-      const res = await saveTextFile(`bahi-backup-${todayLocal()}.json`, json);
+      // Safety backups (before wipe / remove) use the password when one is set.
+      const locked = lockBackup && backupPasswordOk;
+      const body = locked ? await encryptBackup(json, backupPassword) : json;
+      const name = `bahi-backup-${todayLocal()}${locked ? "-locked" : ""}.json`;
+      const res = await saveTextFile(name, body);
       // Closing the share sheet without saving anywhere is not a backup.
       if (!isKept(res)) {
         toast.warning("Backup kahin save nahi hua — dobara try karein aur WhatsApp/Drive par bhejein");
@@ -370,7 +386,46 @@ export default function SettingsPage() {
   }
 
   async function handleExport() {
+    if (lockBackup && !backupPasswordOk) {
+      toast.error(`Password kam az kam ${MIN_BACKUP_PASSWORD} characters ka rakhein`);
+      return;
+    }
     if (await downloadBackup()) toast.success(t("backup_downloaded"));
+  }
+
+  async function copyDiagnostics() {
+    const [customers, transactions] = await Promise.all([db.customers.count(), db.transactions.count()]);
+    const text = diagnosticsText({
+      mode,
+      sync: sync.phase,
+      pending: sync.pending,
+      stuck: sync.stuck,
+      customers,
+      transactions,
+      lastBackup: settings?.lastExportAt ?? null,
+    });
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success("Report copy ho gayi — support ko WhatsApp par bhej dein");
+    } catch {
+      shareOnWhatsApp(text);
+    }
+  }
+
+  async function unlockImport(e: React.FormEvent) {
+    e.preventDefault();
+    if (!lockedImport || unlocking) return;
+    setUnlocking(true);
+    try {
+      const json = await decryptBackup(lockedImport, importPassword);
+      setImportPreview(parseBackup(json));
+      setLockedImport(null);
+      setImportPassword("");
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : t("invalid_backup"));
+    } finally {
+      setUnlocking(false);
+    }
   }
 
   function handleImport() {
@@ -385,7 +440,13 @@ export default function SettingsPage() {
         return;
       }
       try {
-        setImportPreview(parseBackup(await file.text()));
+        const text = await file.text();
+        if (isEncryptedBackup(text)) {
+          setImportPassword("");
+          setLockedImport(text);
+          return;
+        }
+        setImportPreview(parseBackup(text));
       } catch (err) {
         toast.error(err instanceof Error && err.message ? err.message : t("invalid_backup"));
       }
@@ -888,7 +949,7 @@ export default function SettingsPage() {
 
             {/* Sync status */}
             <div className="flex items-center gap-2 text-xs px-1">
-              {sync.phase === "error" ? (
+              {sync.phase === "error" || sync.phase === "update_required" ? (
                 <CloudOff className="w-3.5 h-3.5 text-destructive shrink-0" />
               ) : sync.pending > 0 || sync.phase === "offline" ? (
                 <RefreshCw className="w-3.5 h-3.5 text-warning shrink-0" />
@@ -896,7 +957,9 @@ export default function SettingsPage() {
                 <Cloud className="w-3.5 h-3.5 text-success shrink-0" />
               )}
               <span className="text-muted-foreground">
-                {sync.phase === "error"
+                {sync.phase === "update_required"
+                  ? sync.error
+                  : sync.phase === "error"
                   ? `${t("sync_error")}${sync.error ? `: ${sync.error}` : ""}`
                   : sync.phase === "offline"
                     ? t("sync_offline")
@@ -981,6 +1044,33 @@ export default function SettingsPage() {
             <Upload className="w-4 h-4" /> {t("import_backup")}
           </button>
         </div>
+        <div className="mt-3 p-3 rounded-lg border border-border space-y-2">
+          <label className="flex items-center gap-2 text-sm text-foreground">
+            <input
+              type="checkbox"
+              checked={lockBackup}
+              onChange={(e) => setLockBackup(e.target.checked)}
+              className="w-4 h-4 accent-primary"
+            />
+            Backup file par password lagayein
+          </label>
+          {lockBackup && (
+            <>
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={backupPassword}
+                onChange={(e) => setBackupPassword(e.target.value)}
+                placeholder={`Password (kam az kam ${MIN_BACKUP_PASSWORD} characters)`}
+                className="w-full px-3 py-2 rounded-lg border border-input bg-background text-sm"
+              />
+              <p className="text-xs text-warning">
+                Yeh password kahin save nahi hota. Bhool gaye to yeh file kabhi nahi khulegi —
+                isay likh kar mehfooz rakhein.
+              </p>
+            </>
+          )}
+        </div>
         <p className="mt-3 text-xs text-muted-foreground px-1">
           {t("last_backup_file")}:{" "}
           <span className="font-medium text-foreground">
@@ -1001,6 +1091,34 @@ export default function SettingsPage() {
 
       <RecycleBinSection SectionHeader={SectionHeader} />
       <SnapshotsSection SectionHeader={SectionHeader} />
+
+      {/* ── Help ── */}
+      <div className="bg-card rounded-xl border border-border p-5 shadow-sm">
+        <SectionHeader
+          icon={LifeBuoy}
+          title="Madad / Support"
+          subtitle="Masla ho to yeh report support ko bhejein — is mein aapke customers ya raqam nahi hoti"
+        />
+        <div className="flex flex-col sm:flex-row gap-3">
+          <button
+            onClick={() => void copyDiagnostics()}
+            className="flex items-center justify-center gap-2 px-5 py-2.5 bg-secondary text-secondary-foreground rounded-lg text-sm font-medium hover:opacity-90 transition"
+          >
+            <LifeBuoy className="w-4 h-4" /> Support report copy karein
+          </button>
+          {getErrorLog().length > 0 && (
+            <button
+              onClick={() => {
+                clearErrorLog();
+                toast.success("Error log saaf ho gaya");
+              }}
+              className="px-5 py-2.5 rounded-lg text-sm text-muted-foreground hover:bg-muted transition"
+            >
+              Log saaf karein ({getErrorLog().length})
+            </button>
+          )}
+        </div>
+      </div>
 
       {/* ── Danger Zone ── */}
       <div className="bg-card rounded-xl border border-destructive/30 p-5 shadow-sm">
@@ -1044,6 +1162,43 @@ export default function SettingsPage() {
         onConfirm={() => void handleSignOutAndRemove()}
       />
       <ImportPreviewDialog preview={importPreview} onClose={() => setImportPreview(null)} />
+      {lockedImport && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <form
+            onSubmit={(e) => void unlockImport(e)}
+            className="bg-card rounded-xl border border-border p-5 w-full max-w-sm space-y-3 shadow-xl"
+          >
+            <h3 className="font-semibold text-card-foreground">Yeh backup password se band hai</h3>
+            <p className="text-xs text-muted-foreground">
+              Backup banate waqt jo password rakha tha woh darj karein.
+            </p>
+            <input
+              type="password"
+              autoFocus
+              value={importPassword}
+              onChange={(e) => setImportPassword(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border border-input bg-background text-sm"
+              placeholder="Password"
+            />
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                disabled={unlocking || !importPassword}
+                className="flex-1 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium disabled:opacity-50"
+              >
+                {unlocking ? "Khol rahe hain…" : "Kholein"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setLockedImport(null)}
+                className="flex-1 py-2 bg-secondary text-secondary-foreground rounded-lg text-sm font-medium"
+              >
+                {t("cancel")}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
       <ConfirmDialog
         open={clearStep === 1}
         onOpenChange={(o) => {

@@ -33,6 +33,9 @@ import {
   type FirestoreError,
 } from "firebase/firestore";
 import type { User } from "firebase/auth";
+import { needsUpdate, type AppConfig } from "./appVersion";
+import { logError } from "./errorLog";
+export { SYNC_PROTOCOL } from "./appVersion";
 import { firestore } from "./firebase";
 import {
   db,
@@ -69,7 +72,33 @@ export const DEVICE_ID = getDeviceId();
 
 // ── Observable status for the UI ─────────────────────────────────────────────
 
-export type SyncPhase = "signed_out" | "starting" | "syncing" | "synced" | "offline" | "error";
+export type SyncPhase =
+  | "signed_out"
+  | "starting"
+  | "syncing"
+  | "synced"
+  | "offline"
+  | "error"
+  /** The cloud asks for a newer app: sync is paused, local data is untouched. */
+  | "update_required";
+
+// ── Minimum app version gate ─────────────────────────────────────────────────
+//
+const APP_CONFIG_DOC = "config/app";
+const CONFIG_TIMEOUT_MS = 5_000;
+
+/** Reads config/app; resolves undefined when offline or slow (never blocks). */
+async function readAppConfig(): Promise<AppConfig | undefined> {
+  try {
+    const snap = await Promise.race([
+      getDoc(doc(firestore, APP_CONFIG_DOC)),
+      new Promise<null>((r) => setTimeout(() => r(null), CONFIG_TIMEOUT_MS)),
+    ]);
+    return snap?.exists() ? (snap.data() as AppConfig) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export interface SyncStatus {
   phase: SyncPhase;
@@ -187,6 +216,7 @@ async function flushOnce(uid: string): Promise<void> {
           await ackItems([item]);
         } catch (err) {
           if (isTransient(err)) throw err;
+          logError(`sync-upload ${item.table}`, err);
           await markFailed(item, err);
         }
       }
@@ -307,6 +337,7 @@ function enqueueTableWork(uid: string, table: SyncableTable, gen: number, work: 
       await work();
     } catch (e) {
       console.warn(`[sync] ${table}: applying remote changes failed`, e);
+      logError(`sync-apply ${table}`, e);
       failTable(uid, table, e);
     }
   });
@@ -391,6 +422,7 @@ async function listenTable(uid: string, table: SyncableTable): Promise<void> {
     (error) => {
       // A listener that errored is dead: restart it after a pause.
       console.warn(`[sync] listener error on ${table}:`, error.message);
+      logError(`sync-listen ${table}`, error);
       failTable(uid, table, error);
     },
   );
@@ -440,6 +472,8 @@ function setupGlobalTriggers() {
   });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") void flushOutbox();
+    // An app updated in place (web) re-checks the gate when it comes back.
+    else if (status.phase === "update_required" && gatedUser) void startSync(gatedUser).catch(() => {});
   });
   // Safety net: retry periodically while there are pending changes.
   setInterval(() => {
@@ -474,13 +508,63 @@ export function startSync(user: User | null): Promise<void> {
   return promise;
 }
 
+let configUnsub: (() => void) | null = null;
+/** Read through a function so TypeScript doesn't narrow across awaits. */
+const gateClosed = () => status.phase === "update_required";
+let gatedUser: User | null = null;
+
+function blockForUpdate(user: User, cfg: AppConfig | undefined) {
+  gatedUser = user;
+  currentUid = null;
+  stopListeners();
+  setStatus({
+    phase: "update_required",
+    uid: user.uid,
+    error: cfg?.updateMessage || "Naya version install karein — tab tak sync ruka hua hai. Aapka data phone par mehfooz hai.",
+  });
+}
+
+/** Watches config/app while signed in, so a raised minimum stops sync at once. */
+function watchAppConfig(user: User) {
+  configUnsub?.();
+  configUnsub = onSnapshot(
+    doc(firestore, APP_CONFIG_DOC),
+    (snap) => {
+      const cfg = snap.exists() ? (snap.data() as AppConfig) : undefined;
+      if (needsUpdate(cfg)) {
+        if (status.phase !== "update_required") blockForUpdate(user, cfg);
+      } else if (status.phase === "update_required" && gatedUser?.uid === user.uid) {
+        // Minimum lowered again (e.g. a mistaken bump): resume.
+        gatedUser = null;
+        void startSync(user).catch(() => {});
+      }
+    },
+    () => {
+      /* offline / no access — keep the last decision */
+    },
+  );
+}
+
 async function doStartSync(user: User): Promise<void> {
   setStatus({ phase: "starting", uid: user.uid, error: null });
+  const cfg = await readAppConfig();
+  watchAppConfig(user);
+  if (needsUpdate(cfg)) {
+    blockForUpdate(user, cfg);
+    return;
+  }
+  gatedUser = null;
   try {
     // Covers users who were signed in by an older app version (no link stored yet).
     await linkDevice(user.uid);
+    if (gateClosed()) return; // gate closed meanwhile
     currentUid = user.uid;
     await startListeners(user.uid);
+    if (gateClosed()) {
+      currentUid = null;
+      stopListeners();
+      return;
+    }
   } catch (err) {
     currentUid = null;
     stopListeners();
@@ -491,6 +575,9 @@ async function doStartSync(user: User): Promise<void> {
 }
 
 export function stopSync(): void {
+  configUnsub?.();
+  configUnsub = null;
+  gatedUser = null;
   currentUid = null;
   stopListeners();
   deferred.clear();
