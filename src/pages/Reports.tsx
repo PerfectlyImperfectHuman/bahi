@@ -16,6 +16,9 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { db, customerBalanceMap, profitOf } from "@/lib/db";
 import { formatCurrency, formatSignedCurrency, sumMoney, roundMoney, toLocalDateInput, addDaysLocal, todayLocal, parseLocalDate } from "@/lib/utils";
 import { useNavigate } from "react-router-dom";
+import { TopBar, Page } from "@/ui/TopBar";
+import { Segmented } from "@/ui/Segmented";
+import { useTr } from "@/lib/tr";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { Transaction } from "@/types";
 import {
@@ -77,6 +80,7 @@ function lastMonths(n: number): { key: string; label: string }[] {
 }
 
 export default function Reports() {
+  const tr = useTr();
   const { t } = useLanguage();
   const navigate = useNavigate();
 
@@ -111,7 +115,7 @@ export default function Reports() {
   }, [customers, transactions]);
 
   const sumType = (type: Transaction["type"]) =>
-    sumMoney(transactions.filter((t) => t.type === type).map((t) => t.amount));
+    sumMoney(transactions.filter((t) => t.type === type && !t.opening).map((t) => t.amount));
   const totalCredit = sumType("credit");
   const totalPayments = sumType("payment");
   // Same definition as the Dashboard: what customers owe, ignoring advances
@@ -132,7 +136,7 @@ export default function Reports() {
   const months6 = lastMonths(6);
   const monthlyData = new Map(months6.map((m) => [m.key, { credit: 0, payment: 0 }]));
   transactions.forEach((txn) => {
-    if (txn.type !== "credit" && txn.type !== "payment") return;
+    if ((txn.type !== "credit" && txn.type !== "payment") || txn.opening) return;
     const bucket = monthlyData.get(monthKey(txn.date));
     if (bucket) bucket[txn.type] = roundMoney(bucket[txn.type] + txn.amount);
   });
@@ -143,7 +147,7 @@ export default function Reports() {
   const days14 = Array.from({ length: 14 }, (_, i) => addDaysLocal(today, i - 13));
   const dailyData = new Map(days14.map((d) => [d, { credit: 0, payment: 0 }]));
   transactions.forEach((txn) => {
-    if (txn.type !== "credit" && txn.type !== "payment") return;
+    if ((txn.type !== "credit" && txn.type !== "payment") || txn.opening) return;
     const bucket = dailyData.get(toLocalDateInput(txn.date));
     if (bucket) bucket[txn.type] = roundMoney(bucket[txn.type] + txn.amount);
   });
@@ -217,35 +221,27 @@ export default function Reports() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-      </div>
+      <>
+        <TopBar title={tr("reports")} back="/more" />
+        <div className="flex h-64 items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+        </div>
+      </>
     );
   }
 
   return (
-    <div className="space-y-5 animate-fade-in">
-      {/* ── Tab Switcher ───────────────────────────────────────────────── */}
-      <div className="flex rounded-xl border border-border overflow-hidden bg-muted/30 p-1 gap-1">
-        {(
-          [
-            ["khata", "📒 Khata Report"],
-            ["pl", "💰 Profit & Loss"],
-          ] as [Tab, string][]
-        ).map(([tab, label]) => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-all ${
-              activeTab === tab
-                ? "bg-card text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+    <>
+    <TopBar title={tr("reports")} back="/more" />
+    <Page className="space-y-5 pb-24 lg:pb-8">
+      <Segmented
+        value={activeTab}
+        onChange={setActiveTab}
+        options={[
+          { value: "khata" as Tab, label: tr("report_khata") },
+          { value: "pl" as Tab, label: tr("report_pl") },
+        ]}
+      />
 
       {/* ════════════════════════════════════════════════════════════════ */}
       {/*  KHATA TAB                                                      */}
@@ -718,6 +714,7 @@ export default function Reports() {
           )}
         </>
       )}
-    </div>
+    </Page>
+    </>
   );
 }

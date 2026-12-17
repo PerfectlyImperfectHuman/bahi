@@ -66,17 +66,23 @@ export default {
       },
       fontFamily: {
         sans: ["Inter", "system-ui", "sans-serif"],
-        display: ["Plus Jakarta Sans", "Inter", "system-ui", "sans-serif"],
-        mono: ["JetBrains Mono", "monospace"],
+        display: ["Inter", "system-ui", "sans-serif"],
+        // Money and numbers: Inter with tabular figures (see .num in index.css).
+        mono: ["Inter", "system-ui", "sans-serif"],
       },
       keyframes: {
         "fade-in": {
           "0%": { opacity: "0", transform: "translateY(8px)" },
           "100%": { opacity: "1", transform: "translateY(0)" },
         },
+        flash: {
+          "0%": { backgroundColor: "hsl(var(--primary) / 0.16)" },
+          "100%": { backgroundColor: "transparent" },
+        },
       },
       animation: {
-        "fade-in": "fade-in 0.3s ease-out",
+        "fade-in": "fade-in 0.2s cubic-bezier(0.16, 1, 0.3, 1)",
+        flash: "flash 1.6s ease-out",
       },
     },
   },

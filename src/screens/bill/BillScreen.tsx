@@ -1,0 +1,659 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
+import { CheckCircle2, Minus, PenLine, Plus, Printer, ScanLine, Search, ShoppingBasket, Trash2, X, MessageCircle, PackagePlus } from "lucide-react";
+import { useTr } from "@/lib/tr";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { useCustomersWithBalance, useProducts, useSettings } from "@/hooks/useData";
+import { beep, useHardwareScanner } from "@/lib/scan";
+import { amountOf } from "@/lib/calc";
+import { cn, formatCurrency, parseNonNegative, roundMoney, shareOnWhatsApp } from "@/lib/utils";
+import { TopBar, IconButton } from "@/ui/TopBar";
+import { Button } from "@/ui/Button";
+import { Money } from "@/ui/Money";
+import { Sheet } from "@/ui/Sheet";
+import { Scanner, type ScanFeedback } from "@/ui/Scanner";
+import { AmountField } from "@/ui/AmountField";
+import { inputClass } from "@/ui/Field";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { ItemSheet, isOutOfStock, stockText, tracksStock } from "../items/ItemSheet";
+import { CustomerPicker } from "./CustomerPicker";
+import { PaySheet } from "./PaySheet";
+import { ReceiptDoc, receiptText, type ReceiptData } from "./Receipt";
+import {
+  addLine,
+  clearDraft,
+  customLine,
+  isCustom,
+  lineFromProduct,
+  loadDraft,
+  roundQty,
+  saveDraft,
+  totals,
+  useTopSellers,
+  type CartLine,
+} from "./cart";
+import type { Product } from "@/types";
+
+/** Match a scanned code to an item. EAN-13 "0…" and UPC-A are the same code. */
+function findByCode(products: Product[], code: string): Product | undefined {
+  const c = code.trim();
+  if (!c) return undefined;
+  return (
+    products.find((p) => p.sku === c) ??
+    products.find((p) => p.sku && (p.sku === "0" + c || "0" + p.sku === c)) ??
+    products.find((p) => p.sku && p.sku.toLowerCase() === c.toLowerCase())
+  );
+}
+
+/**
+ * Bill / POS. Pick items (tap, search, camera or USB scanner), check the
+ * cart, then Pay: cash with change, or udhar on a khata. A bill in progress
+ * is kept if the app closes.
+ */
+export default function BillScreen() {
+  const tr = useTr();
+  const { lang, printerWidth } = useLanguage();
+  const [params, setParams] = useSearchParams();
+  const productsRaw = useProducts();
+  const customers = useCustomersWithBalance();
+  const settings = useSettings();
+  const top = useTopSellers(12);
+  const products = useMemo(() => (productsRaw ?? []).filter((p) => p.isActive !== false), [productsRaw]);
+
+  const draft = useRef(loadDraft());
+  const [cart, setCart] = useState<CartLine[]>(draft.current?.cart ?? []);
+  const [customerId, setCustomerId] = useState(params.get("c") ?? draft.current?.customerId ?? "");
+  const [discount, setDiscount] = useState(draft.current?.discount ?? "");
+  const [query, setQuery] = useState("");
+  const [paying, setPaying] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [editLine, setEditLine] = useState<CartLine | null>(null);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [newItem, setNewItem] = useState<{ sku?: string } | null>(null);
+  const [unknown, setUnknown] = useState<string[]>([]);
+  const [done, setDone] = useState<ReceiptData | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  const [clearing, setClearing] = useState(false);
+
+  // ?c=<id> from a customer page pre-selects them once.
+  useEffect(() => {
+    if (params.get("c")) setParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!done) saveDraft({ cart, customerId, discount });
+  }, [cart, customerId, discount, done]);
+
+  const customer = customers?.find((c) => c.id === customerId) ?? null;
+  const t = totals(cart, parseNonNegative(discount) ?? 0, Number(settings?.taxRate) || 0);
+  const qtyInCart = (id: string) => cart.find((l) => l.productId === id)?.qty ?? 0;
+
+  function add(p: Product, qty = 1) {
+    setCart((c) => addLine(c, lineFromProduct(p, qty)));
+    setFlash(p.id);
+    setTimeout(() => setFlash((f) => (f === p.id ? null : f)), 600);
+  }
+  function setQty(key: string, qty: number) {
+    setCart((c) => (qty <= 0 ? c.filter((l) => l.key !== key) : c.map((l) => (l.key === key ? { ...l, qty: roundQty(qty) } : l))));
+  }
+
+  function onCode(code: string): ScanFeedback {
+    const p = findByCode(products, code);
+    if (p) {
+      add(p);
+      const n = qtyInCart(p.id) + 1;
+      return { ok: true, text: n > 1 ? `${p.name} ×${n}` : p.name };
+    }
+    setUnknown((u) => (u.includes(code) ? u : [...u, code]));
+    return { ok: false, text: tr("not_found_code", { code }) };
+  }
+  const anySheet = paying || picking || scanning || !!editLine || customOpen || !!newItem || !!done;
+  useHardwareScanner((code) => {
+    const r = onCode(code);
+    beep(r.ok);
+    if (!r.ok) toast.error(r.text);
+  }, !anySheet);
+
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    const starts: Product[] = [];
+    const has: Product[] = [];
+    for (const p of products) {
+      const n = p.name.toLowerCase();
+      if (n.startsWith(q) || p.sku === q) starts.push(p);
+      else if (n.includes(q) || (q.length >= 3 && p.sku.includes(q))) has.push(p);
+    }
+    return [...starts, ...has].slice(0, 40);
+  }, [products, query]);
+
+  const quick = useMemo(() => {
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const fromSales = (top ?? []).map((id) => byId.get(id)).filter((p): p is Product => !!p);
+    if (fromSales.length >= 8) return fromSales;
+    const rest = products.filter((p) => !fromSales.includes(p)).sort((a, b) => a.name.localeCompare(b.name));
+    return [...fromSales, ...rest].slice(0, 12);
+  }, [products, top]);
+
+  function startNew() {
+    setCart([]);
+    setCustomerId("");
+    setDiscount("");
+    setUnknown([]);
+    setDone(null);
+    clearDraft();
+  }
+
+  // ── Bill saved ────────────────────────────────────────────────────────
+  if (done) {
+    return (
+      <>
+        <TopBar title={tr("bill_saved")} back="/day" />
+        <div className="mx-auto w-full max-w-md px-4 pb-10 pt-6">
+          <div className="rounded-3xl border border-border bg-card p-6 text-center">
+            <CheckCircle2 className="mx-auto h-14 w-14 text-success" />
+            <p className="mt-3 text-sm text-muted-foreground">{done.receiptNo}</p>
+            <Money value={done.totals.total} className="mt-1 block text-4xl font-bold" />
+            {done.mode === "cash" && done.change > 0 && (
+              <p className="mt-3 rounded-xl bg-success/10 px-4 py-2 text-lg font-semibold text-success">
+                {tr("change_return")} <span className="num" dir="ltr">{formatCurrency(done.change)}</span>
+              </p>
+            )}
+            {done.mode === "udhar" && (
+              <p className="mt-3 rounded-xl bg-muted px-4 py-2 text-sm">
+                {tr("khata_of", { name: done.customerName })}{" "}
+                <span className="num font-semibold text-destructive" dir="ltr">
+                  {formatCurrency(done.balanceAfter)}
+                </span>
+              </p>
+            )}
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            <Button size="lg" variant="secondary" icon={<Printer className="h-5 w-5" />} onClick={() => window.print()}>
+              {tr("print")}
+            </Button>
+            <Button size="lg" variant="secondary" icon={<MessageCircle className="h-5 w-5" />} onClick={() => shareOnWhatsApp(receiptText(done, lang), done.customerPhone || undefined)}>
+              WhatsApp
+            </Button>
+          </div>
+          <Button size="lg" block className="mt-3" icon={<Plus className="h-5 w-5" />} onClick={startNew} autoFocus>
+            {tr("new_bill")}
+          </Button>
+        </div>
+        {createPortal(
+          <div className="receipt-print-area hidden print:block">
+            <ReceiptDoc r={done} width={printerWidth || "58mm"} />
+          </div>,
+          document.body,
+        )}
+      </>
+    );
+  }
+
+  const cartPanel = (
+    <CartList
+      cart={cart}
+      products={products}
+      onQty={setQty}
+      onEdit={setEditLine}
+      unknown={unknown}
+      onAddUnknown={(sku) => setNewItem({ sku })}
+      onDismissUnknown={(sku) => setUnknown((u) => u.filter((x) => x !== sku))}
+    />
+  );
+
+  return (
+    <>
+      <TopBar
+        title={tr("new_bill")}
+        subtitle={customer ? customer.name : undefined}
+        back
+        actions={
+          cart.length > 0 ? (
+            <IconButton label={tr("clear_bill")} onClick={() => setClearing(true)}>
+              <Trash2 className="h-5 w-5" />
+            </IconButton>
+          ) : undefined
+        }
+      />
+
+      <div className="mx-auto w-full max-w-6xl px-4 pb-40 pt-3 lg:grid lg:grid-cols-[1fr_24rem] lg:gap-6 lg:px-6 lg:pb-10">
+        {/* ── Pick items ─────────────────────────────────────────── */}
+        <div className="min-w-0 space-y-3">
+          <div className="flex gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute start-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="search"
+                data-scanner="accept"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter") return;
+                  e.preventDefault();
+                  const exact = findByCode(products, query);
+                  const pick = exact ?? (results.length === 1 ? results[0] : undefined);
+                  if (pick) {
+                    add(pick);
+                    setQuery("");
+                    beep(true);
+                  }
+                }}
+                placeholder={tr("search_or_scan")}
+                aria-label={tr("search_or_scan")}
+                className="h-12 w-full rounded-xl border border-input bg-card pe-10 ps-11 text-base placeholder:text-muted-foreground/70 focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/40"
+              />
+              {query && (
+                <button type="button" onClick={() => setQuery("")} aria-label={tr("close")} className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-muted-foreground hover:bg-muted">
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+            <Button size="lg" className="h-12 px-4" icon={<ScanLine className="h-5 w-5" />} onClick={() => setScanning(true)} aria-label={tr("scan")}>
+              <span className="hidden sm:inline">{tr("scan")}</span>
+            </Button>
+          </div>
+
+          {query ? (
+            <div className="overflow-hidden rounded-2xl border border-border bg-card">
+              <ul className="divide-y divide-border">
+                {results.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        add(p);
+                        setQuery("");
+                      }}
+                      className="flex w-full items-center gap-3 px-4 py-3 text-start hover:bg-muted/50 active:bg-muted"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span dir="auto" className="block truncate font-medium rtl:text-right">{p.name}</span>
+                        {tracksStock(p) && (
+                          <span className={cn("num text-sm", isOutOfStock(p) ? "text-destructive" : "text-muted-foreground")} dir="ltr">
+                            {isOutOfStock(p) ? tr("out_of_stock") : stockText(p)}
+                          </span>
+                        )}
+                      </span>
+                      <Money value={p.price} className="font-semibold" />
+                      <span className="grid h-9 w-9 place-items-center rounded-full bg-primary text-primary-foreground">
+                        <Plus className="h-5 w-5" />
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <div className="grid grid-cols-1 divide-y divide-border border-t border-border sm:grid-cols-2 sm:divide-x sm:divide-y-0 rtl:sm:divide-x-reverse">
+                <button type="button" onClick={() => setCustomOpen(true)} className="flex items-center gap-2 px-4 py-3 text-start text-sm font-medium text-primary hover:bg-muted/50">
+                  <PenLine className="h-4 w-4" /> {tr("one_time_item", { name: query.trim() })}
+                </button>
+                <button type="button" onClick={() => setNewItem({})} className="flex items-center gap-2 px-4 py-3 text-start text-sm font-medium text-primary hover:bg-muted/50">
+                  <PackagePlus className="h-4 w-4" /> {tr("save_as_item")}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {quick.length > 0 && (
+                <section aria-label={tr("quick_items")}>
+                  <p className="mb-2 text-sm font-medium text-muted-foreground">{tr(top?.length ? "top_items" : "quick_items")}</p>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+                    {quick.map((p) => {
+                      const n = qtyInCart(p.id);
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => add(p)}
+                          className={cn(
+                            "relative flex min-h-[4.5rem] flex-col justify-between rounded-xl border bg-card p-3 text-start transition-colors hover:bg-muted/50 active:scale-[0.98]",
+                            n > 0 ? "border-primary/60" : "border-border",
+                            flash === p.id && "animate-flash",
+                          )}
+                        >
+                          <span className="line-clamp-2 text-sm font-medium leading-snug">{p.name}</span>
+                          <Money value={p.price} tone="muted" className="mt-1 text-sm" />
+                          {n > 0 && (
+                            <span className="num absolute -end-1.5 -top-1.5 grid h-6 min-w-6 place-items-center rounded-full bg-primary px-1.5 text-xs font-bold text-primary-foreground" dir="ltr">
+                              {Math.round(n * 1000) / 1000}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+              {products.length === 0 && productsRaw !== undefined && (
+                <div className="rounded-2xl border border-dashed border-border bg-card p-6 text-center">
+                  <ShoppingBasket className="mx-auto h-8 w-8 text-muted-foreground" />
+                  <p className="mt-2 font-medium">{tr("bill_no_items_title")}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{tr("bill_no_items_body")}</p>
+                  <div className="mt-4 flex flex-col justify-center gap-2 sm:flex-row">
+                    <Button icon={<PackagePlus className="h-4 w-4" />} onClick={() => setNewItem({})}>
+                      {tr("new_item")}
+                    </Button>
+                    <Button variant="secondary" icon={<PenLine className="h-4 w-4" />} onClick={() => setCustomOpen(true)}>
+                      {tr("one_time_item_short")}
+                    </Button>
+                  </div>
+                </div>
+              )}
+              {products.length > 0 && (
+                <button type="button" onClick={() => setCustomOpen(true)} className="flex items-center gap-2 py-1 text-sm font-medium text-primary hover:underline">
+                  <PenLine className="h-4 w-4" /> {tr("one_time_item_short")}
+                </button>
+              )}
+              {/* phones: cart under the picker */}
+              <div className="lg:hidden">{cartPanel}</div>
+            </>
+          )}
+        </div>
+
+        {/* ── Desktop: cart and pay on the right ─────────────────── */}
+        <aside className="hidden lg:block">
+          <div className="sticky top-[4.5rem] space-y-3">
+            {cartPanel}
+            <Button size="lg" block disabled={!cart.length} onClick={() => setPaying(true)}>
+              {cart.length ? tr("charge", { amount: formatCurrency(t.total) }) : tr("cart_empty")}
+            </Button>
+          </div>
+        </aside>
+      </div>
+
+      {/* ── Phones: total + Charge under the thumb ─────────────────── */}
+      {cart.length > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 backdrop-blur lg:hidden">
+          <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <div className="min-w-0 flex-1">
+              <p className="text-xs text-muted-foreground">{tr("n_items", { n: cart.length })}</p>
+              <Money value={t.total} className="block text-xl font-bold" />
+            </div>
+            <Button size="lg" className="min-w-[9rem]" onClick={() => setPaying(true)}>
+              {tr("charge_short")}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <PaySheet
+        open={paying}
+        onClose={() => setPaying(false)}
+        cart={cart}
+        t={t}
+        discount={discount}
+        setDiscount={setDiscount}
+        customer={customer}
+        onChooseCustomer={() => setPicking(true)}
+        products={products}
+        onSaved={(r) => {
+          setPaying(false);
+          clearDraft();
+          setDone(r);
+          toast.success(tr("bill_saved"));
+        }}
+      />
+      <ConfirmDialog
+        open={clearing}
+        onOpenChange={setClearing}
+        title={tr("clear_bill_q")}
+        description={tr("clear_bill_body")}
+        confirmLabel={tr("clear_bill")}
+        cancelLabel={tr("cancel")}
+        onConfirm={() => {
+          startNew();
+          setClearing(false);
+        }}
+      />
+      <CustomerPicker open={picking} onClose={() => setPicking(false)} customers={customers ?? []} onPick={setCustomerId} allowNone={!!customerId} />
+      <Scanner open={scanning} onClose={() => setScanning(false)} onScan={onCode} continuous title={tr("scan_to_bill")} />
+      <LineSheet line={editLine} onClose={() => setEditLine(null)} onSave={(l) => setCart((c) => c.map((x) => (x.key === l.key ? l : x)))} onRemove={(k) => setQty(k, 0)} />
+      <CustomItemSheet
+        open={customOpen}
+        initialName={query.trim()}
+        onClose={() => setCustomOpen(false)}
+        onAdd={(name, amount) => {
+          setCart((c) => [...c, customLine(name, amount)]);
+          setQuery("");
+        }}
+      />
+      <ItemSheet
+        open={!!newItem}
+        onClose={() => setNewItem(null)}
+        initialBarcode={newItem?.sku}
+        products={productsRaw ?? []}
+        onSaved={(p) => {
+          add({ ...p, stock: p.stock });
+          if (newItem?.sku) setUnknown((u) => u.filter((x) => x !== newItem.sku));
+          setNewItem(null);
+          setQuery("");
+        }}
+      />
+    </>
+  );
+}
+
+function CartList({
+  cart,
+  products,
+  onQty,
+  onEdit,
+  unknown,
+  onAddUnknown,
+  onDismissUnknown,
+}: {
+  cart: CartLine[];
+  products: Product[];
+  onQty: (key: string, qty: number) => void;
+  onEdit: (l: CartLine) => void;
+  unknown: string[];
+  onAddUnknown: (sku: string) => void;
+  onDismissUnknown: (sku: string) => void;
+}) {
+  const tr = useTr();
+  return (
+    <section aria-label={tr("cart")} className="space-y-2">
+      {unknown.map((code) => (
+        <div key={code} className="flex items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+          <span className="min-w-0 flex-1">
+            {tr("not_found_code", { code: "" })} <span className="num font-semibold" dir="ltr">{code}</span>
+          </span>
+          <Button size="sm" onClick={() => onAddUnknown(code)}>
+            {tr("add_it")}
+          </Button>
+          <button type="button" onClick={() => onDismissUnknown(code)} aria-label={tr("close")} className="rounded-full p-1 text-muted-foreground hover:bg-muted">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      ))}
+      {cart.length === 0 ? (
+        <p className="hidden rounded-2xl border border-dashed border-border px-4 py-10 text-center text-muted-foreground lg:block">{tr("cart_empty_hint")}</p>
+      ) : (
+        <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+          {cart.map((l) => {
+            const p = isCustom(l) ? undefined : products.find((x) => x.id === l.productId);
+            const short = p && tracksStock(p) && p.stock < l.qty;
+            return (
+              <li key={l.key} className="flex items-center gap-2 px-3 py-2.5">
+                <button type="button" onClick={() => onEdit(l)} className="min-w-0 flex-1 rounded-lg px-1 py-1 text-start hover:bg-muted/50">
+                  <span className="block truncate font-medium">{l.name}</span>
+                  <span className="num block text-sm text-muted-foreground" dir="ltr">
+                    {formatCurrency(l.unitPrice)} × {Math.round(l.qty * 1000) / 1000}
+                    {l.unit && l.unit !== "pcs" ? ` ${l.unit}` : ""} = <span className="font-semibold text-foreground">{formatCurrency(roundMoney(l.qty * l.unitPrice))}</span>
+                  </span>
+                  {short && <span className="text-xs text-warning">{tr("only_left", { n: stockText(p!) })}</span>}
+                </button>
+                <div className="flex shrink-0 items-center rounded-full border border-input" dir="ltr">
+                  <button type="button" onClick={() => onQty(l.key, l.qty - 1)} aria-label={tr("less")} className="grid h-10 w-10 place-items-center rounded-full hover:bg-muted">
+                    {l.qty <= 1 ? <Trash2 className="h-4 w-4 text-destructive" /> : <Minus className="h-4 w-4" />}
+                  </button>
+                  <span className="num min-w-[2rem] text-center font-semibold">{Math.round(l.qty * 1000) / 1000}</span>
+                  <button type="button" onClick={() => onQty(l.key, l.qty + 1)} aria-label={tr("more_qty")} className="grid h-10 w-10 place-items-center rounded-full hover:bg-muted">
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** Exact quantity (e.g. 2.5 kg) and price for one line. */
+function LineSheet({ line, onClose, onSave, onRemove }: { line: CartLine | null; onClose: () => void; onSave: (l: CartLine) => void; onRemove: (key: string) => void }) {
+  const tr = useTr();
+  const [qty, setQty] = useState("");
+  const [price, setPrice] = useState("");
+  const [byAmount, setByAmount] = useState("");
+  useEffect(() => {
+    if (!line) return;
+    setQty(String(line.qty));
+    setPrice(String(line.unitPrice));
+    setByAmount("");
+  }, [line]);
+  const q = Number(qty);
+  const p = parseNonNegative(price) ?? 0;
+  const valid = Number.isFinite(q) && q > 0;
+  // "Rs 100 ka dena": sell by money, quantity follows (loose items by weight).
+  function fromAmount(v: string) {
+    setByAmount(v);
+    const a = parseNonNegative(v);
+    if (a && p > 0) setQty(String(roundQty(a / p)));
+  }
+  const weighed = line && line.unit && !["pcs", "dozen", "pack", "box", ""].includes(line.unit);
+
+  return (
+    <Sheet
+      open={!!line}
+      onClose={onClose}
+      title={line?.name ?? ""}
+      footer={
+        <div className="flex gap-2">
+          <Button
+            variant="danger-ghost"
+            size="lg"
+            onClick={() => {
+              if (line) onRemove(line.key);
+              onClose();
+            }}
+            aria-label={tr("remove")}
+          >
+            <Trash2 className="h-5 w-5" />
+          </Button>
+          <Button
+            size="lg"
+            className="flex-1"
+            disabled={!valid}
+            onClick={() => {
+              if (line && valid) onSave({ ...line, qty: roundQty(q), unitPrice: roundMoney(p) });
+              onClose();
+            }}
+          >
+            {valid ? `${tr("done")} · ${formatCurrency(roundMoney(q * p))}` : tr("done")}
+          </Button>
+        </div>
+      }
+    >
+      <div className="space-y-4">
+        <div>
+          <label htmlFor="line-qty" className="mb-1.5 block text-sm font-medium text-muted-foreground">
+            {tr("quantity")} {line?.unit ? `(${line.unit})` : ""}
+          </label>
+          <div className="flex items-center gap-2" dir="ltr">
+            <button type="button" onClick={() => setQty(String(Math.max(0, roundQty((Number(qty) || 0) - 1))))} className="grid h-14 w-14 place-items-center rounded-xl border border-input" aria-label={tr("less")}>
+              <Minus className="h-5 w-5" />
+            </button>
+            <input
+              id="line-qty"
+              data-autofocus=""
+              inputMode="decimal"
+              value={qty}
+              onChange={(e) => {
+                setQty(e.target.value.replace(/[^\d.]/g, "").slice(0, 9));
+                setByAmount("");
+              }}
+              className="num h-14 min-w-0 flex-1 rounded-xl border-2 border-input bg-background text-center text-2xl font-bold outline-none focus:border-ring"
+            />
+            <button type="button" onClick={() => setQty(String(roundQty((Number(qty) || 0) + 1)))} className="grid h-14 w-14 place-items-center rounded-xl border border-input" aria-label={tr("more_qty")}>
+              <Plus className="h-5 w-5" />
+            </button>
+          </div>
+          {weighed && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {[0.25, 0.5, 0.75, 1.5, 2].map((n) => (
+                <button key={n} type="button" onClick={() => setQty(String(n))} className="num rounded-full bg-muted px-3 py-1.5 text-sm hover:bg-secondary" dir="ltr">
+                  {n} {line?.unit}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        {weighed && (
+          <div>
+            <label htmlFor="line-by-amount" className="mb-1.5 block text-sm font-medium text-muted-foreground">
+              {tr("sell_by_amount")}
+            </label>
+            <input id="line-by-amount" inputMode="decimal" value={byAmount} onChange={(e) => fromAmount(e.target.value.replace(/[^\d.]/g, ""))} placeholder="0" className={cn(inputClass, "num")} dir="ltr" />
+          </div>
+        )}
+        <div>
+          <label htmlFor="line-price" className="mb-1.5 block text-sm font-medium text-muted-foreground">
+            {tr("price_each")}
+          </label>
+          <input id="line-price" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, "").slice(0, 12))} className={cn(inputClass, "num")} dir="ltr" />
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+/** A line that is not in the item list ("khula maal", a service, a repair). */
+function CustomItemSheet({ open, initialName, onClose, onAdd }: { open: boolean; initialName: string; onClose: () => void; onAdd: (name: string, amount: number) => void }) {
+  const tr = useTr();
+  const [name, setName] = useState("");
+  const [amount, setAmount] = useState("");
+  useEffect(() => {
+    if (open) {
+      setName(/^\d+$/.test(initialName) ? "" : initialName);
+      setAmount("");
+    }
+  }, [open, initialName]);
+  const value = amountOf(amount);
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={tr("one_time_item_short")}
+      footer={
+        <Button
+          size="lg"
+          block
+          disabled={!value}
+          onClick={() => {
+            if (!value) return;
+            onAdd(name || tr("item"), value);
+            onClose();
+          }}
+        >
+          {tr("add_to_bill")}
+        </Button>
+      }
+    >
+      <div className="space-y-4">
+        <AmountField label={tr("amount")} value={amount} onChange={setAmount} autoFocus />
+        <div>
+          <label htmlFor="custom-name" className="mb-1.5 block text-sm font-medium text-muted-foreground">
+            {tr("what_is_it")} · {tr("optional")}
+          </label>
+          <input id="custom-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={tr("one_time_ph")} className={inputClass} />
+        </div>
+      </div>
+    </Sheet>
+  );
+}

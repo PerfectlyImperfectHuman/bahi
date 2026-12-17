@@ -25,6 +25,8 @@ import {
 } from "@/lib/db";
 import { formatCurrency, formatDate, sumMoney, parseAmount, todayLocal, dateInputToISO, toLocalDateInput } from "@/lib/utils";
 import { toast } from "sonner";
+import { TopBar, Page } from "@/ui/TopBar";
+import { useTr } from "@/lib/tr";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { ChequeStatus, ChequeType } from "@/types";
 
@@ -85,6 +87,7 @@ const emptyForm = (type: ChequeType = "received") => ({
 });
 
 export default function Cheques() {
+  const tr = useTr();
   // ── Data ──────────────────────────────────────────────────────────────────
   const chequesRaw = useLiveQuery(
     () => db.cheques.orderBy("chequeDate").reverse().toArray(),
@@ -195,7 +198,7 @@ export default function Cheques() {
         status: "pending",
         notes: form.notes.trim(),
       });
-      toast.success("Cheque recorded ✓");
+      toast.success(tr("chq_recorded"));
       setShowForm(false);
       setForm(emptyForm());
     } catch (err) {
@@ -211,7 +214,7 @@ export default function Cheques() {
         const txnId = await clearCheque(id);
         toast.success(
           txnId
-            ? "Cheque cleared — payment added to the ledger ✓"
+            ? tr("chq_cleared_toast")
             : "Cheque cleared (no ledger linked, so no payment entry was added)",
         );
       } else {
@@ -237,14 +240,19 @@ export default function Cheques() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-      </div>
+      <>
+        <TopBar title={tr("cheques")} back="/more" />
+        <div className="flex h-64 items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+        </div>
+      </>
     );
   }
 
   return (
-    <div className="space-y-5 animate-fade-in">
+    <>
+    <TopBar title={tr("cheques")} back="/more" />
+    <Page className="space-y-5 pb-24 lg:pb-8">
       {/* ── Summary Cards ─────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
@@ -312,7 +320,7 @@ export default function Cheques() {
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              {tab === "received" ? "📥 Received" : "📤 Issued"}
+              {tr(tab === "received" ? "chq_received" : "chq_issued")}
             </button>
           ))}
         </div>
@@ -362,7 +370,7 @@ export default function Cheques() {
                     : "bg-muted text-muted-foreground"
                 }`}
               >
-                {tp === "received" ? "📥 Received from" : "📤 Issued to"}
+                {tr(tp === "received" ? "chq_received_from" : "chq_issued_to")}
               </button>
             ))}
           </div>
@@ -637,7 +645,7 @@ export default function Cheques() {
                               }
                               className="px-3 py-1.5 rounded-lg bg-info/10 text-info text-xs font-semibold hover:bg-info/20 transition"
                             >
-                              📥 Mark Deposited
+                              {tr("chq_mark_deposited")}
                             </button>
                           )}
                           <button
@@ -646,7 +654,7 @@ export default function Cheques() {
                             }
                             className="px-3 py-1.5 rounded-lg bg-success/10 text-success text-xs font-semibold hover:bg-success/20 transition"
                           >
-                            ✓ Mark Cleared
+                            {tr("chq_mark_cleared")}
                           </button>
                           <button
                             onClick={() =>
@@ -654,7 +662,7 @@ export default function Cheques() {
                             }
                             className="px-3 py-1.5 rounded-lg bg-destructive/10 text-destructive text-xs font-semibold hover:bg-destructive/20 transition"
                           >
-                            ✗ Mark Bounced
+                            {tr("chq_mark_bounced")}
                           </button>
                           <button
                             onClick={() =>
@@ -694,6 +702,7 @@ export default function Cheques() {
         cancelLabel="Cancel"
         onConfirm={confirmDelete}
       />
-    </div>
+    </Page>
+    </>
   );
 }

@@ -8,6 +8,8 @@ export interface Customer {
   creditLimit: number;
   cnic: string;
   email: string;
+  /** Day (YYYY-MM-DD) the customer promised to pay back. "" / missing = none. */
+  promiseDate?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -92,6 +94,11 @@ export interface Transaction {
    * change balances but are not counted as cash in the daily close.
    */
   method?: PaymentMethod;
+  /**
+   * Old dues written when a customer was added. Counts in the balance but is
+   * not "udhar given" on the day it was typed in (Roznamcha, reports).
+   */
+  opening?: boolean;
   /** Legacy single-product fields (pre-v7 data). Still honoured for stock reversal. */
   productId?: string;
   quantity?: number;
@@ -139,6 +146,11 @@ export interface Settings {
    * 2 = current order (simple < advanced < pro). See migrateModeScheme().
    */
   modeScheme?: number;
+  /**
+   * How customers can pay the shop (JazzCash / Easypaisa / Raast / bank
+   * account). Added to payment reminders and receipts.
+   */
+  paymentInfo?: string;
   /** ISO time a "forgot app-lock PIN" reset was requested (see LOCK_RESET_DELAY_MS). */
   lockResetRequestedAt?: string;
 }

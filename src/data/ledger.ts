@@ -93,7 +93,7 @@ export async function getDashboardStats() {
   const weekStart = startOfLocalDay(addDaysLocal(todayYmd, -6)); // today + previous 6 days
 
   const sumOf = (list: Transaction[], type: TransactionType) =>
-    sumMoney(list.filter((t) => t.type === type).map((t) => t.amount));
+    sumMoney(list.filter((t) => t.type === type && !t.opening).map((t) => t.amount));
   const todayTxns = transactions.filter((t) => isWithin(t.date, dayStart, dayEnd));
   const weekTxns = transactions.filter((t) => isWithin(t.date, weekStart, dayEnd));
 
@@ -125,7 +125,8 @@ export function summarizeDay(
   const end = endOfLocalDay(ymd);
   const day = allTxns.filter((t) => isWithin(t.date, start, end));
   const dayExp = allExpenses.filter((e) => isWithin(e.date, start, end));
-  const of = (type: TransactionType) => day.filter((t) => t.type === type);
+  // Old dues typed in when a customer was added are not that day's udhar.
+  const of = (type: TransactionType) => day.filter((t) => t.type === type && !t.opening);
   const sum = (list: { amount: number }[]) => sumMoney(list.map((x) => x.amount));
   const nonCash = (t: Transaction) => t.method !== undefined && t.method !== "cash";
   return {
@@ -159,7 +160,8 @@ export async function getDailySummary(ymd: string): Promise<DailySummary> {
  * profit cannot be computed exactly.
  */
 export function profitOf(t: Transaction): { revenue: number; cost: number; known: boolean } {
-  if (t.type !== "sale" && t.type !== "credit") return { revenue: 0, cost: 0, known: true };
+  // Old dues typed in when a customer was added were sold before Bahi.
+  if ((t.type !== "sale" && t.type !== "credit") || t.opening) return { revenue: 0, cost: 0, known: true };
   // Sales tax collected is owed to the government, not shop income.
   const revenue = roundMoney(t.amount - (t.tax ?? 0));
   if (!t.items || t.items.length === 0) return { revenue, cost: 0, known: false };

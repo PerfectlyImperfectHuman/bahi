@@ -9,7 +9,7 @@ describe("tier order: Simple < Advanced < Pro", () => {
   });
 
   it("gates routes by tier", () => {
-    for (const r of ["/sale", "/suppliers/abc", "/daily-close", "/transactions"]) {
+    for (const r of ["/items", "/bill", "/items/abc"]) {
       expect(isRouteAllowed(r, "simple")).toBe(false);
       expect(isRouteAllowed(r, "advanced")).toBe(true);
       expect(isRouteAllowed(r, "pro")).toBe(true);
@@ -18,7 +18,9 @@ describe("tier order: Simple < Advanced < Pro", () => {
       expect(isRouteAllowed(r, "advanced")).toBe(false);
       expect(isRouteAllowed(r, "pro")).toBe(true);
     }
-    expect(isRouteAllowed("/customers/x", "simple")).toBe(true);
+    for (const r of ["/", "/day", "/more", "/khata/c/x", "/khata/s/x"]) {
+      expect(isRouteAllowed(r, "simple")).toBe(true);
+    }
   });
 
   it("normalises legacy values", () => {

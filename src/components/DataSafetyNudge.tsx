@@ -5,17 +5,19 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/lib/db";
 import { onAuthChange } from "@/lib/authService";
 import { daysAgo } from "@/lib/utils";
+import { useTr } from "@/lib/tr";
 
 const DISMISS_KEY = "bahi_safety_nudge_dismissed_at";
 const SNOOZE_DAYS = 3;
 const BACKUP_STALE_DAYS = 7;
 
 /**
- * Shown on the Dashboard when the shop's records exist ONLY on this phone:
+ * Shown on the Khata home when the shop's records exist ONLY on this phone:
  * no cloud account and no backup file in the last week. A lost or broken
  * phone would otherwise mean the whole khata is gone.
  */
 export function DataSafetyNudge() {
+  const tr = useTr();
   const [signedIn, setSignedIn] = useState<boolean | null>(null); // null = not known yet
   useEffect(() => onAuthChange((u) => setSignedIn(!!u)), []);
 
@@ -51,27 +53,25 @@ export function DataSafetyNudge() {
   };
 
   return (
-    <div role="alert" className="relative p-4 rounded-xl border border-warning/40 bg-warning/10 flex gap-3">
-      <ShieldAlert className="w-5 h-5 text-warning shrink-0 mt-0.5" />
-      <div className="flex-1 space-y-2 pr-6">
-        <p className="text-sm font-semibold text-foreground">Aapka khata sirf is phone par hai</p>
-        <p className="text-xs text-muted-foreground">
-          Phone gum ya kharab hua to saara hisaab chala jayega. Muft account banayein (har entry
-          khud cloud par save hogi) ya kam az kam backup file WhatsApp/Drive par bhej dein.
-        </p>
+    <div role="alert" className="relative flex gap-3 rounded-2xl border border-warning/30 bg-warning/10 p-4">
+      <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden />
+      <div className="min-w-0 flex-1 pe-6">
+        <p className="font-semibold">{tr("nudge_title")}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{tr("nudge_body")}</p>
         <Link
-          to="/settings"
-          className="inline-block px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-medium"
+          to="/more/account"
+          className="mt-3 inline-flex h-10 items-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
         >
-          Data mehfooz karein
+          {tr("nudge_cta")}
         </Link>
       </div>
       <button
+        type="button"
         onClick={dismiss}
-        aria-label="Baad mein"
-        className="absolute top-2 right-2 p-1 rounded hover:bg-muted text-muted-foreground"
+        aria-label={tr("later")}
+        className="absolute end-2 top-2 grid h-9 w-9 place-items-center rounded-lg text-muted-foreground hover:bg-muted"
       >
-        <X className="w-4 h-4" />
+        <X className="h-4 w-4" />
       </button>
     </div>
   );

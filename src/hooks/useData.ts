@@ -55,6 +55,7 @@ export function useCustomersWithBalance(): CustomerWithBalance[] | undefined {
 
 export interface SupplierWithBalance extends Supplier {
   balance: number;
+  lastActivity: string | null;
 }
 
 export function useSuppliersWithBalance(): SupplierWithBalance[] | undefined {
@@ -69,10 +70,16 @@ export function useSuppliersWithBalance(): SupplierWithBalance[] | undefined {
       list.push(t);
       bySupplier.set(t.supplierId, list);
     }
-    return suppliers.map((s) => ({
-      ...s,
-      balance: supplierBalanceOf(s.openingBalance || 0, bySupplier.get(s.id) ?? []),
-    }));
+    return suppliers.map((s) => {
+      const list = bySupplier.get(s.id) ?? [];
+      let last: string | null = null;
+      for (const t of list) if (!last || t.date > last) last = t.date;
+      return {
+        ...s,
+        balance: supplierBalanceOf(s.openingBalance || 0, list),
+        lastActivity: last,
+      };
+    });
   }, [suppliers, txns]);
 }
 

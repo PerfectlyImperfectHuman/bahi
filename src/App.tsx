@@ -1,34 +1,35 @@
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
 import { Toaster, toast } from "sonner";
 import { lazy, Suspense, useEffect, useState } from "react";
-import Layout from "./components/Layout";
-import Dashboard from "./pages/Dashboard";
-import Customers from "./pages/Customers";
-import CustomerLedger from "./pages/CustomerLedger";
-import NewTransaction from "./pages/NewTransaction";
-import Products from "./pages/Products";
-import SettingsPage from "./pages/Settings";
 import FirstRun from "./pages/FirstRun";
 import PinLock from "./pages/PinLock";
 import { initSettings, purgeOldTrash, dailySnapshotIfDue, AccountMismatchError } from "./lib/db";
 import { LanguageProvider } from "./contexts/LanguageContext";
 import { ModeProvider } from "./contexts/ModeContext";
-import { ModeGuard } from "./components/ModeGuard";
 import type { Settings } from "./types";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { requestNotificationPermission, checkAndNotifyLowStock } from "./lib/notifications";
 import { startSync } from "./lib/syncService";
 import { onAuthChange, signOutAccount, accountMaintenance } from "./lib/authService";
+import AppShell from "./shell/AppShell";
+import { Need } from "./shell/Need";
+import KhataHome from "./screens/khata/KhataHome";
+import PartyPage from "./screens/khata/PartyPage";
+import DayScreen from "./screens/day/DayScreen";
 
-// Pro / Advanced screens are loaded on demand so Simple-mode phones start faster
-// (Reports pulls in the charting library).
-const TransactionHistory = lazy(() => import("./pages/TransactionHistory"));
+// Screens beyond Simple are loaded on demand so Simple phones start faster
+// (the scanner, charts and settings pages are not in the first download).
+const ItemsHome = lazy(() => import("./screens/items/ItemsHome"));
+const BillScreen = lazy(() => import("./screens/bill/BillScreen"));
+const MoreRoutes = lazy(() => import("./screens/more/MoreRoutes"));
 const Reports = lazy(() => import("./pages/Reports"));
-const SaleReceipt = lazy(() => import("./pages/SaleReceipt"));
-const DailyClose = lazy(() => import("./pages/DailyClose"));
-const Suppliers = lazy(() => import("./pages/Suppliers"));
-const SupplierLedger = lazy(() => import("./pages/SupplierLedger"));
 const Cheques = lazy(() => import("./pages/Cheques"));
+
+/** Old links (bookmarks, notifications, the previous app) land on the new screens. */
+function OldParty({ kind }: { kind: "c" | "s" }) {
+  const { id } = useParams();
+  return <Navigate to={`/khata/${kind}/${id}`} replace />;
+}
 
 type BootPhase = "splash" | "first_run" | "pin" | "main" | "boot_error";
 
@@ -222,79 +223,31 @@ export default function App() {
           ) : (
             <BrowserRouter>
               <Suspense fallback={null}>
-              <Routes>
-                <Route element={<Layout />}>
-                  {/* ── Always accessible ─────────────────────────────────── */}
-                  <Route path="/" element={<Dashboard />} />
-                  <Route path="/customers" element={<Customers />} />
-                  <Route path="/customers/:id" element={<CustomerLedger />} />
-                  <Route path="/new-transaction" element={<NewTransaction />} />
-                  <Route path="/products" element={<Products />} />
-                  <Route path="/settings" element={<SettingsPage />} />
+                <Routes>
+                  <Route element={<AppShell />}>
+                    <Route path="/" element={<KhataHome />} />
+                    <Route path="/khata/:kind/:id" element={<PartyPage />} />
+                    <Route path="/day" element={<DayScreen />} />
+                    <Route path="/items" element={<Need><ItemsHome /></Need>} />
+                    <Route path="/bill" element={<Need><BillScreen /></Need>} />
+                    <Route path="/more/*" element={<MoreRoutes />} />
+                    <Route path="/reports" element={<Need><Reports /></Need>} />
+                    <Route path="/cheques" element={<Need><Cheques /></Need>} />
 
-                  {/* ── Advanced mode and above ─────────────────────────────── */}
-                  <Route
-                    path="/suppliers"
-                    element={
-                      <ModeGuard>
-                        <Suppliers />
-                      </ModeGuard>
-                    }
-                  />
-                  <Route
-                    path="/suppliers/:id"
-                    element={
-                      <ModeGuard>
-                        <SupplierLedger />
-                      </ModeGuard>
-                    }
-                  />
-                  <Route
-                    path="/sale"
-                    element={
-                      <ModeGuard>
-                        <SaleReceipt />
-                      </ModeGuard>
-                    }
-                  />
-                  <Route
-                    path="/transactions"
-                    element={
-                      <ModeGuard>
-                        <TransactionHistory />
-                      </ModeGuard>
-                    }
-                  />
-                  <Route
-                    path="/daily-close"
-                    element={
-                      <ModeGuard>
-                        <DailyClose />
-                      </ModeGuard>
-                    }
-                  />
-
-                  {/* ── Pro mode only (top tier) ────────────────────────────── */}
-                  <Route
-                    path="/reports"
-                    element={
-                      <ModeGuard>
-                        <Reports />
-                      </ModeGuard>
-                    }
-                  />
-                  <Route
-                    path="/cheques"
-                    element={
-                      <ModeGuard>
-                        <Cheques />
-                      </ModeGuard>
-                    }
-                  />
-                </Route>
-
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
+                    {/* old addresses */}
+                    <Route path="/customers" element={<Navigate to="/" replace />} />
+                    <Route path="/customers/:id" element={<OldParty kind="c" />} />
+                    <Route path="/suppliers" element={<Navigate to="/?tab=suppliers" replace />} />
+                    <Route path="/suppliers/:id" element={<OldParty kind="s" />} />
+                    <Route path="/sale" element={<Navigate to="/bill" replace />} />
+                    <Route path="/daily-close" element={<Navigate to="/day" replace />} />
+                    <Route path="/transactions" element={<Navigate to="/day" replace />} />
+                    <Route path="/new-transaction" element={<Navigate to="/" replace />} />
+                    <Route path="/products" element={<Navigate to="/items" replace />} />
+                    <Route path="/settings" element={<Navigate to="/more" replace />} />
+                  </Route>
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
               </Suspense>
             </BrowserRouter>
           )}

@@ -48,6 +48,8 @@ export interface NewTransactionInput {
   tax?: number;
   receiptNo?: string;
   method?: PaymentMethod;
+  /** Old dues brought in when the customer was added (credit only). */
+  opening?: boolean;
   /** Legacy single-product form (kept for compatibility). */
   productId?: string;
   quantity?: number;
@@ -109,6 +111,7 @@ export function buildTransaction(input: NewTransactionInput): Transaction {
     tax: input.tax ? nonNegative(input.tax) : undefined,
     receiptNo: input.receiptNo,
     method: input.method && input.method !== "cash" ? input.method : undefined,
+    opening: type === "credit" && input.opening ? true : undefined,
     createdAt: now,
     updatedAt: now,
   } as Transaction);
@@ -133,7 +136,7 @@ export async function addTransaction(input: NewTransactionInput): Promise<Transa
  */
 export async function updateTransaction(
   id: string,
-  updates: { amount?: number; description?: string; date?: string },
+  updates: { amount?: number; description?: string; date?: string; method?: PaymentMethod },
 ): Promise<void> {
   await writeTx(["transactions"], async () => {
     const t = await db.transactions.get(id);
@@ -148,6 +151,10 @@ export async function updateTransaction(
       date: updates.date !== undefined ? validIso(updates.date) : t.date,
       updatedAt: nowIso(),
     };
+    if (updates.method !== undefined) {
+      if (updates.method === "cash") delete next.method;
+      else next.method = updates.method;
+    }
     await putRecord("transactions", asRec(next));
   });
 }

@@ -285,7 +285,7 @@ const en = {
   pin_wrong: "Wrong PIN. Try again.",
   pin_section_title: "App PIN lock",
   pin_section_desc:
-    "Ask for a PIN once per browser tab. Data still stays on this device only.",
+    "Bahi asks for the PIN each time it is opened, so others can't see your khata. Your records are not changed.",
   pin_require_lock: "Require PIN when opening app",
   pin_require_lock_hint:
     "Set a 4-digit PIN below, then turn this on.",
@@ -625,7 +625,7 @@ const ur: Record<keyof typeof en, string> = {
   pin_wrong: "غلط PIN۔ دوبارہ کوشش کریں۔",
   pin_section_title: "ایپ PIN لاک",
   pin_section_desc:
-    "ہر براؤزر ٹیب میں ایک بار PIN۔ ڈیٹا صرف اس ڈیوائس پر رہتا ہے۔",
+    "بہی ہر بار کھلنے پر PIN مانگے گا تاکہ کوئی اور آپ کا کھاتہ نہ دیکھے۔ آپ کا ریکارڈ نہیں بدلتا۔",
   pin_require_lock: "ایپ کھولتے وقت PIN ضروری",
   pin_require_lock_hint:
     "نیچے 4 ہندسوں والا PIN بنائیں، پھر یہ آن کریں۔",

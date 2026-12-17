@@ -150,6 +150,7 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     creditLimit: money({ min: 0 }),
     cnic: str(30),
     email: str(120),
+    promiseDate: (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined),
   },
   suppliers: {
     ...common,
@@ -187,6 +188,7 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     tax: optMoney,
     receiptNo: optStr(40),
     method: oneOf(["cash", "cheque", "bank", "wallet"] as const),
+    opening: (v) => (v === true ? true : undefined),
     productId: optStr(80),
     quantity: qtyNum(),
   },
@@ -288,6 +290,7 @@ export function sanitizeImportedSettings(raw: unknown): Partial<Settings> {
   text("address", 300);
   text("currency", 10);
   text("receiptFooter", 300);
+  text("paymentInfo", 300);
   if (finite(s.taxRate)) out.taxRate = Math.min(100, Math.max(0, Number(s.taxRate)));
   if (s.language === "en" || s.language === "ur") out.language = s.language;
   if (s.printerWidth === "58mm" || s.printerWidth === "80mm") out.printerWidth = s.printerWidth;

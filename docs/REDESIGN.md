@@ -1,0 +1,192 @@
+# Bahi redesign: the app as if planned from day one
+
+## Who it is for, and the scene
+
+A shopkeeper behind a counter in Pakistan: kiryana, general store, chai stall,
+pharmacy, mobile shop. A mid- or low-end Android phone, bright shop light or
+daylight, often one hand free, a customer waiting. Many read Urdu more easily
+than English; everyone reads numbers. They already keep a paper **bahi/khata**:
+one page per customer, "diye" (given) and "mile" (received), and a daily
+**roznamcha** (day book) for the cash box. The app should feel like that
+register, only faster and never wrong.
+
+So the design rules are:
+
+1. **Two taps to the thing they do 50 times a day** (write udhar, take payment).
+2. **Big money, small chrome.** The amount is the largest thing on every screen.
+3. **Their words.** Khata, Udhar, Roznamcha, Galla (cash box), Maal (stock).
+4. **Never a dead end.** Every empty screen says what to do next, with the button.
+5. **Mistakes are cheap.** Undo after every save, Recycle Bin, amounts read
+   back in words ("1 lakh 25 hazar") so a missing zero is noticed.
+
+## Navigation (before → after)
+
+| Before (11 screens in the menu) | After (4 places) |
+|---|---|
+| Home dashboard (8 stat cards) | **Khata**: the people list *is* the home |
+| Customers, Suppliers, two ledger pages | **Khata** with a Customers / Suppliers switch and one party page |
+| Udhar/Wapsi page with a customer picker and a cart | Entry sheet opened from the person's page (person first, like paper) |
+| Daily Close, History, expenses | **Roznamcha**: one day at a time, cash box at the top |
+| Products, POS | **Maal** (items and stock) and **Bill** (Advanced and Pro) |
+| Reports, Cheques, Settings | **More**: tools and settings in a short list with sub-pages |
+
+Mobile: bottom bar with Khata · Roznamcha · **Bill** · Maal · More. Bill is the
+raised round button in the middle (Advanced and Pro); Simple shows Khata ·
+Roznamcha · More. The Bill screen hides the bar so the total and "Next" sit
+under the thumb.
+Desktop: the same places in a slim left rail; the bill shows its cart on the right.
+
+Old addresses (/customers, /sale, /daily-close …) redirect to the new ones.
+
+## The three levels, redefined
+
+| | Simple | Advanced | Pro |
+|---|---|---|---|
+| Khata (customers **and** suppliers) | ✓ | ✓ | ✓ |
+| Roznamcha: cash sales, expenses, galla | ✓ | ✓ | ✓ |
+| WhatsApp reminders and statements | ✓ | ✓ | ✓ |
+| Maal: items, stock, barcode | | ✓ | ✓ |
+| Bill: itemised receipts, print, udhar bills | | ✓ | ✓ |
+| Reports: profit, trends, top debtors | | | ✓ |
+| Cheques, Kist (installments), sales tax | | | ✓ |
+
+Suppliers moved down to Simple: almost every small shop buys on credit from a
+wholesaler, and it costs no extra tab (it is the other side of the khata).
+
+## Screens
+
+**Khata (home).** One summary band: *Lene hain* (customers owe) and *Dene hain*
+(you owe suppliers). Customers / Suppliers switch. Search. Sort: highest
+balance, A–Z, recent. Rows: initials avatar (colour from the name, so faces are
+found without reading), name, "last entry 3 days ago", balance on the right in
+red (owes you) or green (advance). Over-limit customers are marked. Sticky
+"New customer" button.
+*Removed:* the 4 stat cards, active/inactive filters, CNIC/email in the list.
+
+**Party page.** Name, phone, Call / WhatsApp reminder / Share statement / Edit.
+The balance in large type with a plain sentence ("Ali owes you Rs 1,000").
+Entries look like the paper register: date headers, a *Diye* column and a
+*Mile* column, running balance under each line. Tap an entry to edit or delete.
+Two big sticky buttons: **Udhar diya** (red) and **Paisay mile** (green); for a
+supplier **Maal liya** and **Paisay diye**. Pro shows Kist plans here.
+
+**Entry sheet.** One screen, bottom sheet: huge amount field (number keypad),
+the amount read back in words, note with recent-note chips, date (today unless
+changed), and for payments how it was paid (Cash / Bank-JazzCash) so the galla
+stays right. Save → toast with **Undo**.
+
+**Roznamcha.** Date stepper (‹ Today ›). The galla card: opening cash (typed
+once a day), + cash sales, + cash received, − expenses, − paid to suppliers,
+= cash that should be in the box; non-cash shown separately. Buttons: **Cash
+sale**, **Expense** (Advanced+: **New bill**). Then every entry of the day.
+Share the day on WhatsApp or print it.
+*Removed:* the separate History screen (each day lives here, each person on
+their page).
+
+**Maal.** Search (a USB/Bluetooth scanner types straight into it) + camera scan.
+Chips: All · Running low · Finished · Hidden, then category chips. Rows: name,
+price per unit, stock badge. A scanned code that is not an item opens "New
+item" with the barcode filled in. Stock is only shown for items whose stock is
+counted (opening stock, a low-stock alert, or stock on hand): a shop that only
+keeps a price list never sees a wall of red "Out of stock".
+
+**Item sheet.** Only name and sale price are needed. Barcode field with Scan;
+for a new barcode the name is looked up online (Open Food Facts) and offered as
+"Use: Tapal Danedar 190 g". Cost price shows profit per unit. Unit chips (pcs,
+kg, litre, dozen…). **Save & add next** keeps unit and category, so a shelf
+of items can be entered in a row. Editing shows the stock card with Stock in /
+Stock out / Count.
+
+**Bill (POS).** Search or scan (continuous camera scanning with a beep, or a
+hardware scanner), or tap the "Sells most" tiles (top sellers of the last 60
+days). Items not in the list can be billed once or saved as new items. Cart
+lines have steppers; tap a line for exact or loose quantity (weight chips, or
+"Rs 100 worth"). The bill survives closing the app (draft). Next → payment
+sheet: Cash (cash given → give back / short by, note chips, "put the rest on
+udhar") or Udhar (pick or add a customer, paid now, new balance, limit warning).
+Discount and round-off. Saved → receipt to print (58/80 mm) or WhatsApp.
+
+**More.** Reports and Cheques (Pro), then: Shop details, Language, App level,
+Printer, Dark mode, App lock, Account & cloud, Backup file, Recycle Bin, Safety
+copies, Help, Delete everything (inside Backup, behind two confirmations).
+
+## Fundamentals upgrade (customers, items, udhar/wapsi, bill)
+
+Researched against the leading khata and POS apps and current web APIs:
+
+- **Barcode scanning that works everywhere.** The browser's own BarcodeDetector
+  is used when present (Chrome on Android); everywhere else (iPhone, desktop
+  Firefox, older WebViews) the ZXing engine runs as WebAssembly, bundled with
+  the app so it works offline. The camera is cropped to the guide box and
+  scaled, which is faster and more reliable. EAN/UPC codes are checked with the
+  GS1 check digit and accepted on the first read; other formats need two equal
+  reads. Torch and 2× zoom buttons appear when the phone supports them.
+  Typing the code by hand is always offered.
+  Sources: [barcode-detector](https://npmjs.com/package/@sec-ant/barcode-detector),
+  [its README](https://cdn.jsdelivr.net/npm/barcode-detector@3.2.5/README.md),
+  [browser support](https://caniuse.com/mdn-api_barcodedetector).
+- **USB / Bluetooth scanners** (keyboard-wedge) work on Maal and Bill without
+  focusing a field.
+- **Product names from the barcode** via the free Open Food Facts API, offline-safe
+  (skipped without internet, 4.5 s limit).
+  Sources: [OFF API v2](https://openfoodfacts.github.io/openfoodfacts-documentation/docs/Product-Opener/v2),
+  [get product by barcode](https://openfoodfacts.github.io/openfoodfacts-documentation/docs/Product-Opener/v2/products/get-product-by-barcode).
+- **Calculator in every amount field**: `250+120×2` shows "= Rs 490" and the
+  amount in words before saving.
+- **Khata features shops expect** (from [OkCredit](https://okcredit.in/en/),
+  [OkCredit kirana](https://okcredit.in/khata-app-for-kirana-store),
+  [Ok Khata](https://apps.apple.com/in/app/id1475938213),
+  [Khatabook](https://apps.apple.com/in/app/id1488204139)):
+  payback (promise) date with "Due today" / "Late" tags and a "Due" sort; SMS
+  as well as WhatsApp reminders; the shop's JazzCash / bank details added to
+  reminders, statements and bills; "send WhatsApp after saving" on entries;
+  pick a customer from phone contacts (Contact Picker API where available);
+  JazzCash/Easypaisa as a payment method; monthly statements to print or share.
+- **Android camera permission** was missing from the APK manifest, so scanning
+  could never have worked in the app. Added (camera optional, so phones
+  without one can still install).
+
+## Data changes
+
+- `Customer.promiseDate` (YYYY-MM-DD), `Settings.paymentInfo` (text).
+- `Transaction.opening: true` marks the old dues typed when a customer is added.
+  They count in the balance but not as that day's udhar in Roznamcha, reports
+  or revenue.
+- CSP: `'wasm-unsafe-eval'` (scanner engine) and `world.openfoodfacts.org`.
+
+## How it was checked
+
+- 70 unit tests (calculator, barcode check digits, bill totals, register,
+  amount in words, opening dues), strict TypeScript, production build.
+- A browser run of every flow under the production CSP at 360 px, 412 px and
+  1280 px: first run, add customer, udhar with calculator, payment, reminder,
+  statement, supplier entry, add item with barcode lookup, stock in, cash bill,
+  udhar bill, Roznamcha expense and galla count, every More page, Reports,
+  Cheques, then Urdu + dark mode. No horizontal overflow, no console errors.
+
+Not checked here: the camera on a real phone, and the Android APK build.
+
+## Still to do
+
+- Reports and Cheques have the new header but their inner text is still
+  English-only and the older card style.
+- The PIN lock screen keeps its earlier look.
+
+## Visual direction
+
+THESIS: the paper bahi, made calm and exact. Refuses the category's default
+"dashboard of coloured stat tiles".
+
+OWN-WORLD: cool paper-white ground, white sheets with hairline borders, one
+emerald accent for actions, ledger red and ledger green used only for money
+direction. Inter everywhere with tabular figures for money; Noto Nastaliq for
+Urdu. Grouped lists instead of floating cards; no card inside a card. 16 px
+corners on sheets and groups, 12 px on controls, 52 px primary buttons.
+
+STORY: open the app → see who owes what → tap a name → write the entry → done.
+
+FIRST VIEWPORT (Khata): summary band at the top (two halves), switch, search,
+then the list; the sticky primary button sits above the bottom bar.
+
+FORM: an Operate-mode product surface on the existing visual base. Motion only
+for state: sheets slide up in ~200 ms, the saved entry highlights once.

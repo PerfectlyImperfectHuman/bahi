@@ -36,6 +36,18 @@ Recharts, Sonner, React Router 7. Tests use Vitest and fake-indexeddb.
 - `backup.ts`: export, import (merge or replace), safety snapshots and delete-all.
 - `remote.ts`: applying cloud changes and account linking. It has no Firebase imports, so it can be tested.
 
+**UI (redesign, see docs/REDESIGN.md):**
+- `src/shell/`: AppShell (bottom bar / left rail), `Need` (level gate).
+- `src/screens/`: khata (home, party page, entry sheet, statement, kist),
+  items (Maal), bill (POS, payment, receipt), day (Roznamcha), more (settings hub).
+- `src/ui/`: small kit (Sheet, Button, Field, AmountField, Segmented/Chips,
+  List, TopBar, Money, Avatar, Scanner).
+- `src/lib/tr.ts`: strings as `[English, Urdu]` pairs, `useTr()`. A missing
+  key is a type error. Older pages still use `useT()` from `i18n.ts`.
+- `src/lib/scan.ts` + `src/ui/Scanner.tsx`: barcode camera (native or ZXing
+  WASM) and hardware-scanner hook. `src/lib/productLookup.ts`: Open Food Facts.
+- `src/lib/calc.ts`: `amountOf()` reads amount fields that may hold a sum.
+
 **`src/lib/db.ts`** is a facade that re-exports the data layer. Pages import from `@/lib/db`.
 
 **`src/lib/syncService.ts`** is the Firestore sync engine:
@@ -56,7 +68,7 @@ Recharts, Sonner, React Router 7. Tests use Vitest and fake-indexeddb.
    - Never use `toISOString().split("T")[0]` or `new Date("YYYY-MM-DD")`.
    - Use `todayLocal`, `dateInputToISO`, `startOfLocalDay` and the other helpers in `utils.ts`. Pakistan is UTC+5.
 4. Money:
-   - Parse with `parseAmount`.
+   - Parse with `parseAmount` (or `amountOf` for an `AmountField`, which allows `+ − × ÷`).
    - Sum with `sumMoney`.
    - Round with `roundMoney`.
 5. Deleting anything goes to the Recycle Bin, which is restorable for 60 days.
@@ -66,7 +78,9 @@ Recharts, Sonner, React Router 7. Tests use Vitest and fake-indexeddb.
    Date defaults use `useToday()` / `useDateField()` so they roll over at midnight.
 8. Changing the sync data format: bump `SYNC_PROTOCOL` (`src/lib/appVersion.ts`),
    then raise `minProtocol` in the Firestore doc `config/app` after release.
-9. Never log shop data (names, amounts, phones) with `logError`.
+9. Customer opening dues are `credit` entries with `opening: true`; day and
+   report totals skip them.
+10. Never log shop data (names, amounts, phones) with `logError`.
 
 ## Firestore layout
 - `users/{uid}/{table}/{id}`: each document is `{ ...record, _updatedAt, _updatedBy, _deleted }`.
