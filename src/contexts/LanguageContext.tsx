@@ -42,6 +42,20 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.dataset.printerWidth = printerWidth;
+    // @page cannot be scoped with a selector, so the 80mm page size lives in
+    // its own style element (the 58mm default stays in index.css).
+    const id = "bahi-page-size";
+    let el = document.getElementById(id) as HTMLStyleElement | null;
+    if (printerWidth === "80mm") {
+      if (!el) {
+        el = document.createElement("style");
+        el.id = id;
+        document.head.appendChild(el);
+      }
+      el.textContent = "@media print { @page { size: 80mm auto; margin: 2mm; } }";
+    } else {
+      el?.remove();
+    }
   }, [printerWidth]);
 
   const t = useCallback((key: StringKey) => dictionaries[lang][key] ?? dictionaries.en[key] ?? key, [lang]);

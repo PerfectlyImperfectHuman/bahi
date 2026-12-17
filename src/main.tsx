@@ -13,6 +13,18 @@ db.on("versionchange", () => {
   return false;
 });
 
+// After a deploy, an old open tab may ask for a screen's code file that no
+// longer exists. Reload once to get the new version instead of a blank screen;
+// the session flag stops a reload loop if the file is truly missing (offline).
+window.addEventListener("vite:preloadError", (event) => {
+  const key = "bahi_chunk_reload_at";
+  const last = Number(sessionStorage.getItem(key) || 0);
+  if (Date.now() - last < 30_000) return; // already tried — let the error show
+  sessionStorage.setItem(key, String(Date.now()));
+  event.preventDefault();
+  window.location.reload();
+});
+
 // Registers sw-firebase-passthrough.js — handles caching + never intercepts Firebase
 registerServiceWorker();
 

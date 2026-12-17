@@ -9,10 +9,19 @@
 import { Capacitor } from "@capacitor/core";
 import { downloadText } from "./utils";
 
-export async function saveTextFile(filename: string, text: string, mime = "application/json"): Promise<void> {
+/**
+ * - "downloaded": browser download started
+ * - "shared":     sent through the share sheet
+ * - "saved":      share cancelled, but the file is in the phone's Documents
+ * - "cancelled":  share cancelled and the file only exists in the app's
+ *                 private cache — the user has NO reachable copy
+ */
+export type SaveResult = "downloaded" | "shared" | "saved" | "cancelled";
+
+export async function saveTextFile(filename: string, text: string, mime = "application/json"): Promise<SaveResult> {
   if (!Capacitor.isNativePlatform()) {
     downloadText(filename, text, mime);
-    return;
+    return "downloaded";
   }
   const [{ Filesystem, Directory, Encoding }, { Share }] = await Promise.all([
     import("@capacitor/filesystem"),
@@ -24,15 +33,21 @@ export async function saveTextFile(filename: string, text: string, mime = "appli
   // permission for it, so fall back to the app cache (always allowed). Either
   // way the share sheet lets the user send it off the phone.
   let written;
+  let inDocuments = true;
   try {
     written = await write(Directory.Documents);
   } catch {
+    inDocuments = false;
     written = await write(Directory.Cache);
   }
   try {
     await Share.share({ title: filename, files: [written.uri], dialogTitle: "Backup save karein" });
+    return "shared";
   } catch (err) {
-    // User closed the share sheet — the file is still saved in Documents.
     if (!/cancel/i.test(String((err as Error)?.message ?? err))) throw err;
+    return inDocuments ? "saved" : "cancelled";
   }
 }
+
+/** True when the user ended up with a copy they can reach. */
+export const isKept = (r: SaveResult) => r !== "cancelled";

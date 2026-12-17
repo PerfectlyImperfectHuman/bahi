@@ -18,7 +18,8 @@ import {
   Copy,
   Check as CheckIcon,
 } from "lucide-react";
-import { addCustomer, updateCustomer, deleteCustomer, ValidationError } from "@/lib/db";
+import { addCustomer, updateCustomer, deleteCustomer } from "@/lib/db";
+import { useBusy } from "@/hooks/useBusy";
 import { formatCurrency, sumMoney, shareOnWhatsApp } from "@/lib/utils";
 import { useCustomersWithBalance, type CustomerWithBalance } from "@/hooks/useData";
 import { toast } from "sonner";
@@ -40,6 +41,7 @@ const emptyForm = {
 };
 
 export default function Customers() {
+  const [busy, run] = useBusy();
   const { t } = useLanguage();
   const customersLive = useCustomersWithBalance();
   const customers = customersLive ?? [];
@@ -99,18 +101,13 @@ export default function Customers() {
       toast.error("Credit limit cannot be negative");
       return;
     }
-    try {
-      if (editingId) {
-        await updateCustomer(editingId, { ...form, creditLimit });
-        toast.success(t("customer_updated"));
-      } else {
-        await addCustomer({ ...form, isActive: true, creditLimit });
-        toast.success(t("customer_added"));
-      }
-      closeForm();
-    } catch (err) {
-      toast.error(err instanceof ValidationError ? err.message : "Error");
-    }
+    const ok = await run(async () => {
+      if (editingId) await updateCustomer(editingId, { ...form, creditLimit });
+      else await addCustomer({ ...form, isActive: true, creditLimit });
+    });
+    if (!ok) return;
+    toast.success(editingId ? t("customer_updated") : t("customer_added"));
+    closeForm();
   }
 
   function closeForm() {
@@ -140,14 +137,16 @@ export default function Customers() {
   }
 
   async function toggleActive(c: Customer) {
-    await updateCustomer(c.id, { isActive: !c.isActive });
-    toast.success(c.isActive ? t("customer_updated") : t("customer_updated"));
+    if (await run(() => updateCustomer(c.id, { isActive: !c.isActive }))) {
+      toast.success(t("customer_updated"));
+    }
   }
 
   async function confirmDeleteCustomer() {
     if (!deleteTarget) return;
-    // Moves the customer and all their entries to the Recycle Bin (restorable).
-    await deleteCustomer(deleteTarget.id);
+    // Moves the customer to the Recycle Bin (restorable); their history is kept.
+    const target = deleteTarget;
+    if (!(await run(() => deleteCustomer(target.id), "Could not delete"))) return;
     toast.success(`${t("customer_deleted")} — ${t("deleted_to_bin")}`);
     setDeleteTarget(null);
   }
@@ -425,7 +424,8 @@ export default function Customers() {
           <div className="flex gap-3 mt-4">
             <button
               type="submit"
-              className="px-5 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:opacity-90 transition"
+              disabled={busy}
+              className="px-5 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:opacity-90 transition disabled:opacity-50"
             >
               {editingId ? t("save") : t("add")}
             </button>

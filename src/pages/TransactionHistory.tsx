@@ -4,6 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { db, deleteTransaction, sortNewestFirst } from "@/lib/db";
 import { formatCurrency, formatDate, sumMoney, isWithin, startOfLocalDay, endOfLocalDay } from "@/lib/utils";
 import { toast } from "sonner";
+import { errorText } from "@/hooks/useBusy";
 import { useNavigate } from "react-router-dom";
 import { SelectField } from "@/components/ui/select-field";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -58,7 +59,12 @@ export default function TransactionHistory() {
 
   async function confirmDeleteTransaction() {
     if (!deleteTxnId) return;
-    await deleteTransaction(deleteTxnId);
+    try {
+      await deleteTransaction(deleteTxnId);
+    } catch (err) {
+      toast.error(errorText(err, "Could not delete"));
+      return;
+    }
     toast.success(`${t("txn_deleted")} — ${t("deleted_to_bin")}`);
     setDeleteTxnId(null);
   }

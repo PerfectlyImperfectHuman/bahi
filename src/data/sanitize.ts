@@ -1,0 +1,300 @@
+/**
+ * sanitize.ts — one strict shape per table for records that come from
+ * OUTSIDE this device's own code: backup files and cloud documents.
+ *
+ * A damaged or crafted record must never reach the database as-is: a missing
+ * qty makes stock NaN forever, an object where a name should be crashes every
+ * screen that renders it, and dozens of junk keys make the record fail the
+ * cloud rules (stuck sync). So:
+ *   - known fields are type-checked and coerced, strings are length-capped;
+ *   - a record missing a required field is rejected (returns null);
+ *   - unknown fields from newer app versions are kept only if they are simple
+ *     values (forward compatibility), with a cap on how many.
+ */
+import type { SyncableTable, AnyRecord } from "./schema";
+import { roundMoney } from "@/lib/utils";
+import type { Settings } from "@/types";
+
+type Rec = Record<string, unknown>;
+type Field = (v: unknown, rec: Rec) => unknown; // returns undefined to drop; throws Reject for required
+class Reject extends Error {}
+
+const MAX_EXTRA_KEYS = 15;
+const KEY_RE = /^[a-zA-Z][a-zA-Z0-9_]{0,40}$/;
+
+// ── field helpers ────────────────────────────────────────────────────────────
+
+const str =
+  (max: number, required = false, fallback = ""): Field =>
+  (v) => {
+    if (typeof v === "string" || typeof v === "number") {
+      const s = String(v).slice(0, max);
+      if (required && !s.trim()) throw new Reject();
+      return s;
+    }
+    if (required) throw new Reject();
+    return fallback;
+  };
+
+const optStr =
+  (max: number): Field =>
+  (v) =>
+    typeof v === "string" && v ? v.slice(0, max) : undefined;
+
+const finite = (v: unknown) => (typeof v === "number" || typeof v === "string") && v !== "" && Number.isFinite(Number(v));
+
+const money =
+  (opts: { required?: boolean; min?: number; positive?: boolean; fallback?: number } = {}): Field =>
+  (v) => {
+    if (!finite(v)) {
+      if (opts.required) throw new Reject();
+      return opts.fallback ?? 0;
+    }
+    const n = roundMoney(Number(v));
+    if (opts.positive && n <= 0) throw new Reject();
+    if (opts.min !== undefined && n < opts.min) {
+      if (opts.required) throw new Reject();
+      return opts.fallback ?? opts.min;
+    }
+    return n;
+  };
+
+const optMoney: Field = (v) => (finite(v) && Number(v) >= 0 ? roundMoney(Number(v)) : undefined);
+
+const qtyNum =
+  (opts: { required?: boolean; nonZero?: boolean } = {}): Field =>
+  (v) => {
+    if (!finite(v)) {
+      if (opts.required) throw new Reject();
+      return undefined;
+    }
+    const n = Math.round(Number(v) * 1000) / 1000;
+    if (opts.nonZero && n === 0) throw new Reject();
+    return n;
+  };
+
+const int =
+  (min: number, required = false, fallback = min): Field =>
+  (v) => {
+    if (!finite(v) || Number(v) < min) {
+      if (required) throw new Reject();
+      return fallback;
+    }
+    return Math.floor(Number(v));
+  };
+
+const bool =
+  (fallback: boolean): Field =>
+  (v) =>
+    typeof v === "boolean" ? v : fallback;
+
+const isDateLike = (v: unknown): v is string =>
+  typeof v === "string" && v.length <= 40 && !Number.isNaN(new Date(v).getTime());
+
+const date =
+  (required = false): Field =>
+  (v, rec) => {
+    if (isDateLike(v)) return v;
+    if (required) throw new Reject();
+    return isDateLike(rec.createdAt) ? rec.createdAt : new Date().toISOString();
+  };
+
+const optDate: Field = (v) => (isDateLike(v) ? v : undefined);
+
+const oneOf =
+  <T extends string>(values: readonly T[], required = false, fallback?: T): Field =>
+  (v) => {
+    if (typeof v === "string" && (values as readonly string[]).includes(v)) return v;
+    if (required) throw new Reject();
+    return fallback;
+  };
+
+const items: Field = (v) => {
+  if (!Array.isArray(v)) return undefined;
+  const out = v
+    .slice(0, 500)
+    .filter(
+      (i): i is Rec =>
+        !!i && typeof i === "object" && typeof (i as Rec).productId === "string" && finite((i as Rec).qty) && Number((i as Rec).qty) > 0,
+    )
+    .map((i) => {
+      const line: Rec = {
+        productId: String(i.productId).slice(0, 80),
+        name: typeof i.name === "string" ? i.name.slice(0, 120) : "",
+        qty: Math.round(Number(i.qty) * 1000) / 1000,
+        unitPrice: finite(i.unitPrice) && Number(i.unitPrice) >= 0 ? roundMoney(Number(i.unitPrice)) : 0,
+        costPrice: finite(i.costPrice) && Number(i.costPrice) >= 0 ? roundMoney(Number(i.costPrice)) : 0,
+      };
+      if (typeof i.unit === "string" && i.unit) line.unit = i.unit.slice(0, 20);
+      return line;
+    });
+  return out.length ? out : undefined;
+};
+
+// ── table shapes ─────────────────────────────────────────────────────────────
+
+const common = {
+  id: str(80, true),
+  createdAt: date(),
+  updatedAt: optDate,
+};
+
+const SHAPES: Record<SyncableTable, Record<string, Field>> = {
+  customers: {
+    ...common,
+    name: str(120, true),
+    phone: str(40),
+    address: str(300),
+    notes: str(1000),
+    isActive: bool(true),
+    creditLimit: money({ min: 0 }),
+    cnic: str(30),
+    email: str(120),
+  },
+  suppliers: {
+    ...common,
+    name: str(120, true),
+    phone: str(40),
+    address: str(300),
+    notes: str(1000),
+    isActive: bool(true),
+    openingBalance: money(),
+  },
+  products: {
+    ...common,
+    name: str(120, true),
+    category: str(60),
+    sku: str(60),
+    price: money({ min: 0 }),
+    costPrice: money({ min: 0 }),
+    stock: (v) => (finite(v) ? Math.round(Number(v) * 1000) / 1000 : 0),
+    openingStock: qtyNum(),
+    unit: str(20, false, "pcs"),
+    minStock: (v) => (finite(v) && Number(v) >= 0 ? Number(v) : 0),
+    isActive: bool(true),
+  },
+  transactions: {
+    ...common,
+    type: oneOf(["credit", "payment", "sale", "purchase", "supplier_payment"] as const, true),
+    amount: money({ required: true, min: 0 }),
+    date: date(true),
+    customerId: str(80),
+    supplierId: optStr(80),
+    partyType: oneOf(["customer", "supplier"] as const),
+    description: str(500),
+    items,
+    discount: optMoney,
+    tax: optMoney,
+    receiptNo: optStr(40),
+    method: oneOf(["cash", "cheque", "bank", "wallet"] as const),
+    productId: optStr(80),
+    quantity: qtyNum(),
+  },
+  expenses: {
+    ...common,
+    amount: money({ required: true, min: 0 }),
+    date: date(),
+    category: str(60, false, "Other"),
+    note: str(500),
+  },
+  kists: {
+    ...common,
+    customerId: str(80, true),
+    totalAmount: money({ required: true, positive: true }),
+    installmentAmount: money({ min: 0 }),
+    totalInstallments: int(1, true),
+    paidInstallments: int(0),
+    frequency: oneOf(["weekly", "biweekly", "monthly"] as const, true),
+    startDate: date(true),
+    description: str(300),
+    status: oneOf(["active", "completed", "cancelled"] as const, false, "active"),
+  },
+  kistInstallments: {
+    ...common,
+    kistPlanId: str(80, true),
+    customerId: str(80, true),
+    installmentNumber: int(1, true),
+    dueDate: date(true),
+    amount: money({ required: true, min: 0 }),
+    isPaid: bool(false),
+    paidDate: optDate,
+    transactionId: optStr(80),
+  },
+  cheques: {
+    ...common,
+    type: oneOf(["received", "issued"] as const, true),
+    partyName: str(120),
+    partyId: optStr(80),
+    partyType: oneOf(["customer", "supplier", "other"] as const),
+    amount: money({ required: true, positive: true }),
+    chequeNo: str(40),
+    bankName: str(80),
+    chequeDate: date(true),
+    status: oneOf(["pending", "deposited", "cleared", "bounced", "cancelled"] as const, false, "pending"),
+    notes: str(500),
+    clearedTransactionId: optStr(80),
+    clearedAt: optDate,
+  },
+  stockAdjustments: {
+    ...common,
+    productId: str(80, true),
+    delta: qtyNum({ required: true, nonZero: true }),
+    reason: str(200),
+    date: date(),
+  },
+};
+
+/** Clean one record for `table`, or null if it is unusable. */
+export function sanitizeRecord(table: SyncableTable, raw: unknown): AnyRecord | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const rec = raw as Rec;
+  const shape = SHAPES[table];
+  const out: Rec = {};
+  try {
+    for (const [key, field] of Object.entries(shape)) {
+      const v = field(rec[key], rec);
+      if (v !== undefined) out[key] = v;
+    }
+  } catch (e) {
+    if (e instanceof Reject) return null;
+    throw e;
+  }
+  // Forward compatibility: keep a few simple extra fields from newer versions.
+  let extra = 0;
+  for (const [key, v] of Object.entries(rec)) {
+    if (key in shape || extra >= MAX_EXTRA_KEYS || !KEY_RE.test(key) || key.startsWith("_")) continue;
+    if (typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v.length <= 500)) {
+      out[key] = v;
+      extra++;
+    }
+  }
+  if (table === "transactions" && !out.partyType) {
+    out.partyType = out.type === "purchase" || out.type === "supplier_payment" ? "supplier" : "customer";
+  }
+  return out as AnyRecord;
+}
+
+/** Only the shop fields a backup may restore; device/security fields are never imported. */
+export function sanitizeImportedSettings(raw: unknown): Partial<Settings> {
+  if (!raw || typeof raw !== "object") return {};
+  const s = raw as Rec;
+  const out: Partial<Settings> = {};
+  const text = (k: keyof Settings, max: number) => {
+    if (typeof s[k] === "string") (out as Rec)[k] = (s[k] as string).slice(0, max);
+  };
+  text("shopName", 120);
+  text("ownerName", 120);
+  text("phone", 40);
+  text("address", 300);
+  text("currency", 10);
+  text("receiptFooter", 300);
+  if (finite(s.taxRate)) out.taxRate = Math.min(100, Math.max(0, Number(s.taxRate)));
+  if (s.language === "en" || s.language === "ur") out.language = s.language;
+  if (s.printerWidth === "58mm" || s.printerWidth === "80mm") out.printerWidth = s.printerWidth;
+  if (typeof s.autoBackup === "boolean") out.autoBackup = s.autoBackup;
+  if (["simple", "advanced", "pro", "kiryana"].includes(s.shopType as string)) {
+    out.shopType = s.shopType as Settings["shopType"];
+    if (typeof s.modeScheme === "number") out.modeScheme = s.modeScheme;
+  }
+  return out;
+}

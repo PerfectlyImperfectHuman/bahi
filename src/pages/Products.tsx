@@ -12,7 +12,8 @@ import {
   X,
   Scan,
 } from "lucide-react";
-import { addProduct, updateProduct, deleteProduct, setProductStock, isLowStock as isLow, ValidationError } from "@/lib/db";
+import { addProduct, updateProduct, deleteProduct, setProductStock, isLowStock as isLow } from "@/lib/db";
+import { useBusy } from "@/hooks/useBusy";
 import { formatCurrency, sumMoney } from "@/lib/utils";
 import { useProducts } from "@/hooks/useData";
 import { toast } from "sonner";
@@ -59,6 +60,7 @@ const emptyForm = {
 };
 
 export default function Products() {
+  const [busy, run] = useBusy();
   const { t } = useLanguage();
   // Live products with stock computed from opening stock + sales/purchases/adjustments.
   const productsRaw = useProducts();
@@ -104,7 +106,7 @@ export default function Products() {
       toast.error("Invalid stock quantity");
       return;
     }
-    try {
+    const ok = await run(async () => {
       if (editingId) {
         const { stock, ...details } = form;
         await updateProduct(editingId, details);
@@ -113,15 +115,13 @@ export default function Products() {
         if (stockAtEditStart !== null && stock !== stockAtEditStart) {
           await setProductStock(editingId, stock, "Stock count (edit)");
         }
-        toast.success("Product updated");
       } else {
         await addProduct({ ...form, isActive: true });
-        toast.success("Product added");
       }
-      closeForm();
-    } catch (err) {
-      toast.error(err instanceof ValidationError ? err.message : "Could not save product");
-    }
+    }, "Could not save product");
+    if (!ok) return;
+    toast.success(editingId ? "Product updated" : "Product added");
+    closeForm();
   }
 
   function closeForm() {
@@ -154,13 +154,14 @@ export default function Products() {
   }
 
   async function toggleActive(p: Product) {
-    await updateProduct(p.id, { isActive: !p.isActive });
+    if (!(await run(() => updateProduct(p.id, { isActive: !p.isActive })))) return;
     toast.success(p.isActive ? "Product deactivated" : "Product activated");
   }
 
   async function confirmDeleteProduct() {
     if (!deleteTarget) return;
-    await deleteProduct(deleteTarget.id);
+    const target = deleteTarget;
+    if (!(await run(() => deleteProduct(target.id), "Could not delete"))) return;
     toast.success(`Product deleted — ${t("deleted_to_bin")}`);
     setDeleteTarget(null);
   }
@@ -465,7 +466,8 @@ export default function Products() {
           <div className="flex gap-3 mt-4">
             <button
               type="submit"
-              className="px-5 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:opacity-90 transition"
+              disabled={busy}
+              className="px-5 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:opacity-90 transition disabled:opacity-50"
             >
               {editingId ? "Update Product" : "Add Product"}
             </button>

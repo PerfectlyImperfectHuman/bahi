@@ -107,7 +107,7 @@ export async function addKistPlan(input: NewKistInput): Promise<KistPlan> {
         customerId: input.customerId,
         amount: total,
         description: `Kist: ${plan.description || "installment plan"}`,
-        date: plan.startDate,
+        // The goods were given today; the first due date may be weeks ahead.
       });
       await putRecord("transactions", asRec(credit));
     }

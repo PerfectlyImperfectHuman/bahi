@@ -43,6 +43,7 @@ import {
   shareOnWhatsApp,
 } from "@/lib/utils";
 import { toast } from "sonner";
+import { errorText } from "@/hooks/useBusy";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { Customer, Transaction, KistFrequency } from "@/types";
@@ -134,7 +135,12 @@ export default function CustomerLedger() {
   // ── Handlers ─────────────────────────────────────────────────────────────
   async function confirmDeleteTransaction() {
     if (!deleteTxnId) return;
-    await deleteTransaction(deleteTxnId);
+    try {
+      await deleteTransaction(deleteTxnId);
+    } catch (err) {
+      toast.error(errorText(err, "Could not delete"));
+      return;
+    }
     toast.success(t("txn_deleted"));
     setDeleteTxnId(null);
   }
@@ -202,7 +208,12 @@ export default function CustomerLedger() {
 
   async function confirmDeletePlan() {
     if (!deletePlanId) return;
-    await deleteKistPlan(deletePlanId);
+    try {
+      await deleteKistPlan(deletePlanId);
+    } catch (err) {
+      toast.error(errorText(err, "Could not delete"));
+      return;
+    }
     toast.success("Kist plan deleted");
     if (expandedPlanId === deletePlanId) setExpandedPlanId(null);
     setDeletePlanId(null);

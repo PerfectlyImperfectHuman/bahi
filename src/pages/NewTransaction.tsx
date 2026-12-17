@@ -5,13 +5,14 @@ import {
   Trash2, ShoppingCart, X, Check, Printer, ChevronDown, UserCircle, AlertCircle, Package,
 } from "lucide-react";
 import { addTransaction, makeReceiptNo, ValidationError } from "@/lib/db";
-import { formatCurrency, cn, parseAmount, sumMoney, roundMoney, todayLocal, dateInputToISO } from "@/lib/utils";
+import { formatCurrency, cn, parseAmount, sumMoney, roundMoney, dateInputToISO } from "@/lib/utils";
 import { toast } from "sonner";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { BarcodeScanner } from "@/components/BarcodeScanner";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useProducts, useCustomersWithBalance, useSettings } from "@/hooks/useData";
 import type { Customer, Product, TxnItem } from "@/types";
+import { useToday, useDateField } from "@/hooks/useToday";
 
 interface CartItem { product: Product; qty: number; unitPrice: number; }
 interface SavedUdhar { customer: Customer; items: CartItem[]; total: number; date: string; receiptNo: string; }
@@ -32,7 +33,8 @@ export default function NewTransaction() {
   const [customerId, setCustomerId]           = useState(searchParams.get("customer") || "");
   const [customerSearch, setCustomerSearch]   = useState("");
   const [showCustomerPicker, setShowCustomerPicker] = useState(false);
-  const [date, setDate]       = useState(todayLocal());
+  const today = useToday();
+  const [date, setDate]       = useDateField(today);
   const [submitting, setSubmitting] = useState(false);
 
   const [cart, setCart]                     = useState<CartItem[]>([]);
@@ -95,7 +97,7 @@ export default function NewTransaction() {
     setCart(prev => prev.map(i => i.product.id === id ? { ...i, qty: Math.max(1, i.qty + delta) } : i));
   }
   function updatePrice(id: string, raw: string) {
-    const price = raw === "" ? 0 : Number(raw);
+    const price = raw === "" ? 0 : roundMoney(Number(raw));
     if (!Number.isFinite(price) || price < 0) return;
     setCart(prev => prev.map(i => i.product.id === id ? { ...i, unitPrice: price } : i));
   }
@@ -453,7 +455,7 @@ export default function NewTransaction() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-muted-foreground mb-1.5">Date</label>
-                <input type="date" value={date} onChange={e => setDate(e.target.value)} max={todayLocal()}
+                <input type="date" value={date} onChange={e => setDate(e.target.value)} max={today}
                   className="w-full px-4 py-2.5 rounded-lg border border-input bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
               </div>
             </div>
@@ -480,7 +482,7 @@ export default function NewTransaction() {
             </div>
             <div>
               <label className="block text-xs font-medium text-muted-foreground mb-1.5">Date</label>
-              <input type="date" value={date} onChange={e => setDate(e.target.value)} max={todayLocal()}
+              <input type="date" value={date} onChange={e => setDate(e.target.value)} max={today}
                 className="w-full px-4 py-2.5 rounded-lg border border-input bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
             </div>
             <button type="submit" disabled={submitting || !customerId}

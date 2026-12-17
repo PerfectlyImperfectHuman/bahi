@@ -68,6 +68,8 @@ export interface TxnItem {
   unit?: string;
 }
 
+export type PaymentMethod = "cash" | "cheque" | "bank" | "wallet";
+
 export interface Transaction {
   id: string;
   /** Customer id for credit/payment (and optionally sale). "" when none. */
@@ -85,6 +87,11 @@ export interface Transaction {
   discount?: number;
   tax?: number;
   receiptNo?: string;
+  /**
+   * How money moved. Missing = cash (drawer). Cheque/bank/wallet payments
+   * change balances but are not counted as cash in the daily close.
+   */
+  method?: PaymentMethod;
   /** Legacy single-product fields (pre-v7 data). Still honoured for stock reversal. */
   productId?: string;
   quantity?: number;
@@ -202,6 +209,10 @@ export interface DailySummary {
   paymentsReceived: number;
   purchases: number;
   supplierPayments: number;
+  /** Part of sales + payments received by cheque/bank/wallet — never in the drawer. */
+  nonCashReceived: number;
+  /** Part of supplier payments made by cheque/bank/wallet — never left the drawer. */
+  nonCashPaid: number;
   expenses: number;
   salesCount: number;
   creditCount: number;

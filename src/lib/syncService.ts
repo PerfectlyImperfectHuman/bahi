@@ -29,7 +29,6 @@ import {
   writeBatch,
   serverTimestamp,
   Timestamp,
-  type Unsubscribe,
   type DocumentSnapshot,
   type FirestoreError,
 } from "firebase/firestore";
@@ -44,6 +43,8 @@ import {
   setCursor,
   linkDevice,
   getLinkedUid,
+  markReconciled,
+  isReconciled,
   type SyncableTable,
   type SyncQueueItem,
   type RemoteDoc,
@@ -97,7 +98,6 @@ export function subscribeSyncStatus(cb: (s: SyncStatus) => void): () => void {
 // ── State ────────────────────────────────────────────────────────────────────
 
 let currentUid: string | null = null;
-let unsubscribers: Unsubscribe[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryDelay = 5_000;
@@ -285,13 +285,48 @@ async function processSnapshot(
   for (const id of res.skippedPending) deferred.set(`${table}__${id}`, { table, id });
   const maxTs = snaps.reduce((m, s) => Math.max(m, updatedMillis(s)), 0);
   if (maxTs > 0) await setCursor(uid, table, maxTs);
+  if (mode === "full") await markReconciled(uid, table);
   if (res.queuedForUpload > 0) scheduleFlush(50);
 }
 
-function enqueueTableWork(table: string, work: () => Promise<void>) {
+// Each table's listener has a generation. When applying a batch fails (e.g.
+// storage full), the generation is bumped so batches already queued behind
+// it are dropped — they must not move the cursor past the failed one — and
+// the listener restarts from the last good cursor after a pause.
+const tableGen = new Map<string, number>();
+const tableUnsub = new Map<string, () => void>();
+const restartTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const failedTables = new Set<string>();
+const RESTART_DELAY_MS = 15_000;
+
+function enqueueTableWork(uid: string, table: SyncableTable, gen: number, work: () => Promise<void>) {
   const prev = tableChains.get(table) ?? Promise.resolve();
-  const next = prev.then(work).catch((e) => console.warn(`[sync] ${table}:`, e));
+  const next = prev.then(async () => {
+    if (tableGen.get(table) !== gen || currentUid !== uid) return; // superseded
+    try {
+      await work();
+    } catch (e) {
+      console.warn(`[sync] ${table}: applying remote changes failed`, e);
+      failTable(uid, table, e);
+    }
+  });
   tableChains.set(table, next);
+}
+
+function failTable(uid: string, table: SyncableTable, e: unknown) {
+  tableGen.set(table, (tableGen.get(table) ?? 0) + 1);
+  tableUnsub.get(table)?.();
+  tableUnsub.delete(table);
+  failedTables.add(table);
+  setStatus({ phase: "error", error: (e as Error)?.message ?? String(e) });
+  clearTimeout(restartTimers.get(table));
+  restartTimers.set(
+    table,
+    setTimeout(() => {
+      restartTimers.delete(table);
+      if (currentUid === uid) void listenTable(uid, table);
+    }, RESTART_DELAY_MS),
+  );
 }
 
 /**
@@ -305,7 +340,8 @@ async function refetchDeferred(uid: string): Promise<void> {
     try {
       const snap = await getDoc(doc(firestore, "users", uid, table, id));
       if (snap.exists() && !snap.metadata.hasPendingWrites) {
-        enqueueTableWork(table, () => processSnapshot(uid, table, [snap], "incremental"));
+        const gen = tableGen.get(table) ?? 0;
+        enqueueTableWork(uid, table, gen, () => processSnapshot(uid, table, [snap], "incremental"));
       }
     } catch {
       /* will be corrected by the live listener */
@@ -313,48 +349,79 @@ async function refetchDeferred(uid: string): Promise<void> {
   }
 }
 
+async function listenTable(uid: string, table: SyncableTable): Promise<void> {
+  tableUnsub.get(table)?.();
+  const gen = (tableGen.get(table) ?? 0) + 1;
+  tableGen.set(table, gen);
+  // Until a full pass has been applied, ignore any cursor and read everything.
+  const wasReconciled = await isReconciled(uid, table);
+  const cursor = wasReconciled ? await getCursor(uid, table) : null;
+  if (currentUid !== uid || tableGen.get(table) !== gen) return;
+  const coll = collection(firestore, "users", uid, table);
+  // ">=" (not ">") so a write sharing the cursor's timestamp is never missed;
+  // re-applying an identical record is a no-op.
+  const q = cursor === null ? query(coll) : query(coll, where("_updatedAt", ">=", Timestamp.fromMillis(cursor)));
+  // A table is "reconciled" once a full pass has been APPLIED (not just
+  // received): if that pass fails, the restart runs it again.
+  let reconciled = wasReconciled && cursor !== null;
+
+  const unsub = onSnapshot(
+    q,
+    { includeMetadataChanges: true },
+    (snapshot) => {
+      // Never trust cache-only snapshots: an offline empty cache would look
+      // like "the cloud has nothing".
+      if (snapshot.metadata.fromCache) return;
+      if (failedTables.delete(table) && failedTables.size === 0 && status.phase === "error") {
+        setStatus({ phase: "synced", error: null, lastSyncedAt: Date.now() });
+      }
+      if (status.phase === "starting") setStatus({ phase: "synced", lastSyncedAt: Date.now() });
+      if (!reconciled) {
+        reconciled = true;
+        const all = snapshot.docs.filter((d) => !d.metadata.hasPendingWrites);
+        enqueueTableWork(uid, table, gen, () => processSnapshot(uid, table, all, "full"));
+        return;
+      }
+      const changed = snapshot
+        .docChanges()
+        .filter((c) => c.type !== "removed" && !c.doc.metadata.hasPendingWrites)
+        .map((c) => c.doc);
+      if (changed.length) enqueueTableWork(uid, table, gen, () => processSnapshot(uid, table, changed, "incremental"));
+    },
+    (error) => {
+      // A listener that errored is dead: restart it after a pause.
+      console.warn(`[sync] listener error on ${table}:`, error.message);
+      failTable(uid, table, error);
+    },
+  );
+  tableUnsub.set(table, unsub);
+}
+
 async function startListeners(uid: string): Promise<void> {
   stopListeners();
-  for (const table of SYNC_TABLES) {
-    const cursor = await getCursor(uid, table);
-    const coll = collection(firestore, "users", uid, table);
-    // ">=" (not ">") so a write sharing the cursor's timestamp is never missed;
-    // re-applying an identical record is a no-op.
-    const q = cursor === null ? query(coll) : query(coll, where("_updatedAt", ">=", Timestamp.fromMillis(cursor)));
-    let reconciled = cursor !== null;
-
-    const unsub = onSnapshot(
-      q,
-      { includeMetadataChanges: true },
-      (snapshot) => {
-        // Never trust cache-only snapshots: an offline empty cache would look
-        // like "the cloud has nothing".
-        if (snapshot.metadata.fromCache) return;
-        if (status.phase === "starting") setStatus({ phase: "synced", lastSyncedAt: Date.now() });
-        if (!reconciled) {
-          reconciled = true;
-          const all = snapshot.docs.filter((d) => !d.metadata.hasPendingWrites);
-          enqueueTableWork(table, () => processSnapshot(uid, table, all, "full"));
-          return;
-        }
-        const changed = snapshot
-          .docChanges()
-          .filter((c) => c.type !== "removed" && !c.doc.metadata.hasPendingWrites)
-          .map((c) => c.doc);
-        if (changed.length) enqueueTableWork(table, () => processSnapshot(uid, table, changed, "incremental"));
-      },
-      (error) => {
-        console.warn(`[sync] listener error on ${table}:`, error.message);
-        setStatus({ phase: "error", error: error.message });
-      },
-    );
-    unsubscribers.push(unsub);
-  }
+  for (const table of SYNC_TABLES) await listenTable(uid, table);
 }
 
 function stopListeners() {
-  unsubscribers.forEach((u) => u());
-  unsubscribers = [];
+  tableUnsub.forEach((u) => u());
+  tableUnsub.clear();
+  restartTimers.forEach((t) => clearTimeout(t));
+  restartTimers.clear();
+  failedTables.clear();
+  // Invalidate queued work of the old listeners.
+  for (const t of SYNC_TABLES) tableGen.set(t, (tableGen.get(t) ?? 0) + 1);
+}
+
+/**
+ * True when every table of the signed-in account has completed its first
+ * full download+upload pass, no table is failing, and nothing is waiting to
+ * upload — i.e. the cloud has everything this device has.
+ */
+export async function isFullySynced(): Promise<boolean> {
+  const uid = currentUid;
+  if (!uid || failedTables.size > 0) return false;
+  for (const t of SYNC_TABLES) if (!(await isReconciled(uid, t))) return false;
+  return (await db.syncQueue.count()) === 0;
 }
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────
@@ -438,7 +505,8 @@ export async function waitForOutboxEmpty(timeoutMs = 20_000): Promise<boolean> {
   const end = Date.now() + timeoutMs;
   while (Date.now() < end) {
     if ((await db.syncQueue.count()) === 0) return true;
-    await flushOutbox();
+    // A commit can hang without internet: never wait past the deadline.
+    await Promise.race([flushOutbox(), new Promise((r) => setTimeout(r, Math.max(0, end - Date.now())))]);
     if ((await db.syncQueue.count()) === 0) return true;
     await new Promise((r) => setTimeout(r, 1000));
   }

@@ -103,9 +103,11 @@ function PinInput({
 function RecoveryCodeBox({
   code,
   onCopy,
+  copied,
 }: {
   code: string;
   onCopy: () => void;
+  copied?: boolean;
 }) {
   return (
     <div className="bg-muted/60 border-2 border-dashed border-primary/30 rounded-xl p-4 text-center space-y-2">
@@ -119,7 +121,7 @@ function RecoveryCodeBox({
         onClick={onCopy}
         className="flex items-center gap-1.5 mx-auto text-xs text-muted-foreground hover:text-primary transition"
       >
-        <Copy className="w-3.5 h-3.5" /> Copy code
+        <Copy className="w-3.5 h-3.5" /> {copied ? "Copied ✓" : "Copy code"}
       </button>
     </div>
   );
@@ -634,7 +636,7 @@ export function AccountModal({ onSuccess, onClose }: AccountModalProps) {
               animate={{ opacity: 1 }}
               className="space-y-4"
             >
-              <RecoveryCodeBox code={recoveryCode} onCopy={copyCode} />
+              <RecoveryCodeBox code={recoveryCode} onCopy={copyCode} copied={copied} />
 
               <div className="space-y-1.5 text-xs text-muted-foreground bg-warning/8 border border-warning/20 rounded-xl p-3">
                 <p className="font-semibold text-warning">

@@ -4,11 +4,13 @@ import { motion } from "framer-motion";
 import { useLiveQuery } from "dexie-react-hooks";
 import { ArrowLeft, Phone, ShoppingBag, DollarSign, Trash2, Plus, X, Truck } from "lucide-react";
 import { db, addTransaction, deleteTransaction, supplierBalanceOf, ValidationError } from "@/lib/db";
-import { formatCurrency, formatDate, parseAmount, sumMoney, byDateAsc, byDateDesc, todayLocal, dateInputToISO } from "@/lib/utils";
+import { formatCurrency, formatDate, parseAmount, sumMoney, byDateAsc, byDateDesc, dateInputToISO } from "@/lib/utils";
 import { toast } from "sonner";
+import { errorText } from "@/hooks/useBusy";
 import { useT } from "@/contexts/LanguageContext";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { Supplier, Transaction } from "@/types";
+import { useToday, useDateField } from "@/hooks/useToday";
 
 interface LedgerRow extends Transaction { runningBalance: number; }
 
@@ -32,7 +34,8 @@ export default function SupplierLedger() {
   const [mode, setMode] = useState<"purchase" | "supplier_payment">("purchase");
   const [amount, setAmount] = useState("");
   const [desc, setDesc] = useState("");
-  const [date, setDate] = useState(todayLocal());
+  const today = useToday();
+  const [date, setDate] = useDateField(today);
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [deleteTxnId, setDeleteTxnId] = useState<string | null>(null);
@@ -59,7 +62,12 @@ export default function SupplierLedger() {
 
   async function confirmDeleteTransaction() {
     if (!deleteTxnId) return;
-    await deleteTransaction(deleteTxnId);
+    try {
+      await deleteTransaction(deleteTxnId);
+    } catch (err) {
+      toast.error(errorText(err, "Could not delete"));
+      return;
+    }
     toast.success(t("txn_deleted"));
     setDeleteTxnId(null);
   }
@@ -148,7 +156,7 @@ export default function SupplierLedger() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <input type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder={t("payment_amount")} required
               className="px-4 py-2.5 rounded-lg border border-input bg-background text-sm font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
-            <input type="date" value={date} onChange={e => setDate(e.target.value)}
+            <input type="date" value={date} max={today} onChange={e => setDate(e.target.value)}
               className="px-4 py-2.5 rounded-lg border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
             <input value={desc} onChange={e => setDesc(e.target.value)} placeholder={t("note_optional")}
               className="sm:col-span-2 px-4 py-2.5 rounded-lg border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring" />

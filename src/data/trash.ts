@@ -22,6 +22,18 @@ export async function restoreFromTrash(trashId: string): Promise<void> {
     if (!entry) return;
     for (const r of entry.records) {
       if (!(SYNC_TABLES as readonly string[]).includes(r.table)) continue;
+      const live = (await db.table(r.table).get(String(r.data.id))) as Record<string, unknown> | undefined;
+      if (live) {
+        // Records changed by this delete (a reopened installment, a cheque set
+        // back to deposited) are put back only if nothing newer happened to
+        // them since: never overwrite a later payment or edit.
+        if (r.table === "kistInstallments" && live.isPaid === true) continue;
+        if (r.table === "cheques" && live.status !== "deposited") continue;
+        if (r.table !== "kistInstallments" && r.table !== "cheques") {
+          const liveVersion = String(live.updatedAt ?? live.createdAt ?? "");
+          if (liveVersion > entry.deletedAt) continue;
+        }
+      }
       const data = { ...r.data, updatedAt: nowIso() } as unknown as AnyRecord;
       await putRecord(r.table as SyncableTable, data);
     }

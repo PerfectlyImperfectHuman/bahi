@@ -17,8 +17,8 @@ import {
 import { db, addExpense, deleteExpense, summarizeDay, ValidationError } from "@/lib/db";
 import {
   formatCurrency,
+  formatSignedCurrency,
   shareOnWhatsApp,
-  todayLocal,
   parseLocalDate,
   addDaysLocal,
   dateInputToISO,
@@ -33,7 +33,8 @@ import {
 import { toast } from "sonner";
 import { useT, useLanguage } from "@/contexts/LanguageContext";
 import { SelectField } from "@/components/ui/select-field";
-import type { Transaction, Expense } from "@/types";
+import type { Transaction } from "@/types";
+import { useToday, useDateField } from "@/hooks/useToday";
 
 interface EnrichedTxn extends Transaction {
   customerName?: string;
@@ -42,9 +43,9 @@ interface EnrichedTxn extends Transaction {
 export default function DailyClose() {
   const t = useT();
   const { printerWidth } = useLanguage();
-  const today = todayLocal();
+  const today = useToday();
 
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useDateField(today);
   const [openingCash, setOpeningCash] = useState("");
   const openingCashKey = `openingCash:${date}`;
 
@@ -66,6 +67,8 @@ export default function DailyClose() {
       /* storage full / private mode — value still used for this session */
     }
   }
+
+  const [savingExpense, setSavingExpense] = useState(false);
 
   // ── Reactive settings ───────────────────────────────────────────────────────
   const settingsRow = useLiveQuery(() => db.settings.get("default"), []);
@@ -114,8 +117,11 @@ export default function DailyClose() {
   const credit = summary?.creditGiven || 0;
   const expensesTotal = summary?.expenses || 0;
   const supplierPayments = summary?.supplierPayments || 0;
+  const nonCashIn = summary?.nonCashReceived || 0;
+  const nonCashOut = summary?.nonCashPaid || 0;
+  // Cheque/bank/wallet money never passes through the drawer.
   const closingCash = roundMoney(
-    opening + cashSales + payments - expensesTotal - supplierPayments,
+    opening + cashSales + payments - nonCashIn - expensesTotal - (supplierPayments - nonCashOut),
   );
   const isToday = date === today;
 
@@ -142,11 +148,13 @@ export default function DailyClose() {
 
   async function handleAddExpense(e: React.FormEvent) {
     e.preventDefault();
+    if (savingExpense) return;
     const amt = parseAmount(expAmount);
     if (amt === null) {
       toast.error(t("amount_required"));
       return;
     }
+    setSavingExpense(true);
     try {
       await addExpense({
         date: dateInputToISO(date),
@@ -157,6 +165,8 @@ export default function DailyClose() {
     } catch (err) {
       toast.error(err instanceof ValidationError ? err.message : "Error");
       return;
+    } finally {
+      setSavingExpense(false);
     }
     toast.success(t("expense_added"));
     setExpAmount("");
@@ -165,7 +175,12 @@ export default function DailyClose() {
   }
 
   async function handleDeleteExpense(id: string) {
-    await deleteExpense(id);
+    try {
+      await deleteExpense(id);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Error");
+      return;
+    }
     toast.success(`${t("expense_deleted")} — ${t("deleted_to_bin")}`);
   }
 
@@ -181,9 +196,11 @@ export default function DailyClose() {
       ...(supplierPayments > 0
         ? [`🚚 Supplier Paid: ${formatCurrency(supplierPayments)}`]
         : []),
+      ...(nonCashIn > 0 ? [`🏦 Received by cheque/bank: −${formatCurrency(nonCashIn)}`] : []),
+      ...(nonCashOut > 0 ? [`🏦 Paid by cheque/bank: +${formatCurrency(nonCashOut)}`] : []),
       ``,
       `🪙 Opening Cash: ${formatCurrency(opening)}`,
-      `✅ Closing Cash: ${formatCurrency(closingCash)}`,
+      `${closingCash < 0 ? "⚠️" : "✅"} Closing Cash: ${formatSignedCurrency(closingCash)}`,
       ``,
       `Bahi — Digital Khata`,
     ];
@@ -234,26 +251,27 @@ export default function DailyClose() {
           </div>
           <div style={{ borderTop: "1px dashed #000", margin: "6px 0" }} />
           {[
-            ["Opening Cash", `Rs. ${opening.toLocaleString()}`],
+            ["Opening Cash", formatCurrency(opening)],
             [
               `Cash Sales (${summary?.salesCount || 0})`,
-              `+ Rs. ${cashSales.toLocaleString()}`,
+              `+ ${formatCurrency(cashSales)}`,
             ],
             [
               `Payments (${summary?.paymentCount || 0})`,
-              `+ Rs. ${payments.toLocaleString()}`,
+              `+ ${formatCurrency(payments)}`,
             ],
             [
               `Expenses (${summary?.expenseCount || 0})`,
-              `− Rs. ${expensesTotal.toLocaleString()}`,
+              `− ${formatCurrency(expensesTotal)}`,
             ],
             ...(supplierPayments > 0
-              ? [
-                  [
-                    "Supplier Paid",
-                    `− Rs. ${supplierPayments.toLocaleString()}`,
-                  ],
-                ]
+              ? [["Supplier Paid", `− ${formatCurrency(supplierPayments)}`]]
+              : []),
+            ...(nonCashIn > 0
+              ? [["Cheque/bank received", `− ${formatCurrency(nonCashIn)}`]]
+              : []),
+            ...(nonCashOut > 0
+              ? [["Cheque/bank paid", `+ ${formatCurrency(nonCashOut)}`]]
               : []),
           ].map(([k, v]) => (
             <div
@@ -280,7 +298,7 @@ export default function DailyClose() {
             }}
           >
             <span>CLOSING CASH</span>
-            <span>Rs. {closingCash.toLocaleString()}</span>
+            <span>{formatSignedCurrency(closingCash)}</span>
           </div>
           <div style={{ borderTop: "1px dashed #000", margin: "6px 0" }} />
           <div
@@ -291,7 +309,7 @@ export default function DailyClose() {
             }}
           >
             <span>Udhar Given ({summary?.creditCount || 0})</span>
-            <span>Rs. {credit.toLocaleString()}</span>
+            <span>{formatCurrency(credit)}</span>
           </div>
           {expenses.length > 0 && (
             <>
@@ -321,7 +339,7 @@ export default function DailyClose() {
                       e.category.replace(/^cat_/, "").replace(/_/g, " ")}
                     {e.note ? ` (${e.note})` : ""}
                   </span>
-                  <span>Rs. {e.amount.toLocaleString()}</span>
+                  <span>{formatCurrency(e.amount)}</span>
                 </div>
               ))}
             </>
@@ -514,7 +532,8 @@ export default function DailyClose() {
                   <div className="flex gap-2">
                     <button
                       type="submit"
-                      className="flex-1 py-2 bg-primary text-primary-foreground rounded-lg text-xs font-medium hover:opacity-90 transition"
+                      disabled={savingExpense}
+                      className="flex-1 py-2 bg-primary text-primary-foreground rounded-lg text-xs font-medium hover:opacity-90 transition disabled:opacity-50"
                     >
                       {t("save")}
                     </button>
@@ -599,11 +618,17 @@ export default function DailyClose() {
                   ...(supplierPayments > 0
                     ? [
                         [
-                          `− ${t("supplier_payment")}`,
+                          `− ${t("supplier_paid")}`,
                           formatCurrency(supplierPayments),
                           "text-warning",
                         ],
                       ]
+                    : []),
+                  ...(nonCashIn > 0
+                    ? [[`− ${t("non_cash_in")}`, formatCurrency(nonCashIn), "text-muted-foreground"]]
+                    : []),
+                  ...(nonCashOut > 0
+                    ? [[`+ ${t("non_cash_out")}`, formatCurrency(nonCashOut), "text-muted-foreground"]]
                     : []),
                 ].map(([k, v, cls]) => (
                   <div key={k} className="flex justify-between items-center">
@@ -616,10 +641,15 @@ export default function DailyClose() {
                   <span className="font-display font-bold text-card-foreground">
                     {t("closing_cash")}
                   </span>
-                  <span className="font-display font-bold text-xl text-primary font-mono">
-                    {formatCurrency(closingCash)}
+                  <span
+                    className={`font-display font-bold text-xl font-mono ${closingCash < 0 ? "text-destructive" : "text-primary"}`}
+                  >
+                    {formatSignedCurrency(closingCash)}
                   </span>
                 </div>
+                {closingCash < 0 && (
+                  <p className="text-xs text-destructive">{t("closing_cash_negative")}</p>
+                )}
               </div>
             </motion.div>
 
@@ -656,7 +686,9 @@ export default function DailyClose() {
                             ? t("udhar_credit")
                             : tt.type === "purchase"
                               ? t("purchase")
-                              : t("payment_wapsi")}
+                              : tt.type === "supplier_payment"
+                                ? t("supplier_paid")
+                                : t("payment_wapsi")}
                       </span>
                       <p className="text-sm text-card-foreground truncate flex-1">
                         {tt.customerName || tt.description?.slice(0, 28) || "—"}

@@ -14,10 +14,10 @@ import {
 } from "lucide-react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, customerBalanceMap, profitOf } from "@/lib/db";
-import { formatCurrency, sumMoney, roundMoney, toLocalDateInput, addDaysLocal, todayLocal, parseLocalDate } from "@/lib/utils";
+import { formatCurrency, formatSignedCurrency, sumMoney, roundMoney, toLocalDateInput, addDaysLocal, todayLocal, parseLocalDate } from "@/lib/utils";
 import { useNavigate } from "react-router-dom";
 import { useLanguage } from "@/contexts/LanguageContext";
-import type { Customer, Transaction } from "@/types";
+import type { Transaction } from "@/types";
 import {
   BarChart,
   Bar,
@@ -102,7 +102,7 @@ export default function Reports() {
 
   // ── Khata tab calculations ────────────────────────────────────────────────
   const topDebtors = useMemo(() => {
-    const balances = customerBalanceMap(transactions);
+    const balances = customerBalanceMap(transactions, new Set(customers.map((c) => c.id)));
     return customers
       .map((c) => ({ id: c.id, name: c.name, balance: balances.get(c.id) ?? 0 }))
       .filter((d) => d.balance > 0)
@@ -114,7 +114,12 @@ export default function Reports() {
     sumMoney(transactions.filter((t) => t.type === type).map((t) => t.amount));
   const totalCredit = sumType("credit");
   const totalPayments = sumType("payment");
-  const outstanding = roundMoney(Math.max(0, totalCredit - totalPayments));
+  // Same definition as the Dashboard: what customers owe, ignoring advances
+  // (one customer's advance does not reduce what another owes).
+  const outstanding = useMemo(() => {
+    const balances = customerBalanceMap(transactions, new Set(customers.map((c) => c.id)));
+    return sumMoney(Array.from(balances.values()).filter((b) => b > 0));
+  }, [customers, transactions]);
   const recoveryRate =
     totalCredit > 0 ? Math.min(100, (totalPayments / totalCredit) * 100).toFixed(1) : "0";
 
@@ -159,15 +164,21 @@ export default function Reports() {
 
   // Revenue = cash sales + sales on udhar (tax excluded).
   // COGS comes from the cost price saved on each product line at sale time.
+  // Profit is only computed where the cost is known; entries without a cost
+  // price (plain udhar amounts, products without cost) are shown separately
+  // instead of being counted as 100% profit.
   const plSales = plTxns.filter((t) => t.type === "sale" || t.type === "credit").map(profitOf);
   const revenue = sumMoney(plSales.map((p) => p.revenue));
-  const cogs = sumMoney(plSales.map((p) => p.cost));
-  const hasCogsData = plSales.some((p) => p.cost > 0);
-  const grossProfit = roundMoney(revenue - cogs);
+  const costedSales = plSales.filter((p) => p.known);
+  const costedRevenue = sumMoney(costedSales.map((p) => p.revenue));
+  const uncostedRevenue = roundMoney(revenue - costedRevenue);
+  const cogs = sumMoney(costedSales.map((p) => p.cost));
+  const hasCogsData = costedSales.length > 0;
+  const grossProfit = roundMoney(costedRevenue - cogs);
   const totalExpenses = sumMoney(plExps.map((e) => e.amount));
   const netProfit = roundMoney(grossProfit - totalExpenses);
   const profitMargin =
-    revenue > 0 ? ((netProfit / revenue) * 100).toFixed(1) : "0";
+    costedRevenue > 0 ? ((netProfit / costedRevenue) * 100).toFixed(1) : "0";
   const isProfit = netProfit >= 0;
 
   // Expense breakdown by category
@@ -187,7 +198,7 @@ export default function Reports() {
     if (!bucket) return;
     const p = profitOf(txn);
     bucket.revenue = roundMoney(bucket.revenue + p.revenue);
-    bucket.profit = roundMoney(bucket.profit + p.revenue - p.cost);
+    if (p.known) bucket.profit = roundMoney(bucket.profit + p.revenue - p.cost);
   });
   expenses.forEach((e) => {
     const bucket = monthlyPL.get(monthKey(e.date));
@@ -513,10 +524,10 @@ export default function Reports() {
               className={`text-3xl font-display font-bold ${isProfit ? "text-success" : "text-destructive"}`}
             >
               {isProfit ? "+" : ""}
-              {formatCurrency(netProfit)}
+              {formatSignedCurrency(netProfit)}
             </p>
             <p className="text-xs text-muted-foreground mt-1">
-              {revenue > 0
+              {costedRevenue > 0
                 ? `Profit margin: ${profitMargin}%`
                 : "Koi sale nahi is period mein"}
             </p>
@@ -547,7 +558,7 @@ export default function Reports() {
                 icon: TrendingUp,
                 cls: grossProfit >= 0 ? "text-success" : "text-destructive",
                 bg: grossProfit >= 0 ? "bg-success/10" : "bg-destructive/10",
-                hint: hasCogsData ? "Revenue − COGS" : "COGS not tracked",
+                hint: hasCogsData ? "Sales with known cost − their cost" : "Cost prices not recorded",
               },
               {
                 label: "Net Profit",
@@ -574,7 +585,7 @@ export default function Reports() {
                   </p>
                 </div>
                 <p className={`text-xl font-display font-bold ${c.cls}`}>
-                  {formatCurrency(Math.abs(c.val))}
+                  {formatSignedCurrency(c.val)}
                 </p>
                 <p className="text-[10px] text-muted-foreground mt-0.5">
                   {c.hint}
@@ -582,6 +593,19 @@ export default function Reports() {
               </motion.div>
             ))}
           </div>
+
+          {uncostedRevenue > 0 && (
+            <div className="flex items-start gap-2 p-3 bg-warning/10 border border-warning/25 rounded-lg">
+              <Package className="w-4 h-4 text-warning shrink-0 mt-0.5" />
+              <p className="text-xs text-muted-foreground">
+                <span className="font-semibold text-foreground">
+                  {formatCurrency(uncostedRevenue)} ki sale ka cost maloom nahi
+                </span>{" "}
+                (seedhi udhar raqam, ya products jin ki cost price nahi). Is ka munafa upar
+                shamil nahi — products mein cost price daalein taake poora munafa nazar aaye.
+              </p>
+            </div>
+          )}
 
           {/* COGS note if no product cost data */}
           {!hasCogsData && products.length > 0 && (
@@ -592,7 +616,7 @@ export default function Reports() {
                   Cost tracking not active.
                 </span>{" "}
                 Add cost prices to your products to see accurate gross profit.
-                Without it, Revenue = Gross Profit.
+                Without it, profit cannot be calculated.
               </p>
             </div>
           )}

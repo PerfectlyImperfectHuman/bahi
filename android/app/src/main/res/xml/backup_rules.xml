@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 6–11 Auto Backup (android:fullBackupContent).
+  Backs up ONLY the shop's data: the WebView's IndexedDB (Bahi's database),
+  its Local Storage, and shared preferences. Browser caches are left out so the
+  backup stays under Android's 25 MB limit (over it, NOTHING is backed up).
+-->
+<full-backup-content>
+    <include domain="root" path="app_webview/Default/IndexedDB/" />
+    <include domain="root" path="app_webview/Default/Local Storage/" />
+    <include domain="sharedpref" path="." />
+</full-backup-content>

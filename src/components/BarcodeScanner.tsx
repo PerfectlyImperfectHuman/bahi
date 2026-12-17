@@ -75,10 +75,18 @@ export function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps) {
   const [manualCode, setManualCode] = useState("");
   const [scanning, setScanning] = useState(false);
   const [confirmed, setConfirmed] = useState(""); // last confirmed scan (for UI flash)
-  const [cooldown, setCooldown] = useState(false); // UI only — read cooldownRef inside scan loop
   const cooldownRef = useRef(false); // always-current cooldown for the scan closure
+  // Bumped on every start/stop: a camera that finishes opening after the
+  // scanner was closed (or restarted) sees a stale session and shuts itself.
+  const sessionRef = useRef(0);
+  // Latest onScan without restarting the camera when the parent re-renders.
+  const onScanRef = useRef(onScan);
+  useEffect(() => {
+    onScanRef.current = onScan;
+  }, [onScan]);
 
   const stopCamera = useCallback(() => {
+    sessionRef.current += 1;
     cancelAnimationFrame(rafRef.current);
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
@@ -87,6 +95,12 @@ export function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps) {
   }, []);
 
   const startCamera = useCallback(async () => {
+    // Close any earlier stream first, then claim a fresh session.
+    cancelAnimationFrame(rafRef.current);
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    const session = ++sessionRef.current;
+    const live = () => sessionRef.current === session;
     setCameraError("");
     setScanning(false);
     setConfirmed("");
@@ -101,11 +115,16 @@ export function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps) {
           height: { ideal: 720 },
         },
       });
+      if (!live()) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
       }
+      if (!live()) return;
 
       const detector = new BarcodeDetector({
         formats: [
@@ -123,6 +142,7 @@ export function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps) {
       setScanning(true);
 
       const scan = async () => {
+        if (!live()) return;
         if (!videoRef.current || videoRef.current.readyState < 2) {
           rafRef.current = requestAnimationFrame(scan);
           return;
@@ -146,12 +166,10 @@ export function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps) {
                     if ("vibrate" in navigator) navigator.vibrate(120);
                     setConfirmed(code);
                     cooldownRef.current = true;
-                    setCooldown(true);
-                    onScan(code);
+                    onScanRef.current(code);
                     setTimeout(() => {
                       setConfirmed("");
                       cooldownRef.current = false;
-                      setCooldown(false);
                     }, RESCAN_DELAY_MS);
                   }
                 } else {
@@ -177,11 +195,12 @@ export function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps) {
           }
         }
 
-        rafRef.current = requestAnimationFrame(scan);
+        if (live()) rafRef.current = requestAnimationFrame(scan);
       };
 
       rafRef.current = requestAnimationFrame(scan);
     } catch (err: unknown) {
+      if (!live()) return;
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.includes("Permission") || msg.includes("NotAllowed")) {
         setCameraError(
@@ -193,7 +212,7 @@ export function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps) {
         setCameraError("Could not start camera: " + msg);
       }
     }
-  }, [onScan]);
+  }, []);
 
   useEffect(() => {
     if (mode === "camera" && isBarcodeDetectorSupported()) startCamera();
@@ -262,7 +281,7 @@ export function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps) {
                 <p className="text-sm text-muted-foreground">{cameraError}</p>
                 <div className="flex gap-2 justify-center">
                   <button
-                    onClick={startCamera}
+                    onClick={() => void startCamera()}
                     className="px-3 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium flex items-center gap-1.5"
                   >
                     <RefreshCw className="w-3.5 h-3.5" /> Retry

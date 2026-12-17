@@ -14,14 +14,14 @@ import { Menu, X, Moon, Sun } from "lucide-react";
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
-import { db, initSettings } from "@/lib/db";
+import { updateSettings } from "@/lib/db";
+import { useSettings } from "@/hooks/useData";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useMode } from "@/contexts/ModeContext";
 import { getSidebarFeatures, getBottomNavFeatures, MODE_INFO } from "@/lib/modeConfig";
 
 export default function Layout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [darkMode, setDarkMode] = useState(false);
   const [online, setOnline] = useState(() =>
     typeof navigator !== "undefined" ? navigator.onLine : true,
   );
@@ -34,14 +34,13 @@ export default function Layout() {
   const navItems = getSidebarFeatures(mode);
   const bottomNavItems = getBottomNavFeatures(mode);
 
+  // Follows the saved setting live (e.g. after a backup restore or a change
+  // made in Settings), instead of reading it once at start-up.
+  const settingsRow = useSettings();
+  const darkMode = !!settingsRow?.darkMode;
   useEffect(() => {
-    initSettings().then((s) => {
-      if (s.darkMode) {
-        setDarkMode(true);
-        document.documentElement.classList.add("dark");
-      }
-    });
-  }, []);
+    if (settingsRow) document.documentElement.classList.toggle("dark", darkMode);
+  }, [settingsRow, darkMode]);
 
   useEffect(() => {
     const onOnline = () => setOnline(true);
@@ -57,9 +56,12 @@ export default function Layout() {
 
   const toggleDark = async () => {
     const next = !darkMode;
-    setDarkMode(next);
     document.documentElement.classList.toggle("dark", next);
-    await db.settings.update("default", { darkMode: next });
+    try {
+      await updateSettings({ darkMode: next });
+    } catch {
+      document.documentElement.classList.toggle("dark", !next);
+    }
   };
 
   const appName = t("app_name");

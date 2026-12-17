@@ -17,8 +17,9 @@
  *    instead of vanishing.
  */
 import type { TrashEntry } from "@/types";
+import { sanitizeRecord } from "./sanitize";
 import { db, SYNC_TABLES, type SyncableTable, type AnyRecord } from "./schema";
-import { enqueue, stripUndefined, addTrash, nowIso } from "./core";
+import { enqueue, addTrash, nowIso } from "./core";
 
 export interface RemoteDoc {
   id: string;
@@ -83,7 +84,13 @@ export async function applyRemoteDocs(
         result.deleted++;
         continue;
       }
-      const remote = stripUndefined({ ...d.data, id: d.id }) as AnyRecord;
+      // Cloud data is checked like an imported file: a damaged record must
+      // not break stock or crash screens on this device.
+      const remote = sanitizeRecord(table, { ...d.data, id: d.id });
+      if (!remote) {
+        console.warn(`[sync] ignored invalid ${table} record ${d.id}`);
+        continue;
+      }
       if (mode === "full" && local && versionOf(local) > versionOf(remote)) {
         await enqueue(table, d.id, "put", local as AnyRecord);
         result.queuedForUpload++;
@@ -123,7 +130,17 @@ export async function setCursor(uid: string, table: SyncableTable, millis: numbe
 
 export async function clearCursors(uid?: string): Promise<void> {
   const keys = (await db.meta.toCollection().primaryKeys()) as string[];
-  await db.meta.bulkDelete(keys.filter((k) => k.startsWith(uid ? `cursor:${uid}:` : "cursor:")));
+  const prefixes = uid ? [`cursor:${uid}:`, `reconciled:${uid}:`] : ["cursor:", "reconciled:"];
+  await db.meta.bulkDelete(keys.filter((k) => prefixes.some((p) => k.startsWith(p))));
+}
+
+/** A table is reconciled once its first full download/upload pass was applied. */
+export async function markReconciled(uid: string, table: SyncableTable): Promise<void> {
+  await db.meta.put({ key: `reconciled:${uid}:${table}`, value: true });
+}
+
+export async function isReconciled(uid: string, table: SyncableTable): Promise<boolean> {
+  return (await db.meta.get(`reconciled:${uid}:${table}`))?.value === true;
 }
 
 // ── Account linking ──────────────────────────────────────────────────────────
@@ -147,7 +164,7 @@ export async function linkDevice(uid: string): Promise<"already" | "linked"> {
     const current = (await db.meta.get("linkedUid"))?.value;
     if (current === uid) return "already" as const;
     if (typeof current === "string" && current !== uid) {
-      let hasData = false;
+      let hasData = (await db.syncQueue.count()) > 0; // unsent changes for the old account
       for (const t of SYNC_TABLES) if ((await db.table(t).count()) > 0) hasData = true;
       if (hasData) throw new AccountMismatchError();
       // Empty device switching accounts: drop anything still meant for the old one.

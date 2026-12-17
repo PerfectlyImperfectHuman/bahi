@@ -40,9 +40,7 @@ import { toast } from "sonner";
 import { useT, useLanguage } from "@/contexts/LanguageContext";
 import { useMode } from "@/contexts/ModeContext";
 import {
-  ALL_FEATURES,
   MODE_INFO,
-  modeIncludes,
   type AppMode,
 } from "@/lib/modeConfig";
 import {
@@ -52,9 +50,11 @@ import {
   formatPakistaniPhone,
 } from "@/lib/authService";
 import { getLegacyBackupInfo, mergeLegacyCloudBackup } from "@/lib/cloudBackup";
-import { flushOutbox, retryStuckItems, waitForOutboxEmpty, stopSync } from "@/lib/syncService";
+import { flushOutbox, retryStuckItems, waitForOutboxEmpty, stopSync, isFullySynced } from "@/lib/syncService";
 import { useSyncStatus } from "@/hooks/useData";
-import { saveTextFile } from "@/lib/fileShare";
+import { saveTextFile, isKept } from "@/lib/fileShare";
+
+const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
 import { ImportPreviewDialog, RecycleBinSection, SnapshotsSection } from "@/components/DataSafety";
 import type { User } from "firebase/auth";
 import type { Settings } from "@/types";
@@ -307,8 +307,15 @@ export default function SettingsPage() {
       return;
     }
     if (!next && !lockUnlocked) return;
-    setSettings((s) => (s ? { ...s, pinEnabled: next } : s));
-    await updateSettings({ pinEnabled: next });
+    try {
+      await updateSettings({ pinEnabled: next });
+      // Keep any unsaved shop-detail edits in the form; only flip the switch.
+      setSettings((s) => (s ? { ...s, pinEnabled: next } : s));
+    } catch (err) {
+      console.error(err);
+      toast.error("Error");
+      return;
+    }
     if (!next) setLockVerified(false);
   }
 
@@ -335,6 +342,9 @@ export default function SettingsPage() {
       });
       setSettings(next);
       toast.success(t("settings_saved"));
+    } catch (err) {
+      console.error(err);
+      toast.error("Settings save nahi ho sakin — dobara koshish karein");
     } finally {
       setSaving(false);
     }
@@ -343,7 +353,12 @@ export default function SettingsPage() {
   async function downloadBackup(): Promise<boolean> {
     try {
       const json = await exportData();
-      await saveTextFile(`bahi-backup-${todayLocal()}.json`, json);
+      const res = await saveTextFile(`bahi-backup-${todayLocal()}.json`, json);
+      // Closing the share sheet without saving anywhere is not a backup.
+      if (!isKept(res)) {
+        toast.warning("Backup kahin save nahi hua — dobara try karein aur WhatsApp/Drive par bhejein");
+        return false;
+      }
       await markExported();
       setSettings((s) => (s ? { ...s, lastExportAt: new Date().toISOString() } : s));
       return true;
@@ -365,6 +380,10 @@ export default function SettingsPage() {
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file) return;
+      if (file.size > MAX_IMPORT_BYTES) {
+        toast.error("Yeh file bohat bari hai — yeh Bahi backup nahi lagti");
+        return;
+      }
       try {
         setImportPreview(parseBackup(await file.text()));
       } catch (err) {
@@ -408,17 +427,24 @@ export default function SettingsPage() {
     setShowRemoveConfirm(false);
     setCloudBusy(true);
     try {
+      // Data leaves this phone only when the cloud provably has all of it:
+      // every table finished its first full sync and nothing waits to upload.
       const uploaded = await waitForOutboxEmpty(20_000);
-      if (!uploaded) {
+      if (!uploaded || !(await isFullySynced())) {
         toast.error(t("sign_out_unsynced"), { duration: 8000 });
         return;
       }
+      // Last line of defence: a backup file the user keeps.
+      if (!(await downloadBackup())) return;
       const phone = cloudUser?.email?.replace("@bahi.app", "") ?? "";
       stopSync();
       await signOutAccount(phone);
       await clearDeviceData();
       toast.success("Signed out and data removed from this phone");
       setTimeout(() => window.location.reload(), 1000);
+    } catch (err) {
+      console.error("[sign-out-remove] failed", err);
+      toast.error("Kaam mukammal nahi hua — data phone par mehfooz hai");
     } finally {
       setCloudBusy(false);
     }
@@ -475,16 +501,6 @@ export default function SettingsPage() {
         <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
       </div>
     );
-  }
-
-  // Features that become visible when switching to a higher mode
-  // (used for the "you'll unlock" hint in the selector)
-  function getUpgradeFeatures(targetMode: AppMode): string[] {
-    return ALL_FEATURES.filter(
-      (f) =>
-        f.minMode === targetMode &&
-        !modeIncludes(mode, f.minMode),
-    ).map((f) => f.labelKey as string);
   }
 
   return (

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Plus, Search, Phone, Edit2, Trash2, ChevronRight, X, Truck } from "lucide-react";
-import { addSupplier, updateSupplier, deleteSupplier, ValidationError } from "@/lib/db";
+import { addSupplier, updateSupplier, deleteSupplier } from "@/lib/db";
+import { useBusy } from "@/hooks/useBusy";
 import { formatCurrency, sumMoney } from "@/lib/utils";
 import { useSuppliersWithBalance, type SupplierWithBalance } from "@/hooks/useData";
 import { toast } from "sonner";
@@ -14,6 +15,7 @@ import type { Supplier } from "@/types";
 const emptyForm = { name: "", phone: "", address: "", notes: "", openingBalance: 0 };
 
 export default function Suppliers() {
+  const [busy, run] = useBusy();
   const t = useT();
   const navigate = useNavigate();
   const suppliersLive = useSuppliersWithBalance();
@@ -35,18 +37,13 @@ export default function Suppliers() {
     if (!form.name.trim()) { toast.error(t("required")); return; }
     const opening = Number(form.openingBalance) || 0;
     if (opening < 0) { toast.error("Opening balance cannot be negative"); return; }
-    try {
-      if (editingId) {
-        await updateSupplier(editingId, { ...form, openingBalance: opening });
-        toast.success(t("supplier_updated"));
-      } else {
-        await addSupplier({ ...form, isActive: true, openingBalance: opening });
-        toast.success(t("supplier_added"));
-      }
-      closeForm();
-    } catch (err) {
-      toast.error(err instanceof ValidationError ? err.message : "Error");
-    }
+    const ok = await run(async () => {
+      if (editingId) await updateSupplier(editingId, { ...form, openingBalance: opening });
+      else await addSupplier({ ...form, isActive: true, openingBalance: opening });
+    });
+    if (!ok) return;
+    toast.success(editingId ? t("supplier_updated") : t("supplier_added"));
+    closeForm();
   }
 
   function closeForm() { setShowForm(false); setEditingId(null); setForm(emptyForm); }
@@ -59,7 +56,8 @@ export default function Suppliers() {
 
   async function confirmDeleteSupplier() {
     if (!deleteTarget) return;
-    await deleteSupplier(deleteTarget.id);
+    const target = deleteTarget;
+    if (!(await run(() => deleteSupplier(target.id), "Could not delete"))) return;
     toast.success(`${t("supplier_deleted")} — ${t("deleted_to_bin")}`);
     setDeleteTarget(null);
   }
@@ -134,7 +132,7 @@ export default function Suppliers() {
             </div>
           </div>
           <div className="flex gap-3 mt-4">
-            <button type="submit" className="px-5 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:opacity-90 transition">
+            <button type="submit" disabled={busy} className="px-5 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:opacity-90 transition disabled:opacity-50">
               {t("save")}
             </button>
             <button type="button" onClick={closeForm} className="px-5 py-2.5 bg-secondary text-secondary-foreground rounded-lg text-sm font-medium hover:opacity-90 transition">

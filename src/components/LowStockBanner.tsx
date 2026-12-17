@@ -17,7 +17,6 @@ import {
 import { useMemo } from "react";
 import { isLowStock } from "@/lib/db";
 import { useProducts } from "@/hooks/useData";
-import { formatCurrency } from "@/lib/utils";
 import { useNavigate } from "react-router-dom";
 
 export function LowStockBanner() {

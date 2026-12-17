@@ -10,6 +10,7 @@ import {
   deleteTransaction,
   updateTransaction,
   deleteCustomer,
+  deleteSupplier,
   getCustomerBalance,
   getSupplierBalance,
   getProductsWithStock,
@@ -206,14 +207,48 @@ describe("recycle bin", () => {
     await addTransaction({ type: "payment", customerId: c.id, amount: 200 });
     await deleteCustomer(c.id);
     expect(await db.customers.get(c.id)).toBeUndefined();
-    expect(await db.transactions.count()).toBe(0);
+    // History is kept (stock, daily close and reports must not change)...
+    expect(await db.transactions.count()).toBe(2);
+    // ...but a removed customer's balance is not counted as receivable.
+    expect((await getDashboardStats()).outstandingBalance).toBe(0);
     const trash = await listTrash();
     expect(trash).toHaveLength(1);
-    expect(trash[0].records).toHaveLength(3);
+    expect(trash[0].records).toHaveLength(1);
     await restoreFromTrash(trash[0].id);
     expect((await db.customers.get(c.id))?.name).toBe("Bilal");
     expect(await getCustomerBalance(c.id)).toBe(500);
+    expect((await getDashboardStats()).outstandingBalance).toBe(500);
     expect(await listTrash()).toHaveLength(0);
+  });
+
+  it("deleting a customer or supplier never changes stock", async () => {
+    const p = await product("Rice", 10);
+    const c = await customer("Buyer");
+    const s = await addSupplier({ name: "Wholesaler", phone: "", address: "", notes: "", isActive: true, openingBalance: 0 });
+    await addTransaction({ type: "credit", customerId: c.id, amount: 450,
+      items: [{ productId: p.id, name: "Rice", qty: 3, unitPrice: 150, costPrice: 120 }] });
+    await addTransaction({ type: "purchase", supplierId: s.id, amount: 600,
+      items: [{ productId: p.id, name: "Rice", qty: 5, unitPrice: 120, costPrice: 120 }] });
+    expect(await getProductStock(p.id)).toBe(12);
+    await deleteCustomer(c.id);
+    await deleteSupplier(s.id);
+    expect(await getProductStock(p.id)).toBe(12);
+  });
+
+  it("restore does not overwrite a newer payment of the same installment", async () => {
+    const c = await customer("Kist");
+    const plan = await addKistPlan({ customerId: c.id, totalAmount: 1000, totalInstallments: 2,
+      frequency: "monthly", startDate: toLocalDateInput(new Date()), description: "Fan", addAsCredit: true });
+    const inst = (await db.kistInstallments.where("kistPlanId").equals(plan.id).sortBy("installmentNumber"))[0];
+    await markInstallmentPaid(inst.id);
+    const p1 = (await db.kistInstallments.get(inst.id))!.transactionId!;
+    await deleteTransaction(p1);
+    await markInstallmentPaid(inst.id);
+    const p2 = (await db.kistInstallments.get(inst.id))!.transactionId!;
+    const entry = (await listTrash()).find((e) => e.records.some((r) => r.data.id === p1))!;
+    await restoreFromTrash(entry.id);
+    // The installment still points to the later payment.
+    expect((await db.kistInstallments.get(inst.id))!.transactionId).toBe(p2);
   });
 });
 
@@ -297,6 +332,53 @@ describe("cheques", () => {
     await updateChequeStatus(ch2.id, "bounced");
     await expect(clearCheque(ch2.id)).rejects.toThrow(ValidationError);
   });
+
+  it("never clears without posting, and undoing the payment reopens the cheque", async () => {
+    const c = await customer("Cheque Party");
+    await addTransaction({ type: "credit", customerId: c.id, amount: 5000 });
+    const base = { type: "received" as const, partyName: c.name, partyId: c.id, partyType: "customer" as const,
+      amount: 5000, chequeNo: "9", bankName: "MCB", chequeDate: new Date().toISOString(), status: "pending" as const, notes: "" };
+    const ch = await addCheque(base);
+    await deleteCustomer(c.id);
+    await expect(clearCheque(ch.id)).rejects.toThrow(ValidationError);
+    expect((await db.cheques.get(ch.id))!.status).toBe("pending");
+    await restoreFromTrash((await listTrash())[0].id);
+
+    const txnId = await clearCheque(ch.id);
+    expect(txnId).toBeTruthy();
+    const posted = (await db.transactions.get(txnId!))!;
+    expect(posted.method).toBe("cheque"); // not drawer cash
+    expect(await getCustomerBalance(c.id)).toBe(0);
+
+    await deleteTransaction(txnId!);
+    expect((await db.cheques.get(ch.id))!.status).toBe("deposited");
+    expect(await getCustomerBalance(c.id)).toBe(5000);
+    await clearCheque(ch.id); // can be cleared again
+    expect(await getCustomerBalance(c.id)).toBe(0);
+  });
+});
+
+describe("dashboard dates", () => {
+  it("does not count future-dated entries as today", async () => {
+    const c = await customer("Future");
+    const next = new Date();
+    next.setDate(next.getDate() + 20);
+    await addTransaction({ type: "credit", customerId: c.id, amount: 900, date: next.toISOString() });
+    await addTransaction({ type: "credit", customerId: c.id, amount: 100 });
+    const st = await getDashboardStats();
+    expect(st.todayCredit).toBe(100);
+    expect(st.weekCredit).toBe(100);
+  });
+
+  it("dates the kist udhar today, not on the first due date", async () => {
+    const c = await customer("Kist Today");
+    const due = new Date();
+    due.setMonth(due.getMonth() + 1);
+    await addKistPlan({ customerId: c.id, totalAmount: 3000, totalInstallments: 3, frequency: "monthly",
+      startDate: toLocalDateInput(due), description: "TV", addAsCredit: true });
+    const credit = (await db.transactions.where("customerId").equals(c.id).toArray())[0];
+    expect(toLocalDateInput(new Date(credit.date))).toBe(toLocalDateInput(new Date()));
+  });
 });
 
 describe("cloud outbox", () => {
@@ -309,8 +391,9 @@ describe("cloud outbox", () => {
     await addTransaction({ type: "credit", customerId: c.id, amount: 20 });
     expect(await db.syncQueue.count()).toBe(3);
     await deleteCustomer(c.id);
-    const ops = (await db.syncQueue.toArray()).map((q) => q.op);
-    expect(ops.every((o) => o === "delete")).toBe(true);
+    const queue = await db.syncQueue.toArray();
+    expect(queue.find((q) => q.recordId === c.id)?.op).toBe("delete");
+    expect(queue.filter((q) => q.table === "transactions").every((q) => q.op === "put")).toBe(true);
   });
 
   it("rolls back everything when part of an operation fails", async () => {
@@ -400,6 +483,25 @@ describe("aggregates", () => {
     expect(sum.cashSales).toBe(450);
   });
 
+  it("keeps cheque money out of the cash drawer", async () => {
+    const c = await customer("Chq");
+    const sup = await addSupplier({ name: "S", phone: "", address: "", notes: "", isActive: true, openingBalance: 0 });
+    await addTransaction({ type: "credit", customerId: c.id, amount: 5000 });
+    await addTransaction({ type: "payment", customerId: c.id, amount: 500 }); // cash
+    const base = { partyName: "x", amount: 2000, bankName: "HBL", chequeDate: new Date().toISOString(), status: "pending" as const, notes: "" };
+    const inCheque = await addCheque({ ...base, type: "received", partyId: c.id, partyType: "customer", chequeNo: "1" });
+    const outCheque = await addCheque({ ...base, type: "issued", partyId: sup.id, partyType: "supplier", chequeNo: "2", amount: 700 });
+    expect(await clearCheque(inCheque.id)).toBeTruthy();
+    expect(await clearCheque(outCheque.id)).toBeTruthy();
+
+    const sum = summarizeDay(toLocalDateInput(new Date()), await db.transactions.toArray(), []);
+    expect(sum.paymentsReceived).toBe(2500); // both reduce the customer's udhar
+    expect(sum.nonCashReceived).toBe(2000); // ...but only 500 went into the drawer
+    expect(sum.supplierPayments).toBe(700);
+    expect(sum.nonCashPaid).toBe(700); // nothing left the drawer
+    expect(await getCustomerBalance(c.id)).toBe(2500);
+  });
+
   it("computes profit only from known cost prices", () => {
     const base = { id: "x", customerId: "", description: "", date: "", createdAt: "" };
     expect(
@@ -477,5 +579,48 @@ describe("forgotten app-lock PIN", () => {
     expect(after.pinEnabled).toBe(false);
     expect(after.pinCode).toBe("");
     expect((await db.customers.toArray()).some((c) => c.name === "Kept")).toBe(true);
+  });
+});
+
+describe("import and cloud data are sanitized", () => {
+  it("drops unusable rows and repairs bad fields instead of corrupting data", async () => {
+    const p = await product("Oil", 10);
+    const file = JSON.stringify({
+      format: "bahi-backup",
+      version: 7,
+      customers: [
+        { id: "c-ok", name: "Ok", phone: { evil: true }, createdAt: "2026-01-01T00:00:00.000Z" },
+        { id: "c-bad", name: { x: 1 } },
+      ],
+      stockAdjustments: [{ id: "a1", productId: p.id }], // no delta → rejected
+      transactions: [
+        { id: "t1", type: "sale", amount: 300, date: "2026-01-02T10:00:00.000Z",
+          items: [{ productId: p.id, qty: 2, unitPrice: 150, costPrice: 100 }, { productId: p.id }] },
+        { id: "t2", type: "hack", amount: 5, date: "2026-01-02T10:00:00.000Z" },
+      ],
+      settings: [{ shopName: { evil: 1 }, currency: "PKR", pinCode: "0000", pinEnabled: true }],
+    });
+    const preview = parseBackup(file);
+    expect(preview.counts.customers).toBe(1);
+    expect(preview.counts.stockAdjustments).toBe(0);
+    expect(preview.counts.transactions).toBe(1);
+    expect(preview.skipped).toBe(3);
+    await updateSettings({ shopName: "My Shop" });
+    await applyImport(preview, "merge");
+    expect((await db.customers.get("c-ok"))!.phone).toBe("");
+    expect(await getProductStock(p.id)).toBe(8); // the item line without qty was dropped, not NaN
+    const s = await initSettings();
+    expect(s.currency).toBe("PKR");
+    expect(typeof s.shopName).toBe("string");
+    expect(s.pinCode).not.toBe("0000");
+  });
+
+  it("replace mode never wipes a table the file does not contain", async () => {
+    const c = await customer("Keeps cheques");
+    await addCheque({ type: "received", partyName: c.name, partyId: c.id, partyType: "customer", amount: 100,
+      chequeNo: "1", bankName: "", chequeDate: new Date().toISOString(), status: "pending", notes: "" });
+    const old = JSON.stringify({ version: 5, customers: [{ id: c.id, name: c.name }] });
+    await applyImport(parseBackup(old), "replace");
+    expect(await db.cheques.count()).toBe(1);
   });
 });

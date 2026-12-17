@@ -30,7 +30,10 @@ const Suppliers = lazy(() => import("./pages/Suppliers"));
 const SupplierLedger = lazy(() => import("./pages/SupplierLedger"));
 const Cheques = lazy(() => import("./pages/Cheques"));
 
-type BootPhase = "splash" | "first_run" | "pin" | "main";
+type BootPhase = "splash" | "first_run" | "pin" | "main" | "boot_error";
+
+/** Lock again when the app was in the background longer than this. */
+const RELOCK_AFTER_MS = 60_000;
 
 const hasValidPin = (s: Settings | null) => !!s && s.pinEnabled && /^\d{4}$/.test(s.pinCode);
 
@@ -48,8 +51,12 @@ async function requestPersistentStorage() {
 export default function App() {
   const [phase, setPhase] = useState<BootPhase>("splash");
   const [settings, setSettings] = useState<Settings | null>(null);
+  // Re-lock is drawn over the app (not instead of it) so a half-entered sale
+  // or form is still there after unlocking.
+  const [relocked, setRelocked] = useState(false);
 
-  // Boot: load settings and decide which screen to show.
+  // Boot: load settings and decide which screen to show. If the local database
+  // cannot be opened we stop on an error screen — never skip the PIN lock.
   useEffect(() => {
     initSettings()
       .then((s) => {
@@ -58,7 +65,7 @@ export default function App() {
       })
       .catch((err) => {
         console.error("[boot] settings failed", err);
-        setPhase("main");
+        setPhase("boot_error");
       });
 
     // Housekeeping — never blocks the UI, never fatal.
@@ -93,6 +100,34 @@ export default function App() {
     return () => unsubAuth();
   }, []);
 
+  // Lock again after the app has been in the background for a while. Settings
+  // are re-read so a PIN changed in Settings is the one asked for.
+  useEffect(() => {
+    if (phase !== "main") return;
+    let hiddenAt: number | null = null;
+    // Read while going to the background, so on return the lock can be shown
+    // at once (no flash of the shop's data before the PIN screen).
+    let latest: Settings | null = null;
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now();
+        initSettings()
+          .then((s) => {
+            latest = s;
+          })
+          .catch(() => {});
+        return;
+      }
+      const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
+      hiddenAt = null;
+      if (away < RELOCK_AFTER_MS || !latest) return;
+      setSettings(latest);
+      if (hasValidPin(latest)) setRelocked(true);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [phase]);
+
   const handleFirstRunComplete = () => {
     initSettings().then((s) => {
       setSettings(s);
@@ -101,6 +136,29 @@ export default function App() {
   };
 
   const handlePinSuccess = () => setPhase("main");
+
+  if (phase === "boot_error") {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center p-6">
+        <div className="max-w-sm text-center space-y-4">
+          <p className="text-lg font-semibold text-foreground">Bahi khul nahi saka</p>
+          <p className="text-sm text-muted-foreground">
+            Phone ki storage se data nahi parha ja saka. Aapka data mehfooz hai — app band
+            kar ke dobara kholein. Agar phir bhi na khule to phone ki storage check karein.
+          </p>
+          <p className="text-xs text-muted-foreground">
+            The app could not open its local database. Your data has not been changed.
+          </p>
+          <button
+            onClick={() => window.location.reload()}
+            className="px-5 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-medium"
+          >
+            Dobara koshish karein
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (phase === "splash") {
     return (
@@ -239,6 +297,11 @@ export default function App() {
               </Routes>
               </Suspense>
             </BrowserRouter>
+          )}
+          {relocked && phase === "main" && settings && hasValidPin(settings) && (
+            <div className="fixed inset-0 z-[1000] overflow-y-auto bg-background">
+              <PinLock expectedPin={settings.pinCode} onSuccess={() => setRelocked(false)} />
+            </div>
           )}
         </ModeProvider>
       </LanguageProvider>

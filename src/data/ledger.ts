@@ -3,7 +3,7 @@
  * every page computes money the same way by calling these.
  */
 import type { DailySummary, Expense, Transaction, TransactionType } from "@/types";
-import { roundMoney, sumMoney, startOfLocalDay, endOfLocalDay, isWithin } from "@/lib/utils";
+import { roundMoney, sumMoney, startOfLocalDay, endOfLocalDay, isWithin, todayLocal, addDaysLocal } from "@/lib/utils";
 import { db } from "./schema";
 import { withComputedStock, isLowStock } from "./inventory";
 
@@ -19,11 +19,15 @@ export function customerBalanceOf(txns: Transaction[]): number {
   return cents / 100;
 }
 
-/** Balance per customer id from a list of all transactions. */
-export function customerBalanceMap(txns: Transaction[]): Map<string, number> {
+/**
+ * Balance per customer id from a list of all transactions. Pass the ids of
+ * existing customers to leave out entries of removed customers.
+ */
+export function customerBalanceMap(txns: Transaction[], customerIds?: Set<string>): Map<string, number> {
   const cents = new Map<string, number>();
   for (const t of txns) {
     if (!t.customerId) continue;
+    if (customerIds && !customerIds.has(t.customerId)) continue;
     const delta = t.type === "credit" ? t.amount : t.type === "payment" ? -t.amount : 0;
     if (!delta) continue;
     cents.set(t.customerId, (cents.get(t.customerId) ?? 0) + Math.round(delta * 100));
@@ -61,7 +65,7 @@ export async function getDashboardStats() {
   ]);
   const products = withComputedStock(rawProducts, transactions, adjustments);
 
-  const balances = customerBalanceMap(transactions);
+  const balances = customerBalanceMap(transactions, new Set(customers.map((c) => c.id)));
   let receivable = 0;
   let advances = 0;
   balances.forEach((b) => {
@@ -82,15 +86,16 @@ export async function getDashboardStats() {
     if (bal > 0) supplierOutstanding += bal;
   }
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const weekAgo = new Date(today);
-  weekAgo.setDate(weekAgo.getDate() - 6); // today + previous 6 days = 7 days
+  // Bounded on both sides: entries dated in the future are not "today".
+  const todayYmd = todayLocal();
+  const dayStart = startOfLocalDay(todayYmd);
+  const dayEnd = endOfLocalDay(todayYmd);
+  const weekStart = startOfLocalDay(addDaysLocal(todayYmd, -6)); // today + previous 6 days
 
   const sumOf = (list: Transaction[], type: TransactionType) =>
     sumMoney(list.filter((t) => t.type === type).map((t) => t.amount));
-  const todayTxns = transactions.filter((t) => new Date(t.date) >= today);
-  const weekTxns = transactions.filter((t) => new Date(t.date) >= weekAgo);
+  const todayTxns = transactions.filter((t) => isWithin(t.date, dayStart, dayEnd));
+  const weekTxns = transactions.filter((t) => isWithin(t.date, weekStart, dayEnd));
 
   return {
     totalCustomers: customers.length,
@@ -109,6 +114,8 @@ export async function getDashboardStats() {
   };
 }
 
+/** Totals for one local day. Drawer cash = opening + cash-in − cash-out, where
+ * cheque/bank/wallet entries are reported but never counted as drawer cash. */
 export function summarizeDay(
   ymd: string,
   allTxns: Transaction[],
@@ -120,6 +127,7 @@ export function summarizeDay(
   const dayExp = allExpenses.filter((e) => isWithin(e.date, start, end));
   const of = (type: TransactionType) => day.filter((t) => t.type === type);
   const sum = (list: { amount: number }[]) => sumMoney(list.map((x) => x.amount));
+  const nonCash = (t: Transaction) => t.method !== undefined && t.method !== "cash";
   return {
     date: ymd,
     cashSales: sum(of("sale")),
@@ -127,6 +135,8 @@ export function summarizeDay(
     paymentsReceived: sum(of("payment")),
     purchases: sum(of("purchase")),
     supplierPayments: sum(of("supplier_payment")),
+    nonCashReceived: sum(day.filter((t) => (t.type === "sale" || t.type === "payment") && nonCash(t))),
+    nonCashPaid: sum(of("supplier_payment").filter(nonCash)),
     expenses: sum(dayExp),
     salesCount: of("sale").length,
     creditCount: of("credit").length,

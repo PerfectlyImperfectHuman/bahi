@@ -2,8 +2,7 @@
  * backup.ts — export / import, local safety snapshots, delete-all.
  */
 import type { Settings } from "@/types";
-import { roundMoney } from "@/lib/utils";
-import { db, SYNC_TABLES, type SyncableTable, type AnyRecord, type Snapshot } from "./schema";
+import { db, SYNC_TABLES, type AnyRecord, type Snapshot } from "./schema";
 import {
   writeTx,
   putRecord,
@@ -16,6 +15,7 @@ import {
   ValidationError,
 } from "./core";
 import { DEFAULT_SETTINGS, migrateModeScheme, updateSettings } from "./settings";
+import { sanitizeRecord, sanitizeImportedSettings } from "./sanitize";
 
 // ── Backup: export / import ──────────────────────────────────────────────────
 
@@ -83,64 +83,20 @@ export function parseBackup(json: string): ImportPreview {
     const list = obj[table];
     if (list === undefined) continue;
     if (!Array.isArray(list)) throw new ValidationError(`Backup section "${table}" is damaged.`);
-    const valid = list.filter((r) => isValidRecord(table, r));
+    const valid = list.map((r) => sanitizeRecord(table, r)).filter((r): r is AnyRecord => r !== null);
     skipped += list.length - valid.length;
     data[table] = valid;
     counts[table] = valid.length;
     total += valid.length;
   }
-  if (Array.isArray(obj.settings)) {
-    data.settings = (obj.settings as unknown[]).filter(
-      (s): s is Partial<Settings> => !!s && typeof s === "object",
-    );
+  if (Array.isArray(obj.settings) && obj.settings.length > 0) {
+    data.settings = [sanitizeImportedSettings(obj.settings[0])];
   }
   return { data, counts, skipped, exportedAt: data.exportedAt, total };
 }
 
-function isValidRecord(table: SyncableTable, r: unknown): boolean {
-  if (!r || typeof r !== "object" || Array.isArray(r)) return false;
-  const rec = r as Record<string, unknown>;
-  if (typeof rec.id !== "string" || !rec.id) return false;
-  switch (table) {
-    case "transactions":
-      return (
-        typeof rec.type === "string" &&
-        Number.isFinite(Number(rec.amount)) &&
-        typeof rec.date === "string" &&
-        !Number.isNaN(new Date(rec.date).getTime())
-      );
-    case "customers":
-    case "suppliers":
-    case "products":
-      return typeof rec.name === "string";
-    case "expenses":
-      return Number.isFinite(Number(rec.amount));
-    default:
-      return true;
-  }
-}
-
 function recordVersion(r: Record<string, unknown>): string {
   return String(r.updatedAt ?? r.createdAt ?? "");
-}
-
-function normaliseImported(table: SyncableTable, r: Record<string, unknown>): AnyRecord {
-  const rec = { ...r } as AnyRecord;
-  if (table === "transactions") {
-    rec.amount = roundMoney(Number(rec.amount));
-    rec.customerId = typeof rec.customerId === "string" ? rec.customerId : "";
-    if (!rec.partyType) rec.partyType = rec.type === "purchase" || rec.type === "supplier_payment" ? "supplier" : "customer";
-    if (!rec.createdAt) rec.createdAt = rec.date;
-  }
-  if (table === "products") {
-    rec.stock = Number(rec.stock) || 0;
-    rec.price = Number(rec.price) || 0;
-    rec.costPrice = Number(rec.costPrice) || 0;
-    rec.minStock = Number(rec.minStock) || 0;
-    if (rec.isActive === undefined) rec.isActive = true;
-  }
-  if ((table === "customers" || table === "suppliers") && rec.isActive === undefined) rec.isActive = true;
-  return stripUndefined(rec);
 }
 
 export interface ImportResult {
@@ -163,9 +119,11 @@ export async function applyImport(preview: ImportPreview, mode: "merge" | "repla
   const result: ImportResult = { added: 0, updated: 0, unchanged: 0, removed: 0 };
   await writeTx([...SYNC_TABLES, "settings"], async () => {
     for (const table of SYNC_TABLES) {
-      const incoming = preview.data[table] as Record<string, unknown>[] | undefined;
-      if (!incoming && mode === "merge") continue;
-      const list = incoming ?? [];
+      const incoming = preview.data[table] as AnyRecord[] | undefined;
+      // A table missing from the file (older backup format) is left alone,
+      // even in replace mode — never wipe what the file says nothing about.
+      if (!incoming) continue;
+      const list = incoming;
       const incomingIds = new Set(list.map((r) => String(r.id)));
       if (mode === "replace") {
         const localIds = (await db.table(table).toCollection().primaryKeys()) as string[];
@@ -176,8 +134,7 @@ export async function applyImport(preview: ImportPreview, mode: "merge" | "repla
           }
         }
       }
-      for (const raw of list) {
-        const rec = normaliseImported(table, raw);
+      for (const rec of list) {
         const existing = (await db.table(table).get(rec.id)) as Record<string, unknown> | undefined;
         if (!existing) {
           await putRecord(table, rec);

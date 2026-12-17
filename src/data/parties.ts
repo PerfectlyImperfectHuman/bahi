@@ -58,25 +58,27 @@ export async function updateCustomer(id: string, updates: Partial<Customer>): Pr
 }
 
 /**
- * Delete a customer AND their ledger. Everything goes to the Recycle Bin and
- * can be restored. Stock is NOT changed (the goods really left the shop).
+ * Remove a customer (to the Recycle Bin, with their kist plans).
+ *
+ * Their past entries are KEPT: sales and udhar lines moved real stock and are
+ * part of the shop's history, so deleting a person must not change stock,
+ * daily closes or reports. Balances of removed customers are left out of the
+ * receivable totals (see customerBalanceMap). Restoring the customer brings
+ * everything back together.
  */
 export async function deleteCustomer(id: string): Promise<void> {
-  await writeTx(["customers", "transactions", "kists", "kistInstallments", "trash"], async () => {
+  await writeTx(["customers", "kists", "kistInstallments", "trash"], async () => {
     const customer = await db.customers.get(id);
     if (!customer) return;
-    const [txns, kists, insts] = await Promise.all([
-      db.transactions.where("customerId").equals(id).toArray(),
+    const [kists, insts] = await Promise.all([
       db.kists.where("customerId").equals(id).toArray(),
       db.kistInstallments.where("customerId").equals(id).toArray(),
     ]);
     await addTrash("customer", customer.name, [
       { table: "customers", data: asRec(customer) },
-      ...txns.map((t) => ({ table: "transactions", data: asRec(t) })),
       ...kists.map((k) => ({ table: "kists", data: asRec(k) })),
       ...insts.map((i) => ({ table: "kistInstallments", data: asRec(i) })),
     ]);
-    for (const t of txns) await deleteRecord("transactions", t.id);
     for (const k of kists) await deleteRecord("kists", k.id);
     for (const i of insts) await deleteRecord("kistInstallments", i.id);
     await deleteRecord("customers", id);
@@ -136,16 +138,12 @@ export async function updateSupplier(id: string, updates: Partial<Supplier>): Pr
   });
 }
 
+/** Remove a supplier (to the Recycle Bin). Past purchases/payments are kept — see deleteCustomer. */
 export async function deleteSupplier(id: string): Promise<void> {
-  await writeTx(["suppliers", "transactions", "trash"], async () => {
+  await writeTx(["suppliers", "trash"], async () => {
     const supplier = await db.suppliers.get(id);
     if (!supplier) return;
-    const txns = await db.transactions.where("supplierId").equals(id).toArray();
-    await addTrash("supplier", supplier.name, [
-      { table: "suppliers", data: asRec(supplier) },
-      ...txns.map((t) => ({ table: "transactions", data: asRec(t) })),
-    ]);
-    for (const t of txns) await deleteRecord("transactions", t.id);
+    await addTrash("supplier", supplier.name, [{ table: "suppliers", data: asRec(supplier) }]);
     await deleteRecord("suppliers", id);
   });
 }

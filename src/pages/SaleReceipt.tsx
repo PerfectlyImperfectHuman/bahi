@@ -20,7 +20,6 @@ import { formatCurrency, sumMoney, roundMoney, parseNonNegative } from "@/lib/ut
 import { useProducts, useCustomersWithBalance, useSettings } from "@/hooks/useData";
 import { notifyIfNewlyLowStock } from "@/lib/notifications";
 import { toast } from "sonner";
-import { useNavigate } from "react-router-dom";
 import { BarcodeScanner } from "@/components/BarcodeScanner";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { Product, Customer, TxnItem } from "@/types";
@@ -350,6 +349,9 @@ function ReceiptDoc({
   );
 }
 
+/** Everything printed on a receipt, captured when the sale is saved. */
+type ReceiptSnapshot = Omit<Parameters<typeof ReceiptDoc>[0], "width">;
+
 // ── Main POS Page ─────────────────────────────────────────────────────────────
 export default function SaleReceipt() {
   const { t, printerWidth } = useLanguage();
@@ -376,8 +378,9 @@ export default function SaleReceipt() {
   const [saving, setSaving] = useState(false);
   const [receiptVisible, setReceiptVisible] = useState(false);
   const [saleReceiptNo, setSaleReceiptNo] = useState("");
-  const [saleTime, setSaleTime] = useState(new Date());
-  const navigate = useNavigate();
+  // The receipt is frozen at save time: editing the cart afterwards (or
+  // printing later) must never produce a receipt that differs from the record.
+  const [savedReceipt, setSavedReceipt] = useState<ReceiptSnapshot | null>(null);
 
   // ── Calculations (all rounded to paisa) ───────────────────────────────────
   const subtotal = sumMoney(cart.map((i) => i.qty * i.unitPrice));
@@ -391,7 +394,16 @@ export default function SaleReceipt() {
   const currency = settings?.currency || "Rs.";
 
   // ── Cart actions ──────────────────────────────────────────────────────────
+  /** After a sale is saved its cart is final: any edit starts a new sale. */
+  function leaveSavedSale(): boolean {
+    if (!saved) return false;
+    startNewSale();
+    toast.info("Pichli sale save ho chuki hai — nayi sale shuru");
+    return true;
+  }
+
   function addToCart(product: Product) {
+    if (saved) startNewSale();
     setCart((prev) => {
       const idx = prev.findIndex((i) => i.product.id === product.id);
       if (idx >= 0) {
@@ -421,6 +433,7 @@ export default function SaleReceipt() {
   }
 
   function updateQty(id: string, delta: number) {
+    if (leaveSavedSale()) return;
     setCart((prev) =>
       prev
         .map((i) =>
@@ -430,14 +443,22 @@ export default function SaleReceipt() {
     );
   }
   function updatePrice(id: string, raw: string) {
-    const price = raw === "" ? 0 : Number(raw);
-    if (!Number.isFinite(price) || price < 0) return;
+    if (leaveSavedSale()) return;
+    const parsed = raw === "" ? 0 : Number(raw);
+    if (!Number.isFinite(parsed) || parsed < 0) return;
+    const price = roundMoney(parsed);
     setCart((prev) =>
       prev.map((i) => (i.product.id === id ? { ...i, unitPrice: price } : i)),
     );
   }
   function removeItem(id: string) {
+    if (leaveSavedSale()) return;
     setCart((prev) => prev.filter((i) => i.product.id !== id));
+  }
+
+  function clearCart() {
+    if (saved) startNewSale();
+    else setCart([]);
   }
 
   // ── Save sale ─────────────────────────────────────────────────────────────
@@ -453,6 +474,10 @@ export default function SaleReceipt() {
     }
     if (grandTotal <= 0) {
       toast.error("Total must be more than zero");
+      return;
+    }
+    if (saleMode === "cash" && cash > 0 && cash < grandTotal) {
+      toast.error("Cash total se kam hai — baqi raqam ke liye Credit (udhar) chunein ya discount dein");
       return;
     }
     setSaving(true);
@@ -485,7 +510,7 @@ export default function SaleReceipt() {
         notifyIfNewlyLowStock(i.product.name, roundMoney(i.product.stock - i.qty), i.product.minStock, i.product.unit);
       }
       setSaleReceiptNo(receiptNo);
-      setSaleTime(now);
+      setSavedReceipt({ ...receiptProps, cart: cart.map((i) => ({ ...i })), receiptNo, now });
       setSaved(true);
       setReceiptVisible(true);
       toast.success("Sale recorded!");
@@ -503,6 +528,7 @@ export default function SaleReceipt() {
     setSelectedCustomer(null);
     setSaleMode("cash");
     setSaved(false);
+    setSavedReceipt(null);
     setReceiptVisible(false);
   }
 
@@ -547,12 +573,11 @@ export default function SaleReceipt() {
     <>
       {/* ── Print-only receipt (uses printerWidth setting) ── */}
       <div className="receipt-print-area hidden print:block">
-        <ReceiptDoc
-          {...receiptProps}
-          receiptNo={saleReceiptNo || receiptNo}
-          now={saleTime || now}
-          width={printerWidth || "58mm"}
-        />
+        {savedReceipt ? (
+          <ReceiptDoc {...savedReceipt} width={printerWidth || "58mm"} />
+        ) : (
+          <ReceiptDoc {...receiptProps} receiptNo={receiptNo} now={now} width={printerWidth || "58mm"} />
+        )}
       </div>
 
       {/* ── Main UI ── */}
@@ -582,7 +607,7 @@ export default function SaleReceipt() {
                         Sale Saved!
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {formatCurrency(grandTotal)} · {saleReceiptNo}
+                        {formatCurrency(savedReceipt?.grandTotal ?? grandTotal)} · {saleReceiptNo}
                       </p>
                     </div>
                   </div>
@@ -596,12 +621,7 @@ export default function SaleReceipt() {
 
                 {/* Receipt Preview */}
                 <div className="overflow-y-auto flex-1 bg-white">
-                  <ReceiptDoc
-                    {...receiptProps}
-                    receiptNo={saleReceiptNo}
-                    now={saleTime}
-                    width={printerWidth || "58mm"}
-                  />
+                  {savedReceipt && <ReceiptDoc {...savedReceipt} width={printerWidth || "58mm"} />}
                 </div>
 
                 {/* Actions */}
@@ -796,7 +816,7 @@ export default function SaleReceipt() {
             </div>
             {cart.length > 0 && (
               <button
-                onClick={() => setCart([])}
+                onClick={clearCart}
                 className="text-xs text-muted-foreground hover:text-destructive transition"
               >
                 Clear

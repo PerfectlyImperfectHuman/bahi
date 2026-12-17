@@ -3,6 +3,7 @@
  */
 import type { Settings } from "@/types";
 import { db } from "./schema";
+import { setDefaultCurrency } from "@/lib/utils";
 
 // ── Settings ─────────────────────────────────────────────────────────────────
 
@@ -66,6 +67,7 @@ export async function initSettings(): Promise<Settings> {
   if (JSON.stringify(patched) !== JSON.stringify(existing)) {
     await db.settings.put(patched);
   }
+  setDefaultCurrency(patched.currency);
   return patched;
 }
 
@@ -73,6 +75,7 @@ export async function updateSettings(updates: Partial<Settings>): Promise<Settin
   const current = await initSettings();
   const next: Settings = { ...current, ...updates, id: "default" };
   await db.settings.put(next);
+  setDefaultCurrency(next.currency);
   return next;
 }
 

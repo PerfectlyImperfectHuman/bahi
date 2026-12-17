@@ -8,6 +8,7 @@ import { useT } from "@/contexts/LanguageContext";
 import { useMode } from "@/contexts/ModeContext";
 import { modeIncludes } from "@/lib/modeConfig";
 import type { Transaction } from "@/types";
+import { useToday } from "@/hooks/useToday";
 
 interface EnrichedTransaction extends Transaction { customerName?: string; }
 
@@ -23,7 +24,9 @@ export default function Dashboard() {
   const { mode } = useMode();
   // Suppliers / POS widgets start at the Advanced (middle) tier.
   const isPro = modeIncludes(mode, "advanced");
-  const stats = useLiveQuery(() => getDashboardStats(), []);
+  const today = useToday();
+  // Re-run at midnight so "today" figures roll over without a reload.
+  const stats = useLiveQuery(() => getDashboardStats(), [today]);
   const settingsRow = useLiveQuery(() => db.settings.get("default"), []);
   const recent = useLiveQuery(async () => {
     const [txns, custs, sups] = await Promise.all([

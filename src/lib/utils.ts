@@ -52,12 +52,32 @@ export function parseNonNegative(raw: string | number | null | undefined): numbe
   return roundMoney(n);
 }
 
-export function formatCurrency(amount: number, currency = "Rs."): string {
+// The shop's currency symbol (Settings → currency). Set by the settings layer
+// whenever settings load or change, so every amount on screen uses it.
+let defaultCurrency = "Rs.";
+export function setDefaultCurrency(symbol: string | undefined): void {
+  defaultCurrency = (symbol ?? "").trim().slice(0, 10) || "Rs.";
+}
+export function getDefaultCurrency(): string {
+  return defaultCurrency;
+}
+
+/**
+ * Amount WITHOUT sign — callers show direction with words/colours
+ * ("baqi" / "advance"). Use formatSignedCurrency where a minus matters.
+ */
+export function formatCurrency(amount: number, currency = defaultCurrency): string {
   const safe = Number.isFinite(amount) ? amount : 0;
   return `${currency} ${Math.abs(roundMoney(safe)).toLocaleString("en-PK", {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   })}`;
+}
+
+/** Amount with a leading minus when negative (e.g. closing cash, losses). */
+export function formatSignedCurrency(amount: number, currency = defaultCurrency): string {
+  const safe = Number.isFinite(amount) ? roundMoney(amount) : 0;
+  return `${safe < 0 ? "−" : ""}${formatCurrency(safe, currency)}`;
 }
 
 /** Plain number formatting for receipts (no currency, keeps sign). */

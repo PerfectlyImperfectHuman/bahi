@@ -6,7 +6,7 @@
  * entry is saved with a single record write — nothing else has to be kept in
  * step, and nothing can drift out of step.
  */
-import type { Expense, Transaction, TransactionType, TxnItem } from "@/types";
+import type { Expense, Transaction, TransactionType, TxnItem, PaymentMethod } from "@/types";
 import { roundMoney, startOfLocalDay, endOfLocalDay, isWithin } from "@/lib/utils";
 import { db } from "./schema";
 import {
@@ -47,6 +47,7 @@ export interface NewTransactionInput {
   discount?: number;
   tax?: number;
   receiptNo?: string;
+  method?: PaymentMethod;
   /** Legacy single-product form (kept for compatibility). */
   productId?: string;
   quantity?: number;
@@ -107,6 +108,7 @@ export function buildTransaction(input: NewTransactionInput): Transaction {
     discount: input.discount ? nonNegative(input.discount) : undefined,
     tax: input.tax ? nonNegative(input.tax) : undefined,
     receiptNo: input.receiptNo,
+    method: input.method && input.method !== "cash" ? input.method : undefined,
     createdAt: now,
     updatedAt: now,
   } as Transaction);
@@ -150,12 +152,17 @@ export async function updateTransaction(
   });
 }
 
-/** Delete one entry into the Recycle Bin. Kist installments it paid are reopened. */
+/**
+ * Delete one entry into the Recycle Bin. Kist installments it paid are
+ * reopened, and a cheque whose clearing posted it goes back to "deposited"
+ * (restoring the entry restores both).
+ */
 export async function deleteTransaction(id: string): Promise<void> {
-  await writeTx(["transactions", "trash", "kistInstallments", "kists"], async () => {
+  await writeTx(["transactions", "trash", "kistInstallments", "kists", "cheques"], async () => {
     const txn = await db.transactions.get(id);
     if (!txn) return;
     const insts = await db.kistInstallments.filter((i) => i.transactionId === id).toArray();
+    const cheques = await db.cheques.filter((c) => c.clearedTransactionId === id).toArray();
     await addTrash(
       "transaction",
       `${TRANSACTION_LABELS[txn.type] ?? txn.type} ${txn.amount}${
@@ -165,9 +172,24 @@ export async function deleteTransaction(id: string): Promise<void> {
         { table: "transactions", data: asRec(txn) },
         // Stored as they were (paid) so a restore marks them paid again.
         ...insts.map((i) => ({ table: "kistInstallments", data: asRec(i) })),
+        ...cheques.map((c) => ({ table: "cheques", data: asRec(c) })),
       ],
     );
     await deleteRecord("transactions", id);
+    for (const c of cheques) {
+      await putRecord(
+        "cheques",
+        asRec(
+          stripUndefined({
+            ...c,
+            status: "deposited",
+            clearedTransactionId: undefined,
+            clearedAt: undefined,
+            updatedAt: nowIso(),
+          }),
+        ),
+      );
+    }
     for (const inst of insts) {
       await putRecord(
         "kistInstallments",

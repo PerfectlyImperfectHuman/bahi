@@ -153,10 +153,8 @@
   .receipt-print-area .receipt-58 .receipt-title { font-size: 13px !important; }
   .receipt-print-area .receipt-58 .receipt-total { font-size: 11px !important; }
 
-  /* When the user picked 80mm, we override the page size + receipt width */
-  html[data-printer-width="80mm"] {
-    /* page rule must be inside this scope */
-  }
+  /* When the user picked 80mm, the receipt width is overridden here and the
+     page size by the <style id="bahi-page-size"> LanguageContext injects. */
   html[data-printer-width="80mm"] .receipt-print-area .receipt-58,
   html[data-printer-width="80mm"] .receipt-print-area .receipt-80 {
     width: 76mm !important;
@@ -171,8 +169,8 @@
   html[data-printer-width="80mm"] .receipt-print-area .receipt-80 .receipt-total { font-size: 13px !important; }
 }
 
-/* Dynamic @page can't change inside a single document at runtime in all browsers,
-   so we set the @page in JS by injecting a style — see PrinterWidthStyle in App. */
+/* @page can't be scoped by a selector, so the 80mm page size is injected as a
+   style element by LanguageContext (see the printer-width effect there). */
 
 ::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }

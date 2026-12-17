@@ -9,7 +9,9 @@
  *    /sw-precache.json), so all screens — including lazily loaded ones like
  *    Reports — work offline after the first visit.
  *  • Navigations: network first (always fresh after a deploy), falling back to
- *    the cached app shell when offline. Any route (/customers/123) works.
+ *    the cached app shell when offline or after 3.5 s on a weak connection.
+ *    Only real HTML pages (not redirects or errors) are cached as the shell.
+ *    Any route (/customers/123) works.
  *  • Hashed build assets (/assets/*) are immutable: cache first.
  *  • Old build files are removed when a new build list is fetched.
  */
@@ -18,6 +20,8 @@ const CACHE = "bahi-app-v2";
 const FONT_CACHE = "bahi-fonts-v1";
 const SHELL = ["/", "/index.html", "/manifest.json", "/favicon.svg", "/icon-192.png", "/icon-512.png"];
 const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
+/** How long a navigation waits for the network before using the cached shell. */
+const NAV_TIMEOUT_MS = 3500;
 
 let lastRefresh = 0;
 
@@ -68,19 +72,45 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-async function networkFirstNavigation(request) {
-  try {
-    const res = await fetch(request);
-    if (res.ok) {
+/** Only a real, successful HTML page may become the offline app shell. */
+function isCacheableShell(res) {
+  return (
+    res.ok &&
+    res.type === "basic" &&
+    !res.redirected &&
+    (res.headers.get("Content-Type") || "").includes("text/html")
+  );
+}
+
+async function cachedShell() {
+  const cache = await caches.open(CACHE);
+  return (await cache.match("/index.html")) || (await cache.match("/"));
+}
+
+/**
+ * Network first, but never stuck on a weak connection: after a few seconds
+ * the cached app shell is shown while the network copy still updates the
+ * cache in the background for next time.
+ */
+async function networkFirstNavigation(event) {
+  const network = fetch(event.request).then(async (res) => {
+    if (isCacheableShell(res)) {
       const cache = await caches.open(CACHE);
       await cache.put("/index.html", res.clone());
     }
     return res;
+  });
+  event.waitUntil(network.catch(() => {}));
+
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(null), NAV_TIMEOUT_MS));
+  try {
+    const first = await Promise.race([network, timeout]);
+    if (first) return first;
+    const shell = await cachedShell();
+    return shell || (await network);
   } catch {
-    const cache = await caches.open(CACHE);
     return (
-      (await cache.match("/index.html")) ||
-      (await cache.match("/")) ||
+      (await cachedShell()) ||
       new Response("Offline — open Bahi once while online.", { status: 503, headers: { "Content-Type": "text/plain" } })
     );
   }
@@ -119,7 +149,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (request.mode === "navigate") {
-    event.respondWith(networkFirstNavigation(request));
+    event.respondWith(networkFirstNavigation(event));
     event.waitUntil(refreshPrecache());
     return;
   }

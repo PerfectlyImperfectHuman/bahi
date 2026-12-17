@@ -41,7 +41,10 @@ export async function addCheque(c: Omit<Cheque, "id" | "createdAt" | "updatedAt"
 
 /** Change status. "cleared" must go through clearCheque(). Cleared cheques are final. */
 export async function updateChequeStatus(id: string, status: ChequeStatus): Promise<void> {
-  if (status === "cleared") return clearCheque(id);
+  if (status === "cleared") {
+    await clearCheque(id);
+    return;
+  }
   await writeTx(["cheques"], async () => {
     const existing = await db.cheques.get(id);
     if (!existing) throw new ValidationError("Cheque not found");
@@ -51,23 +54,35 @@ export async function updateChequeStatus(id: string, status: ChequeStatus): Prom
   });
 }
 
-/** Mark cleared and post the payment to the linked customer/supplier ledger. */
-export async function clearCheque(chequeId: string): Promise<void> {
-  await writeTx(["cheques", "transactions", "customers", "suppliers"], async () => {
+/**
+ * Mark cleared and post the payment to the linked customer/supplier ledger.
+ * Returns the id of the posted entry, or undefined when the cheque has no
+ * customer/supplier ledger to post to (e.g. "other" party).
+ */
+export async function clearCheque(chequeId: string): Promise<string | undefined> {
+  return writeTx(["cheques", "transactions", "customers", "suppliers"], async () => {
     const cheque = await db.cheques.get(chequeId);
     if (!cheque) throw new ValidationError("Cheque not found");
-    if (cheque.status === "cleared") return;
+    if (cheque.status === "cleared") return cheque.clearedTransactionId;
     if (cheque.status === "cancelled" || cheque.status === "bounced")
       throw new ValidationError(`A ${cheque.status} cheque cannot be cleared`);
 
     let txnId: string | undefined;
     const desc = `Cheque cleared — #${cheque.chequeNo}${cheque.bankName ? ` (${cheque.bankName})` : ""}`;
-    if (cheque.partyId && cheque.type === "received" && cheque.partyType === "customer" && (await db.customers.get(cheque.partyId))) {
-      const t = buildTransaction({ type: "payment", customerId: cheque.partyId, amount: cheque.amount, description: desc });
+    const postsToCustomer = !!cheque.partyId && cheque.type === "received" && cheque.partyType === "customer";
+    const postsToSupplier = !!cheque.partyId && cheque.type === "issued" && cheque.partyType === "supplier";
+    // Never mark cleared without posting when a ledger is linked: the balance
+    // would stay wrong forever (cleared cheques are final).
+    if (postsToCustomer && !(await db.customers.get(cheque.partyId!)))
+      throw new ValidationError("Linked customer not found — restore the customer first");
+    if (postsToSupplier && !(await db.suppliers.get(cheque.partyId!)))
+      throw new ValidationError("Linked supplier not found — restore the supplier first");
+    if (postsToCustomer) {
+      const t = buildTransaction({ type: "payment", customerId: cheque.partyId, amount: cheque.amount, description: desc, method: "cheque" });
       await putRecord("transactions", asRec(t));
       txnId = t.id;
-    } else if (cheque.partyId && cheque.type === "issued" && cheque.partyType === "supplier" && (await db.suppliers.get(cheque.partyId))) {
-      const t = buildTransaction({ type: "supplier_payment", supplierId: cheque.partyId, amount: cheque.amount, description: desc });
+    } else if (postsToSupplier) {
+      const t = buildTransaction({ type: "supplier_payment", supplierId: cheque.partyId, amount: cheque.amount, description: desc, method: "cheque" });
       await putRecord("transactions", asRec(t));
       txnId = t.id;
     }
@@ -75,6 +90,7 @@ export async function clearCheque(chequeId: string): Promise<void> {
       "cheques",
       asRec(stripUndefined({ ...cheque, status: "cleared", clearedTransactionId: txnId, clearedAt: nowIso(), updatedAt: nowIso() })),
     );
+    return txnId;
   });
 }
 

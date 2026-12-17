@@ -65,17 +65,24 @@ const STATUS_CONFIG: Record<
   },
 };
 
-const emptyForm = {
-  type: "received" as ChequeType,
+type PartyType = "customer" | "supplier" | "other";
+/** A received cheque comes from a customer, an issued one goes to a supplier. */
+const partyTypesFor = (type: ChequeType): PartyType[] =>
+  type === "received" ? ["customer", "other"] : ["supplier", "other"];
+
+// A function, so the default cheque date is "today" when the form opens,
+// not the day the app was first loaded.
+const emptyForm = (type: ChequeType = "received") => ({
+  type,
   partyName: "",
   partyId: "",
-  partyType: "customer" as "customer" | "supplier" | "other",
+  partyType: (type === "received" ? "customer" : "supplier") as PartyType,
   amount: "",
   chequeNo: "",
   bankName: "",
   chequeDate: todayLocal(),
   notes: "",
-};
+});
 
 export default function Cheques() {
   // ── Data ──────────────────────────────────────────────────────────────────
@@ -93,7 +100,7 @@ export default function Cheques() {
   // ── UI state ──────────────────────────────────────────────────────────────
   const [activeTab, setActiveTab] = useState<ChequeType>("received");
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState(() => emptyForm());
   const [submitting, setSubmitting] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -142,7 +149,7 @@ export default function Cheques() {
         : [];
 
   // ── Handlers ──────────────────────────────────────────────────────────────
-  function handlePartyTypeChange(pt: "customer" | "supplier" | "other") {
+  function handlePartyTypeChange(pt: PartyType) {
     setForm((f) => ({ ...f, partyType: pt, partyId: "", partyName: "" }));
   }
 
@@ -190,7 +197,7 @@ export default function Cheques() {
       });
       toast.success("Cheque recorded ✓");
       setShowForm(false);
-      setForm(emptyForm);
+      setForm(emptyForm());
     } catch (err) {
       toast.error(err instanceof ValidationError ? err.message : "Failed to save cheque");
     } finally {
@@ -201,8 +208,12 @@ export default function Cheques() {
   async function handleStatusUpdate(id: string, status: ChequeStatus) {
     try {
       if (status === "cleared") {
-        await clearCheque(id);
-        toast.success("Cheque cleared — payment transaction created ✓");
+        const txnId = await clearCheque(id);
+        toast.success(
+          txnId
+            ? "Cheque cleared — payment added to the ledger ✓"
+            : "Cheque cleared (no ledger linked, so no payment entry was added)",
+        );
       } else {
         await updateChequeStatus(id, status);
         toast.success(`Cheque marked as ${status}`);
@@ -214,7 +225,12 @@ export default function Cheques() {
 
   async function confirmDelete() {
     if (!deleteId) return;
-    await deleteCheque(deleteId);
+    try {
+      await deleteCheque(deleteId);
+    } catch (err) {
+      toast.error(err instanceof ValidationError ? err.message : "Could not delete");
+      return;
+    }
     toast.success("Cheque deleted — moved to Recycle Bin");
     setDeleteId(null);
   }
@@ -303,7 +319,7 @@ export default function Cheques() {
         <button
           onClick={() => {
             setShowForm((v) => !v);
-            setForm({ ...emptyForm, type: activeTab });
+            setForm(emptyForm(activeTab));
           }}
           className="flex items-center gap-2 px-4 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:opacity-90 transition shrink-0"
         >
@@ -333,7 +349,13 @@ export default function Cheques() {
               <button
                 key={tp}
                 type="button"
-                onClick={() => setForm((f) => ({ ...f, type: tp }))}
+                onClick={() =>
+                  setForm((f) =>
+                    partyTypesFor(tp).includes(f.partyType)
+                      ? { ...f, type: tp }
+                      : { ...f, type: tp, partyType: partyTypesFor(tp)[0], partyId: "", partyName: "" },
+                  )
+                }
                 className={`flex-1 py-2 text-sm font-semibold capitalize transition ${
                   form.type === tp
                     ? "bg-primary text-primary-foreground"
@@ -352,7 +374,7 @@ export default function Cheques() {
                 Party Type
               </label>
               <div className="flex rounded-lg border border-border overflow-hidden">
-                {(["customer", "supplier", "other"] as const).map((pt) => (
+                {partyTypesFor(form.type).map((pt) => (
                   <button
                     key={pt}
                     type="button"

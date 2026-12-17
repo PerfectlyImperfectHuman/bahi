@@ -1,6 +1,7 @@
 import { initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { initializeFirestore } from "firebase/firestore";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
 
 // These keys are safe to be public — security is enforced by Firestore Rules
 // (see firestore.rules in the repo root; they MUST be deployed).
@@ -14,6 +15,24 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
+
+// Optional App Check (web only): proves requests come from the real app, which
+// blocks scripted PIN guessing and abuse of the public API key. Off unless a
+// reCAPTCHA Enterprise site key is set at build time (VITE_APPCHECK_SITE_KEY).
+// Turn on enforcement in the Firebase console only after the app with the key
+// has been live for a while — see AUDIT_AND_ROADMAP.md (App Check).
+const appCheckKey = import.meta.env.VITE_APPCHECK_SITE_KEY as string | undefined;
+const isNativeApp = !!(globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+if (appCheckKey && !isNativeApp && typeof window !== "undefined") {
+  try {
+    initializeAppCheck(app, {
+      provider: new ReCaptchaEnterpriseProvider(appCheckKey),
+      isTokenAutoRefreshEnabled: true,
+    });
+  } catch (err) {
+    console.warn("[app-check] not started", err);
+  }
+}
 
 export const auth = getAuth(app);
 
