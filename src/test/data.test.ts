@@ -452,3 +452,30 @@ describe("tier order migration (Pro is the top tier)", () => {
     expect((await initSettings()).shopType).toBe("advanced");
   });
 });
+
+describe("forgotten app-lock PIN", () => {
+  it("removes the lock only after the waiting period, never the data", async () => {
+    const { requestLockReset, cancelLockReset, lockResetRemainingMs, removeAppLock, LOCK_RESET_DELAY_MS } =
+      await import("@/lib/db");
+    await updateSettings({ pinEnabled: true, pinCode: "1234" });
+    await customer("Kept");
+    const s = await requestLockReset();
+    const t0 = Date.parse(s.lockResetRequestedAt!);
+    expect(lockResetRemainingMs(s, t0)).toBe(LOCK_RESET_DELAY_MS);
+    expect(lockResetRemainingMs(s, t0 + LOCK_RESET_DELAY_MS - 1)).toBe(1);
+    expect(lockResetRemainingMs(s, t0 + LOCK_RESET_DELAY_MS)).toBe(0);
+    // Clock moved back: the wait starts again instead of unlocking.
+    expect(lockResetRemainingMs(s, t0 - 3_600_000)).toBe(LOCK_RESET_DELAY_MS);
+    // A second request does not restart the clock.
+    expect((await requestLockReset()).lockResetRequestedAt).toBe(s.lockResetRequestedAt);
+    // The owner unlocking cancels it.
+    expect(await cancelLockReset()).toBe(true);
+    expect(await cancelLockReset()).toBe(false);
+    expect(lockResetRemainingMs(await initSettings())).toBeNull();
+
+    const after = await removeAppLock();
+    expect(after.pinEnabled).toBe(false);
+    expect(after.pinCode).toBe("");
+    expect((await db.customers.toArray()).some((c) => c.name === "Kept")).toBe(true);
+  });
+});

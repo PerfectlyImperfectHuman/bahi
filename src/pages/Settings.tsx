@@ -35,6 +35,7 @@ import { PinNumpad, PinDots } from "@/pages/PinLock";
 import { cn, todayLocal, daysAgo } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { AccountModal } from "@/components/AccountModal";
+import { AccountSecurity } from "@/components/AccountSecurity";
 import { toast } from "sonner";
 import { useT, useLanguage } from "@/contexts/LanguageContext";
 import { useMode } from "@/contexts/ModeContext";
@@ -263,7 +264,7 @@ export default function SettingsPage() {
       toast.error(t("pin_mismatch"));
       return;
     }
-    void updateSettings({ pinCode: b }).then((next) => {
+    void updateSettings({ pinCode: b, lockResetRequestedAt: undefined }).then((next) => {
       setSettings((s) => (s ? { ...s, pinCode: next.pinCode } : s));
       toast.success(t("pin_ready_save"));
     });
@@ -284,6 +285,20 @@ export default function SettingsPage() {
     });
   }, []);
 
+  // While the lock is on, changing or disabling it needs the current PIN —
+  // otherwise anyone holding an unlocked phone could switch it off.
+  const [lockVerified, setLockVerified] = useState(false);
+  const [verifyInput, setVerifyInput] = useState("");
+  const lockActive = !!settings?.pinEnabled && /^\d{4}$/.test(settings?.pinCode ?? "");
+  const lockUnlocked = !lockActive || lockVerified;
+  const verifyDigit = (d: string) => {
+    const next = (verifyInput + d).slice(0, 4);
+    if (next.length < 4) return setVerifyInput(next);
+    setVerifyInput("");
+    if (next === settings?.pinCode) setLockVerified(true);
+    else toast.error(t("pin_wrong"));
+  };
+
   async function togglePinLock() {
     if (!settings) return;
     const next = !settings.pinEnabled;
@@ -291,8 +306,10 @@ export default function SettingsPage() {
       toast.error(t("pin_enable_needs_pin"));
       return;
     }
+    if (!next && !lockUnlocked) return;
     setSettings((s) => (s ? { ...s, pinEnabled: next } : s));
     await updateSettings({ pinEnabled: next });
+    if (!next) setLockVerified(false);
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -696,6 +713,15 @@ export default function SettingsPage() {
           title={t("pin_section_title")}
           subtitle={t("pin_section_desc")}
         />
+        {!lockUnlocked ? (
+          <div className="space-y-3">
+            <p className="text-xs text-muted-foreground text-center">
+              Lock badalne ya band karne ke liye pehle maujooda PIN darj karein
+            </p>
+            <PinDots filled={verifyInput.length} />
+            <PinNumpad onDigit={verifyDigit} onBackspace={() => setVerifyInput((v) => v.slice(0, -1))} />
+          </div>
+        ) : (
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-muted/20 px-4 py-3">
             <div className="min-w-0">
@@ -740,6 +766,7 @@ export default function SettingsPage() {
             <PinNumpad onDigit={pinPadDigit} onBackspace={pinPadBack} />
           </div>
         </div>
+        )}
       </div>
 
       {/* ── Cloud Backup ── */}
@@ -891,6 +918,8 @@ export default function SettingsPage() {
                 {t("sign_out_remove")}
               </button>
             </div>
+
+            <AccountSecurity />
 
             {legacyBackup && (
               <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">

@@ -18,6 +18,9 @@ import {
   signInWithPhonePin,
   resetPinWithRecoveryCode,
   hasLocalAccount,
+  isValidSignInPin,
+  isValidNewPin,
+  NEW_PIN_LENGTH,
   formatPakistaniPhone,
   signOutAccount,
 } from "@/lib/authService";
@@ -70,16 +73,17 @@ function PinInput({
         <input
           type={show ? "text" : "password"}
           inputMode="numeric"
-          maxLength={4}
+          autoComplete="off"
+          maxLength={6}
           value={value}
           onChange={(e) =>
-            onChange(e.target.value.replace(/\D/g, "").slice(0, 4))
+            onChange(e.target.value.replace(/\D/g, "").slice(0, 6))
           }
           onKeyDown={(e) => {
-            if (e.key === "Enter" && value.length === 4 && onEnter) onEnter();
+            if (e.key === "Enter" && onEnter) onEnter();
           }}
           disabled={disabled}
-          placeholder="••••"
+          placeholder="••••••"
           className="w-full px-4 py-3.5 rounded-xl border border-input bg-background text-foreground text-xl font-mono tracking-[0.5em] text-center focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition disabled:opacity-50"
         />
         <button
@@ -108,7 +112,7 @@ function RecoveryCodeBox({
       <p className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider">
         Recovery Code
       </p>
-      <p className="text-2xl font-mono font-bold text-primary tracking-widest select-all">
+      <p className="text-lg sm:text-xl font-mono font-bold text-primary tracking-wider select-all break-all">
         {code}
       </p>
       <button
@@ -148,10 +152,14 @@ export function AccountModal({ onSuccess, onClose }: AccountModalProps) {
   }
 
   function copyCode() {
-    navigator.clipboard.writeText(recoveryCode).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
+    navigator.clipboard
+      .writeText(recoveryCode)
+      .then(() => {
+        setCopied(true);
+        toast.success("Code copy ho gaya");
+        setTimeout(() => setCopied(false), 2000);
+      })
+      .catch(() => toast.error("Copy nahi hua — code likh lein ya screenshot lein"));
   }
 
   /**
@@ -193,8 +201,9 @@ export function AccountModal({ onSuccess, onClose }: AccountModalProps) {
   // ── Sign-in with PIN ─────────────────────────────────────────────────────────
 
   async function handlePinSignIn() {
-    if (pin.length !== 4) {
-      toast.error("4-digit PIN darj karein");
+    if (busy) return;
+    if (!isValidSignInPin(pin)) {
+      toast.error("Apna 4 ya 6 digit PIN darj karein");
       return;
     }
     setBusy(true);
@@ -228,8 +237,9 @@ export function AccountModal({ onSuccess, onClose }: AccountModalProps) {
   // ── Sign-up ──────────────────────────────────────────────────────────────────
 
   async function handleSignUp() {
-    if (pin.length !== 4) {
-      toast.error("4-digit PIN set karein");
+    if (busy) return;
+    if (!isValidNewPin(pin)) {
+      toast.error(`${NEW_PIN_LENGTH}-digit PIN set karein`);
       return;
     }
     if (pin !== confirmPin) {
@@ -239,7 +249,11 @@ export function AccountModal({ onSuccess, onClose }: AccountModalProps) {
     }
     setBusy(true);
     try {
-      const { user, recoveryCode: rc } = await registerWithPhonePin(phone, pin);
+      const { user, recoveryCode: rc, recoverySaved } = await registerWithPhonePin(phone, pin);
+      if (!recoverySaved)
+        toast.warning("Recovery code abhi cloud par save nahi hua — internet aate hi khud ho jayega.", {
+          duration: 8000,
+        });
       // Sync is linked after the user confirms the recovery code.
       setRecoveryCode(rc);
       setSignedInUser(user);
@@ -283,12 +297,13 @@ export function AccountModal({ onSuccess, onClose }: AccountModalProps) {
   // User enters: RC + new PIN (both on one screen)
 
   async function handlePinReset() {
+    if (busy) return;
     if (!recoveryInput.trim()) {
       toast.error("Recovery code darj karein");
       return;
     }
-    if (newPinForReset.length !== 4) {
-      toast.error("Naya 4-digit PIN darj karein");
+    if (!isValidNewPin(newPinForReset)) {
+      toast.error(`Naya ${NEW_PIN_LENGTH}-digit PIN darj karein`);
       return;
     }
     if (newPinForReset !== confirmNewPinForReset) {
@@ -313,10 +328,10 @@ export function AccountModal({ onSuccess, onClose }: AccountModalProps) {
         toast.error("Is number ka koi account nahi mila");
       } else if (code === "bahi/wrong-rc") {
         toast.error(
-          "Recovery code galat hai — bilkul sahi darj karein (BAHI-XXXX-XXXX)",
+          "Recovery code galat hai — bilkul waisa hi darj karein jaisa mila tha",
         );
       } else if (code === "bahi/bad-pin") {
-        toast.error("PIN sirf 4 digits ka hona chahiye");
+        toast.error(`PIN ${NEW_PIN_LENGTH} digits ka hona chahiye`);
       } else if (code === "auth/too-many-requests") {
         toast.error("Bohat zyada koshishen — thori dair baad try karein", { duration: 6000 });
       } else if (
@@ -348,7 +363,7 @@ export function AccountModal({ onSuccess, onClose }: AccountModalProps) {
     phone: "Phone number se cloud backup enable hoga",
     "pin-signin": phone || "is number ka PIN",
     choose: "Naya account banayein ya pehle waale se login karein",
-    "signup-pin": "4 digits — yaad rakhein ya likh lein",
+    "signup-pin": `${NEW_PIN_LENGTH} digits — yaad rakhein ya likh lein`,
     "show-recovery":
       "⚠️ Yeh code zaroori hai — phone kho jaaye toh isi se PIN reset hoga",
     "recovery-entry": "Recovery code + naya PIN ek saath set karein",
@@ -474,7 +489,7 @@ export function AccountModal({ onSuccess, onClose }: AccountModalProps) {
               />
               <button
                 onClick={handlePinSignIn}
-                disabled={busy || pin.length !== 4}
+                disabled={busy || !isValidSignInPin(pin)}
                 className="w-full flex items-center justify-center gap-2 py-3.5 bg-primary text-primary-foreground rounded-xl font-semibold text-sm hover:opacity-90 transition disabled:opacity-50"
               >
                 {busy ? (
@@ -573,7 +588,7 @@ export function AccountModal({ onSuccess, onClose }: AccountModalProps) {
               className="space-y-3"
             >
               <PinInput
-                label="Naya PIN banayein (4 digits)"
+                label={`Naya PIN banayein (${NEW_PIN_LENGTH} digits)`}
                 value={pin}
                 onChange={setPin}
                 disabled={busy}
@@ -587,7 +602,7 @@ export function AccountModal({ onSuccess, onClose }: AccountModalProps) {
               />
               <button
                 onClick={handleSignUp}
-                disabled={busy || pin.length !== 4 || confirmPin.length !== 4}
+                disabled={busy || !isValidNewPin(pin) || confirmPin.length !== NEW_PIN_LENGTH}
                 className="w-full flex items-center justify-center gap-2 py-3.5 bg-primary text-primary-foreground rounded-xl font-semibold text-sm hover:opacity-90 transition disabled:opacity-50"
               >
                 {busy ? (
@@ -667,12 +682,12 @@ export function AccountModal({ onSuccess, onClose }: AccountModalProps) {
             >
               <div>
                 <label className="text-xs font-semibold text-muted-foreground mb-1.5 block">
-                  Recovery Code (BAHI-XXXX-XXXX)
+                  Recovery Code
                 </label>
                 <input
                   type="text"
                   autoFocus
-                  placeholder="BAHI-XXXX-XXXX"
+                  placeholder="BAHI-XXXX-XXXX-XXXX-XXXX"
                   value={recoveryInput}
                   onChange={(e) =>
                     setRecoveryInput(e.target.value.toUpperCase())
@@ -681,7 +696,7 @@ export function AccountModal({ onSuccess, onClose }: AccountModalProps) {
                 />
               </div>
               <PinInput
-                label="Naya PIN set karein"
+                label={`Naya PIN set karein (${NEW_PIN_LENGTH} digits)`}
                 value={newPinForReset}
                 onChange={setNewPinForReset}
                 disabled={busy}
@@ -698,8 +713,8 @@ export function AccountModal({ onSuccess, onClose }: AccountModalProps) {
                 disabled={
                   busy ||
                   !recoveryInput.trim() ||
-                  newPinForReset.length !== 4 ||
-                  confirmNewPinForReset.length !== 4
+                  !isValidNewPin(newPinForReset) ||
+                  confirmNewPinForReset.length !== NEW_PIN_LENGTH
                 }
                 className="w-full flex items-center justify-center gap-2 py-3.5 bg-primary text-primary-foreground rounded-xl font-semibold text-sm hover:opacity-90 transition disabled:opacity-50"
               >

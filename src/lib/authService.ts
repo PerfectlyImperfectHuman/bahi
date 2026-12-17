@@ -7,25 +7,28 @@
  *   email    = {digits}@bahi.app          e.g. 03001234567@bahi.app
  *   password = PBKDF2(pin, salt=phone)    derived in-browser, never stored
  *
- * Recovery code (BAHI-XXXX-XXXX, 40 bits of crypto-random entropy):
- *   - Shown to user ONCE at registration
- *   - NEVER stored in plaintext anywhere
- *   - Firestore stores ONLY: AES-GCM(firebasePassword, key=PBKDF2(RC, 100k))
- *     The code is verified by decrypting (GCM authentication tag), so every
- *     guess costs 100k PBKDF2 rounds. (Older versions also stored an unsalted
- *     SHA-256 of the code, which is cheap to brute-force; it is no longer
- *     written and is deleted at the next sign-in.)
- *   - Encrypted password lets us re-auth during PIN reset without knowing old PIN
+ * Account PIN: 6 digits for new accounts (1,000,000 combinations). Accounts
+ * made by older versions have 4 digits; they keep working and are asked to
+ * upgrade (changeAccountPin). Firebase Auth checks the password server-side
+ * and rate-limits guesses.
+ *
+ * Recovery code v2: BAHI-XXXX-XXXX-XXXX-XXXX (16 symbols × 5 bits = 80 bits):
+ *   - Shown to the user ONCE; never stored in plaintext anywhere.
+ *   - Firestore stores ONLY AES-GCM(firebasePassword, key = PBKDF2(RC, 600k)).
+ *     The code is verified by decrypting (GCM tag). 80 bits makes offline
+ *     guessing impossible even though the encrypted blob is public.
+ *   - v1 codes (BAHI-XXXX-XXXX, 40 bits, 100k rounds) still work for reset;
+ *     signed-in users with a v1 code are asked to create a new one.
  *
  * PIN reset flow:
- *   phone + RC → verify hash → decrypt old Firebase pw → re-auth →
- *   set new PBKDF2(newPin) password → new RC → store new hash + encrypted pw
- *
- * The 4-digit PIN ALWAYS derives the Firebase password. RC is only for reset.
+ *   phone + RC → decrypt old Firebase pw → sign in → set new PBKDF2(newPin)
+ *   password → new RC → store new encrypted pw.
  */
 
 import {
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
   signInWithEmailAndPassword,
   updatePassword,
   signOut as fbSignOut,
@@ -49,6 +52,38 @@ export function normalisePhone(phone: string): string {
 
 function phoneToEmail(phone: string): string {
   return normalisePhone(phone) + "@bahi.app";
+}
+
+// ── PIN rules ─────────────────────────────────────────────────────────────────
+
+/** Length required for NEW account PINs (registration, reset, change). */
+export const NEW_PIN_LENGTH = 6;
+/** Sign-in accepts old 4-digit PINs as well as 6-digit ones. */
+export const isValidSignInPin = (pin: string) => /^(\d{4}|\d{6})$/.test(pin);
+export const isValidNewPin = (pin: string) => new RegExp(`^\\d{${NEW_PIN_LENGTH}}$`).test(pin);
+
+const PIN_LEN_KEY = "bahi_account_pin_len";
+/** Remember (on this device only) how long the account PIN is — for the upgrade prompt. */
+function rememberPinLength(phone: string, len: number) {
+  try {
+    const all = JSON.parse(localStorage.getItem(PIN_LEN_KEY) || "{}");
+    all[normalisePhone(phone)] = len;
+    localStorage.setItem(PIN_LEN_KEY, JSON.stringify(all));
+  } catch {
+    /* ignore */
+  }
+}
+export function accountPinLength(phone: string): number | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(PIN_LEN_KEY) || "{}")[normalisePhone(phone)];
+    return typeof v === "number" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function bahiError(code: string, message: string) {
+  return Object.assign(new Error(message), { code });
 }
 
 // ── PBKDF2 — PIN → Firebase password ─────────────────────────────────────────
@@ -82,19 +117,27 @@ async function deriveFirebasePassword(
 
 const RC_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no ambiguous I O 0 1
 
+/** Current recovery scheme: 16 symbols (80 bits), PBKDF2 600k. */
+export const RC_VERSION = 2;
+const RC_ITERATIONS: Record<number, number> = { 1: 100_000, 2: 600_000 };
+
 export function generateRecoveryCode(): string {
   // 32 symbols → 256 % 32 === 0, so `byte % 32` has no modulo bias.
-  const bytes = crypto.getRandomValues(new Uint8Array(8));
-  const chars = Array.from(bytes, (b) => RC_CHARS[b % RC_CHARS.length]);
-  return `BAHI-${chars.slice(0, 4).join("")}-${chars.slice(4).join("")}`;
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const chars = Array.from(bytes, (b) => RC_CHARS[b % RC_CHARS.length]).join("");
+  return `BAHI-${chars.match(/.{4}/g)!.join("-")}`;
 }
 
-/** Normalise user-typed recovery codes: "bahi abcd efgh" → "BAHI-ABCD-EFGH". */
+/**
+ * Normalise user-typed recovery codes: "bahi abcd efgh" → "BAHI-ABCD-EFGH",
+ * and 16-symbol codes to BAHI-XXXX-XXXX-XXXX-XXXX. Common look-alikes typed
+ * by mistake (O→0 is not in the alphabet) are left for the decrypt to reject.
+ */
 export function normaliseRecoveryCode(raw: string): string {
   const s = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
   const body = s.startsWith("BAHI") ? s.slice(4) : s;
-  if (body.length !== 8) return raw.toUpperCase().trim();
-  return `BAHI-${body.slice(0, 4)}-${body.slice(4)}`;
+  if (body.length !== 8 && body.length !== 16) return raw.toUpperCase().trim();
+  return `BAHI-${body.match(/.{4}/g)!.join("-")}`;
 }
 
 // ── SHA-256 hex ───────────────────────────────────────────────────────────────
@@ -111,7 +154,7 @@ async function sha256hex(text: string): Promise<string> {
 
 // ── AES-GCM encrypt / decrypt (RC as key) ────────────────────────────────────
 
-async function getRCKey(rc: string, phone: string): Promise<CryptoKey> {
+async function getRCKey(rc: string, phone: string, iterations: number): Promise<CryptoKey> {
   const enc = new TextEncoder();
   const km = await crypto.subtle.importKey(
     "raw",
@@ -124,7 +167,7 @@ async function getRCKey(rc: string, phone: string): Promise<CryptoKey> {
     {
       name: "PBKDF2",
       salt: enc.encode(normalisePhone(phone) + "_rc"),
-      iterations: 100_000,
+      iterations,
       hash: "SHA-256",
     },
     km,
@@ -139,7 +182,7 @@ async function encryptWithRC(
   rc: string,
   phone: string,
 ): Promise<string> {
-  const key = await getRCKey(rc, phone);
+  const key = await getRCKey(rc, phone, RC_ITERATIONS[RC_VERSION]);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const cipherBuf = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv },
@@ -156,8 +199,9 @@ async function decryptWithRC(
   b64: string,
   rc: string,
   phone: string,
+  iterations: number,
 ): Promise<string> {
-  const key = await getRCKey(rc, phone);
+  const key = await getRCKey(rc, phone, iterations);
   const buf = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   const plain = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv: buf.slice(0, 12) },
@@ -168,28 +212,76 @@ async function decryptWithRC(
 }
 
 // ── Firestore ─────────────────────────────────────────────────────────────────
-//  shops/{uid}/private/recovery  →  { encryptedPassword, phone, createdAt }
-//  recoveryLookup/{sha256(phone)} →  { uid }
+//  shops/{uid}/private/recovery  →  { encryptedPassword, v, createdAt }
+//    (readable without sign-in — the user forgot their PIN — so it holds no
+//     phone number and nothing usable without the 80-bit recovery code)
+//  recoveryLookup/{sha256(phone)} →  { uid }   (rules check the hash matches
+//    the writer's own sign-in number, so nobody can claim another number)
 
-async function saveRecovery(
-  uid: string,
-  phone: string,
-  rc: string,
-  firebasePassword: string,
-): Promise<void> {
+interface RecoveryPayload {
+  uid: string;
+  phoneHash: string;
+  doc: { encryptedPassword: string; v: number; createdAt: string };
+}
+
+async function buildRecovery(uid: string, phone: string, rc: string, password: string): Promise<RecoveryPayload> {
   const [encryptedPassword, phoneHash] = await Promise.all([
-    encryptWithRC(firebasePassword, rc, phone),
+    encryptWithRC(password, rc, phone),
     sha256hex(normalisePhone(phone)),
   ]);
+  return { uid, phoneHash, doc: { encryptedPassword, v: RC_VERSION, createdAt: new Date().toISOString() } };
+}
+
+async function uploadRecovery(p: RecoveryPayload): Promise<void> {
   await Promise.all([
-    // setDoc (no merge) also drops any legacy rcHash field.
-    setDoc(doc(firestore, "shops", uid, "private", "recovery"), {
-      encryptedPassword,
-      phone: normalisePhone(phone),
-      createdAt: new Date().toISOString(),
-    }),
-    setDoc(doc(firestore, "recoveryLookup", phoneHash), { uid }),
+    // setDoc without merge: replaces older fields (phone, rcHash).
+    setDoc(doc(firestore, "shops", p.uid, "private", "recovery"), p.doc),
+    setDoc(doc(firestore, "recoveryLookup", p.phoneHash), { uid: p.uid }),
   ]);
+}
+
+// If the upload fails (offline mid-signup), the encrypted record — which is
+// public by design and useless without the code — waits on this device and is
+// uploaded at the next start, so the code the user wrote down still works.
+const PENDING_RECOVERY_KEY = "bahi_pending_recovery";
+
+async function saveRecovery(uid: string, phone: string, rc: string, password: string): Promise<boolean> {
+  const payload = await buildRecovery(uid, phone, rc, password);
+  try {
+    await uploadRecovery(payload);
+    localStorage.removeItem(PENDING_RECOVERY_KEY);
+    return true;
+  } catch (err) {
+    console.warn("[auth] recovery upload deferred", err);
+    try {
+      localStorage.setItem(PENDING_RECOVERY_KEY, JSON.stringify(payload));
+    } catch {
+      /* storage full — the Settings warning will ask for a new code */
+    }
+    return false;
+  }
+}
+
+/** Upload a recovery record that could not be saved earlier (call when signed in). */
+export async function flushPendingRecovery(): Promise<void> {
+  const raw = localStorage.getItem(PENDING_RECOVERY_KEY);
+  if (!raw || !auth.currentUser) return;
+  try {
+    const p = JSON.parse(raw) as RecoveryPayload;
+    if (p.uid !== auth.currentUser.uid) return; // another account — keep it for that one
+    await uploadRecovery(p);
+    localStorage.removeItem(PENDING_RECOVERY_KEY);
+  } catch (err) {
+    console.warn("[auth] pending recovery upload failed", err);
+  }
+}
+
+/** Housekeeping after the signed-in user is known: finish uploads, drop legacy fields. */
+export async function accountMaintenance(): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+  await flushPendingRecovery();
+  await dropLegacyRcHash(user.uid);
 }
 
 async function getUidByPhone(phone: string): Promise<string | null> {
@@ -198,27 +290,32 @@ async function getUidByPhone(phone: string): Promise<string | null> {
   return snap.exists() ? (snap.data().uid as string) : null;
 }
 
-/** Remove the legacy fast hash of the recovery code (best-effort). */
+/** Remove the legacy fast hash of the recovery code and the plain phone (best-effort). */
 async function dropLegacyRcHash(uid: string): Promise<void> {
   try {
-    await updateDoc(doc(firestore, "shops", uid, "private", "recovery"), { rcHash: deleteField() });
+    await updateDoc(doc(firestore, "shops", uid, "private", "recovery"), {
+      rcHash: deleteField(),
+      phone: deleteField(),
+    });
   } catch {
     /* doc may not exist or rules may forbid — harmless */
   }
 }
 
-async function fetchRecovery(uid: string): Promise<{
-  encryptedPassword: string;
-  phone: string;
-} | null> {
-  const snap = await getDoc(
-    doc(firestore, "shops", uid, "private", "recovery"),
-  );
+async function fetchRecovery(uid: string): Promise<{ encryptedPassword: string; v: number } | null> {
+  const snap = await getDoc(doc(firestore, "shops", uid, "private", "recovery"));
   if (!snap.exists()) return null;
-  return snap.data() as {
-    encryptedPassword: string;
-    phone: string;
-  };
+  const d = snap.data();
+  if (typeof d.encryptedPassword !== "string") return null;
+  return { encryptedPassword: d.encryptedPassword, v: d.v === 2 ? 2 : 1 };
+}
+
+/** Recovery scheme version stored for the signed-in account (1 = old short code). */
+export async function getRecoveryVersion(): Promise<number | null> {
+  const user = auth.currentUser;
+  if (!user) return null;
+  const r = await fetchRecovery(user.uid);
+  return r ? r.v : 0;
 }
 
 // ── localStorage — which phones have been used on this device ─────────────────
@@ -263,9 +360,9 @@ function removeLocalAccount(phone: string): void {
 export async function registerWithPhonePin(
   phone: string,
   pin: string,
-): Promise<{ user: User; recoveryCode: string }> {
-  if (normalisePhone(phone).length !== 11) throw Object.assign(new Error("Invalid phone"), { code: "bahi/bad-phone" });
-  if (!/^\d{4}$/.test(pin)) throw Object.assign(new Error("PIN must be 4 digits"), { code: "bahi/bad-pin" });
+): Promise<{ user: User; recoveryCode: string; recoverySaved: boolean }> {
+  if (normalisePhone(phone).length !== 11) throw bahiError("bahi/bad-phone", "Invalid phone");
+  if (!isValidNewPin(pin)) throw bahiError("bahi/bad-pin", `PIN must be ${NEW_PIN_LENGTH} digits`);
   const firebasePassword = await deriveFirebasePassword(pin, phone);
   const rc = generateRecoveryCode();
 
@@ -275,10 +372,12 @@ export async function registerWithPhonePin(
     firebasePassword,
   );
 
-  await saveRecovery(user.uid, phone, rc, firebasePassword);
+  // The account exists now; from here on nothing may throw away the code.
   addLocalAccount(phone);
+  rememberPinLength(phone, pin.length);
+  const recoverySaved = await saveRecovery(user.uid, phone, rc, firebasePassword);
 
-  return { user, recoveryCode: rc };
+  return { user, recoveryCode: rc, recoverySaved };
 }
 
 /**
@@ -289,6 +388,7 @@ export async function signInWithPhonePin(
   phone: string,
   pin: string,
 ): Promise<User> {
+  if (!isValidSignInPin(pin)) throw bahiError("bahi/bad-pin", "PIN must be 4 or 6 digits");
   const firebasePassword = await deriveFirebasePassword(pin, phone);
   const { user } = await signInWithEmailAndPassword(
     auth,
@@ -296,8 +396,82 @@ export async function signInWithPhonePin(
     firebasePassword,
   );
   addLocalAccount(phone);
-  void dropLegacyRcHash(user.uid);
+  rememberPinLength(phone, pin.length);
+  void accountMaintenance();
   return user;
+}
+
+/**
+ * Check the account PIN of the signed-in user without changing anything
+ * (used to unlock the app lock when its PIN is forgotten). Needs internet.
+ */
+export async function verifyAccountPin(pin: string): Promise<boolean> {
+  const user = auth.currentUser;
+  const phone = user?.email?.split("@")[0];
+  if (!user || !phone) throw bahiError("bahi/not-signed-in", "Not signed in");
+  if (!isValidSignInPin(pin)) return false;
+  try {
+    await reauthenticateWithCredential(
+      user,
+      EmailAuthProvider.credential(phoneToEmail(phone), await deriveFirebasePassword(pin, phone)),
+    );
+    return true;
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code ?? "";
+    if (code === "auth/invalid-credential" || code === "auth/wrong-password") return false;
+    throw err;
+  }
+}
+
+/**
+ * Change the account PIN (also used to upgrade a 4-digit PIN to 6 digits).
+ * The recovery code is tied to the password, so a NEW recovery code is
+ * issued — the caller must show it once.
+ */
+export async function changeAccountPin(
+  currentPin: string,
+  newPin: string,
+): Promise<{ newRecoveryCode: string }> {
+  const user = auth.currentUser;
+  const phone = user?.email?.split("@")[0];
+  if (!user || !phone) throw bahiError("bahi/not-signed-in", "Not signed in");
+  if (!isValidNewPin(newPin)) throw bahiError("bahi/bad-pin", `PIN must be ${NEW_PIN_LENGTH} digits`);
+  if (!(await verifyAccountPin(currentPin))) throw bahiError("bahi/wrong-pin", "Wrong PIN");
+  const newPassword = await deriveFirebasePassword(newPin, phone);
+  const rc = generateRecoveryCode();
+  await updatePassword(user, newPassword);
+  rememberPinLength(phone, newPin.length);
+  // If offline now, the new record is uploaded at the next start.
+  await saveRecovery(user.uid, phone, rc, newPassword);
+  return { newRecoveryCode: rc };
+}
+
+/**
+ * Issue a new (v2, 80-bit) recovery code for the signed-in account. The
+ * account PIN is needed because the code encrypts the account password.
+ */
+export async function regenerateRecoveryCode(pin: string): Promise<{ newRecoveryCode: string }> {
+  const user = auth.currentUser;
+  const phone = user?.email?.split("@")[0];
+  if (!user || !phone) throw bahiError("bahi/not-signed-in", "Not signed in");
+  if (!(await verifyAccountPin(pin))) throw bahiError("bahi/wrong-pin", "Wrong PIN");
+  const rc = generateRecoveryCode();
+  await saveRecovery(user.uid, phone, rc, await deriveFirebasePassword(pin, phone));
+  return { newRecoveryCode: rc };
+}
+
+/** Resolves once Firebase has restored the saved sign-in (works offline). */
+export async function waitForAuthReady(): Promise<void> {
+  try {
+    await auth.authStateReady();
+  } catch {
+    /* ignore — treated as signed out */
+  }
+}
+
+/** The phone number (digits) of the signed-in account, if any. */
+export function currentAccountPhone(): string | null {
+  return auth.currentUser?.email?.split("@")[0] ?? null;
 }
 
 /**
@@ -310,8 +484,7 @@ export async function resetPinWithRecoveryCode(
   newPin: string,
 ): Promise<{ user: User; newRecoveryCode: string }> {
   const rc = normaliseRecoveryCode(recoveryCode);
-  if (!/^\d{4}$/.test(newPin))
-    throw Object.assign(new Error("PIN must be 4 digits"), { code: "bahi/bad-pin" });
+  if (!isValidNewPin(newPin)) throw bahiError("bahi/bad-pin", `PIN must be ${NEW_PIN_LENGTH} digits`);
 
   const uid = await getUidByPhone(phone);
   if (!uid)
@@ -328,7 +501,7 @@ export async function resetPinWithRecoveryCode(
   // Verify the code by decrypting: AES-GCM fails authentication on a wrong key.
   let oldPassword: string;
   try {
-    oldPassword = await decryptWithRC(recovery.encryptedPassword, rc, phone);
+    oldPassword = await decryptWithRC(recovery.encryptedPassword, rc, phone, RC_ITERATIONS[recovery.v]);
   } catch {
     throw Object.assign(new Error("Recovery code galat hai"), {
       code: "bahi/wrong-rc",
@@ -349,6 +522,7 @@ export async function resetPinWithRecoveryCode(
   await updatePassword(user, newFirebasePassword);
   await saveRecovery(uid, phone, newRC, newFirebasePassword);
   addLocalAccount(phone);
+  rememberPinLength(phone, newPin.length);
 
   return { user, newRecoveryCode: newRC };
 }

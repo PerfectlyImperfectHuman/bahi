@@ -158,7 +158,12 @@ async function markFailed(item: SyncQueueItem, e: unknown): Promise<void> {
 async function sendBatch(uid: string, items: SyncQueueItem[]): Promise<void> {
   const batch = writeBatch(firestore);
   for (const item of items) {
-    batch.set(doc(firestore, "users", uid, item.table, item.recordId), toFirestoreDoc(item));
+    const ref = doc(firestore, "users", uid, item.table, item.recordId);
+    // A delete only flips the flag (merge): the record's data stays in the
+    // cloud, so a mistaken or malicious delete can always be undone. The
+    // security rules refuse a "delete" that also changes the data.
+    if (item.op === "delete") batch.set(ref, toFirestoreDoc(item), { merge: true });
+    else batch.set(ref, toFirestoreDoc(item));
   }
   await batch.commit();
 }

@@ -76,3 +76,40 @@ export async function updateSettings(updates: Partial<Settings>): Promise<Settin
   return next;
 }
 
+
+// ── Forgotten app-lock PIN ────────────────────────────────────────────────────
+// The lock protects against casual snooping; forgetting its PIN must never
+// cost the shop its data. Without a cloud account to prove ownership, the
+// lock can be removed after a waiting period. Unlocking with the right PIN
+// in the meantime cancels the request, so the owner notices misuse.
+
+export const LOCK_RESET_DELAY_MS = 48 * 60 * 60 * 1000;
+
+export async function requestLockReset(): Promise<Settings> {
+  const s = await initSettings();
+  if (s.lockResetRequestedAt) return s;
+  return updateSettings({ lockResetRequestedAt: new Date().toISOString() });
+}
+
+/** Cancel a pending reset. Returns true if one was pending. */
+export async function cancelLockReset(): Promise<boolean> {
+  const s = await initSettings();
+  if (!s.lockResetRequestedAt) return false;
+  await updateSettings({ lockResetRequestedAt: undefined });
+  return true;
+}
+
+/** Milliseconds until the lock may be removed (0 = now), or null if no request. */
+export function lockResetRemainingMs(s: Pick<Settings, "lockResetRequestedAt">, now = Date.now()): number | null {
+  if (!s.lockResetRequestedAt) return null;
+  const at = Date.parse(s.lockResetRequestedAt);
+  if (!Number.isFinite(at)) return 0;
+  // A request "from the future" means the clock was moved back — restart it.
+  if (at > now + 60_000) return LOCK_RESET_DELAY_MS;
+  return Math.max(0, at + LOCK_RESET_DELAY_MS - now);
+}
+
+/** Turn the app lock off (after the waiting period or an account-PIN check). */
+export async function removeAppLock(): Promise<Settings> {
+  return updateSettings({ pinEnabled: false, pinCode: "", lockResetRequestedAt: undefined });
+}

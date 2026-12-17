@@ -18,7 +18,7 @@ import type { Settings } from "./types";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { requestNotificationPermission, checkAndNotifyLowStock } from "./lib/notifications";
 import { startSync } from "./lib/syncService";
-import { onAuthChange, signOutAccount } from "./lib/authService";
+import { onAuthChange, signOutAccount, accountMaintenance } from "./lib/authService";
 
 // Pro / Advanced screens are loaded on demand so Simple-mode phones start faster
 // (Reports pulls in the charting library).
@@ -76,6 +76,7 @@ export default function App() {
   // Cloud sync follows the auth state.
   useEffect(() => {
     const unsubAuth = onAuthChange((user) => {
+      if (user) void accountMaintenance().catch(() => {});
       startSync(user).catch(async (err) => {
         if (err instanceof AccountMismatchError) {
           // This device holds another account's shop data. Never mix them.

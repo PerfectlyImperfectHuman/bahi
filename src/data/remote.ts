@@ -74,11 +74,11 @@ export async function applyRemoteDocs(
       const local = (await tbl.get(d.id)) as Record<string, unknown> | undefined;
       if (d.deleted) {
         if (!local) continue;
-        if (mode === "full") {
-          await addTrash(TRASH_KIND[table], `${labelOf(local)} (deleted on another device)`, [
-            { table, data: local },
-          ]);
-        }
+        // Never erase silently: a record deleted on another device goes to
+        // this device's Recycle Bin too, so it can be restored from here.
+        await addTrash(TRASH_KIND[table], `${labelOf(local)} (deleted on another device)`, [
+          { table, data: local },
+        ]);
         await tbl.delete(d.id);
         result.deleted++;
         continue;

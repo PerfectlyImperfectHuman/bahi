@@ -132,6 +132,8 @@ export interface Settings {
    * 2 = current order (simple < advanced < pro). See migrateModeScheme().
    */
   modeScheme?: number;
+  /** ISO time a "forgot app-lock PIN" reset was requested (see LOCK_RESET_DELAY_MS). */
+  lockResetRequestedAt?: string;
 }
 
 export type KistFrequency = "weekly" | "biweekly" | "monthly";

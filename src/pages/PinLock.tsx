@@ -1,9 +1,22 @@
 import { useState, useCallback, useEffect } from "react";
-import { Lock, Delete } from "lucide-react";
+import { Lock, Delete, KeyRound, Clock, RefreshCw } from "lucide-react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { cn } from "@/lib/utils";
+import {
+  initSettings,
+  requestLockReset,
+  cancelLockReset,
+  lockResetRemainingMs,
+  removeAppLock,
+} from "@/lib/db";
+import {
+  waitForAuthReady,
+  currentAccountPhone,
+  verifyAccountPin,
+  isValidSignInPin,
+} from "@/lib/authService";
 
 const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"] as const;
 
@@ -109,11 +122,79 @@ export default function PinLock({ expectedPin, onSuccess }: PinLockProps) {
     return () => window.clearInterval(id);
   }, [lockedUntil]);
 
+  // ── Forgot PIN ────────────────────────────────────────────────────────────
+  const [forgot, setForgot] = useState(false);
+  const [accountPhone, setAccountPhone] = useState<string | null>(null);
+  const [resetRemaining, setResetRemaining] = useState<number | null>(null);
+  const [accountPin, setAccountPin] = useState("");
+  const [checking, setChecking] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    void waitForAuthReady().then(() => alive && setAccountPhone(currentAccountPhone()));
+    void initSettings().then((s) => alive && setResetRemaining(lockResetRemainingMs(s)));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Keep the waiting-period countdown fresh while the screen is open.
+  useEffect(() => {
+    if (resetRemaining === null || resetRemaining === 0) return;
+    const id = window.setInterval(() => {
+      void initSettings().then((s) => setResetRemaining(lockResetRemainingMs(s)));
+    }, 30_000);
+    return () => window.clearInterval(id);
+  }, [resetRemaining]);
+
+  const unlockAfterRemoval = async (message: string) => {
+    await removeAppLock();
+    writeAttempts({ fails: 0, lockedUntil: 0 });
+    toast.success(message, { duration: 8000 });
+    onSuccess();
+  };
+
+  const handleAccountUnlock = async () => {
+    if (checking || !isValidSignInPin(accountPin)) return;
+    setChecking(true);
+    try {
+      if (await verifyAccountPin(accountPin)) {
+        await unlockAfterRemoval("Lock hata diya gaya. Settings mein naya lock PIN set kar lein.");
+      } else {
+        toast.error("Account PIN galat hai");
+        setAccountPin("");
+      }
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code ?? "";
+      toast.error(
+        code === "auth/network-request-failed"
+          ? "Internet chahiye — connection check karein"
+          : code === "auth/too-many-requests"
+            ? "Bohat zyada koshishen — thori dair baad try karein"
+            : "Check nahi ho saka — dobara try karein",
+      );
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const handleRequestReset = async () => {
+    const s = await requestLockReset();
+    setResetRemaining(lockResetRemainingMs(s));
+    toast.success("Request darj ho gayi. 48 ghante baad yahan se lock hata sakenge.");
+  };
+
   const tryComplete = useCallback(
     (next: string) => {
       if (next.length < 4) return;
       if (next === expectedPin) {
         writeAttempts({ fails: 0, lockedUntil: 0 });
+        void cancelLockReset().then((wasPending) => {
+          if (wasPending)
+            toast.warning("Kisi ne is phone par lock reset ki request ki thi — woh cancel kar di gayi.", {
+              duration: 10_000,
+            });
+        });
         onSuccess();
         return;
       }
@@ -164,8 +245,99 @@ export default function PinLock({ expectedPin, onSuccess }: PinLockProps) {
           </p>
         </div>
 
-        <PinDots filled={pin.length} />
-        <PinNumpad onDigit={onDigit} onBackspace={onBackspace} />
+        {!forgot ? (
+          <>
+            <PinDots filled={pin.length} />
+            <PinNumpad onDigit={onDigit} onBackspace={onBackspace} />
+            <button
+              type="button"
+              onClick={() => setForgot(true)}
+              className="text-xs text-muted-foreground hover:text-primary transition"
+            >
+              PIN bhool gaye?
+            </button>
+          </>
+        ) : (
+          <div className="w-full space-y-4">
+            <p className="text-xs text-center text-muted-foreground">
+              Fikr na karein — aapka data delete nahi hoga.
+            </p>
+
+            {accountPhone && (
+              <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+                <div className="flex items-center gap-2 text-sm font-semibold text-card-foreground">
+                  <KeyRound className="w-4 h-4 text-primary" /> Cloud account PIN se kholein
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {accountPhone} ka account PIN darj karein (internet chahiye).
+                </p>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={6}
+                  value={accountPin}
+                  onChange={(e) => setAccountPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  onKeyDown={(e) => e.key === "Enter" && void handleAccountUnlock()}
+                  placeholder="••••••"
+                  className="w-full px-4 py-3 rounded-xl border border-input bg-background text-foreground text-lg font-mono tracking-[0.4em] text-center focus:outline-none focus:ring-2 focus:ring-primary/40"
+                />
+                <button
+                  type="button"
+                  disabled={checking || !isValidSignInPin(accountPin)}
+                  onClick={() => void handleAccountUnlock()}
+                  className="w-full flex items-center justify-center gap-2 py-3 bg-primary text-primary-foreground rounded-xl font-semibold text-sm disabled:opacity-50"
+                >
+                  {checking ? <RefreshCw className="w-4 h-4 animate-spin" /> : "Kholein"}
+                </button>
+              </div>
+            )}
+
+            <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+              <div className="flex items-center gap-2 text-sm font-semibold text-card-foreground">
+                <Clock className="w-4 h-4 text-primary" /> 48 ghante baad lock hatayein
+              </div>
+              {resetRemaining === null ? (
+                <>
+                  <p className="text-xs text-muted-foreground">
+                    Request ke 48 ghante baad yahan &quot;Lock hatayein&quot; ka button aa jayega. Agar is
+                    dauran sahi PIN daala gaya toh request khud cancel ho jayegi.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void handleRequestReset()}
+                    className="w-full py-3 rounded-xl border border-border text-sm font-semibold hover:bg-muted"
+                  >
+                    Request karein
+                  </button>
+                </>
+              ) : resetRemaining > 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Request darj hai. Lock {Math.ceil(resetRemaining / 3_600_000)} ghante baad hataya ja
+                  sakega.
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void unlockAfterRemoval("Lock hata diya gaya. Settings mein naya lock PIN set kar lein.")
+                  }
+                  className="w-full py-3 rounded-xl bg-primary text-primary-foreground text-sm font-semibold"
+                >
+                  Lock hatayein
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setForgot(false)}
+              className="w-full text-xs text-muted-foreground hover:text-foreground transition"
+            >
+              ← PIN darj karein
+            </button>
+          </div>
+        )}
       </motion.div>
     </div>
   );
