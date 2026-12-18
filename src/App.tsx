@@ -9,8 +9,8 @@ import { ModeProvider } from "./contexts/ModeContext";
 import type { Settings } from "./types";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { requestNotificationPermission, checkAndNotifyLowStock } from "./lib/notifications";
-import { startSync } from "./lib/syncService";
-import { onAuthChange, signOutAccount, accountMaintenance } from "./lib/authService";
+import { loadCloud } from "./lib/cloud";
+import { translate } from "./lib/tr";
 import AppShell from "./shell/AppShell";
 import { Need } from "./shell/Need";
 import KhataHome from "./screens/khata/KhataHome";
@@ -19,11 +19,35 @@ import DayScreen from "./screens/day/DayScreen";
 
 // Screens beyond Simple are loaded on demand so Simple phones start faster
 // (the scanner, charts and settings pages are not in the first download).
-const ItemsHome = lazy(() => import("./screens/items/ItemsHome"));
-const BillScreen = lazy(() => import("./screens/bill/BillScreen"));
-const MoreRoutes = lazy(() => import("./screens/more/MoreRoutes"));
-const Reports = lazy(() => import("./screens/reports/ReportsScreen"));
-const Cheques = lazy(() => import("./screens/cheques/ChequesScreen"));
+const ItemsHome = lazy(() => retryImport(() => import("./screens/items/ItemsHome")));
+const BillScreen = lazy(() => retryImport(() => import("./screens/bill/BillScreen")));
+const MoreRoutes = lazy(() => retryImport(() => import("./screens/more/MoreRoutes")));
+const Reports = lazy(() => retryImport(() => import("./screens/reports/ReportsScreen")));
+const Cheques = lazy(() => retryImport(() => import("./screens/cheques/ChequesScreen")));
+
+/**
+ * A tab left open across an update may ask for a screen file that no longer
+ * exists. Retry once, then reload into the new version (at most once a minute,
+ * so a real outage can't cause a reload loop).
+ */
+async function retryImport<T>(load: () => Promise<T>): Promise<T> {
+  try {
+    return await load();
+  } catch {
+    await new Promise((r) => setTimeout(r, 400));
+    try {
+      return await load();
+    } catch (err) {
+      const last = Number(sessionStorage.getItem("bahi_chunk_reload") || 0);
+      if (Date.now() - last > 60_000) {
+        sessionStorage.setItem("bahi_chunk_reload", String(Date.now()));
+        window.location.reload();
+        return new Promise<T>(() => {});
+      }
+      throw err;
+    }
+  }
+}
 
 /** Old links (bookmarks, notifications, the previous app) land on the new screens. */
 function OldParty({ kind }: { kind: "c" | "s" }) {
@@ -83,23 +107,34 @@ export default function App() {
   }, []);
 
   // Cloud sync follows the auth state.
+  // Firebase is downloaded once the first screen is up (it never delays it).
   useEffect(() => {
-    const unsubAuth = onAuthChange((user) => {
-      if (user) void accountMaintenance().catch(() => {});
-      startSync(user).catch(async (err) => {
-        if (err instanceof AccountMismatchError) {
-          // This device holds another account's shop data. Never mix them.
-          await signOutAccount().catch(() => {});
-          toast.error(
-            "Is phone par kisi aur account ka data hai. Pehle Settings se backup lein, phir data hata kar sign in karein.",
-            { id: "account-mismatch", duration: 10_000 },
-          );
-        } else {
-          console.error("[sync] start failed", err);
-        }
+    let unsubAuth: (() => void) | null = null;
+    let stopped = false;
+    const start = () =>
+      void loadCloud().then((cloud) => {
+        if (stopped) return;
+        unsubAuth = cloud.onAuthChange((user) => {
+          if (user) void cloud.accountMaintenance().catch(() => {});
+          cloud.startSync(user).catch(async (err) => {
+            if (err instanceof AccountMismatchError) {
+              // This device holds another account's shop data. Never mix them.
+              await cloud.signOutAccount().catch(() => {});
+              const lang = document.documentElement.lang === "ur" ? "ur" : "en";
+              toast.error(translate(lang, "acc_err_mismatch"), { id: "account-mismatch", duration: 10_000 });
+            } else {
+              console.error("[sync] start failed", err);
+            }
+          });
+        });
       });
-    });
-    return () => unsubAuth();
+    const idle = (window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    if (idle) idle(start, { timeout: 2000 });
+    else setTimeout(start, 300);
+    return () => {
+      stopped = true;
+      unsubAuth?.();
+    };
   }, []);
 
   // Lock again after the app has been in the background for a while. Settings
@@ -140,22 +175,22 @@ export default function App() {
   const handlePinSuccess = () => setPhase("main");
 
   if (phase === "boot_error") {
+    // Settings (and so the chosen language) could not be read: show both languages.
     return (
       <div className="min-h-screen bg-background flex items-center justify-center p-6">
         <div className="max-w-sm text-center space-y-4">
-          <p className="text-lg font-semibold text-foreground">Bahi khul nahi saka</p>
-          <p className="text-sm text-muted-foreground">
-            Phone ki storage se data nahi parha ja saka. Aapka data mehfooz hai — app band
-            kar ke dobara kholein. Agar phir bhi na khule to phone ki storage check karein.
-          </p>
-          <p className="text-xs text-muted-foreground">
-            The app could not open its local database. Your data has not been changed.
-          </p>
+          <p className="text-lg font-semibold text-foreground">{translate("en", "boot_fail_title")}</p>
+          <p className="text-sm text-muted-foreground">{translate("en", "boot_fail_body")}</p>
+          <div dir="rtl" lang="ur" className="space-y-2">
+            <p className="text-lg font-semibold text-foreground">{translate("ur", "boot_fail_title")}</p>
+            <p className="text-sm text-muted-foreground">{translate("ur", "boot_fail_body")}</p>
+          </div>
           <button
+            type="button"
             onClick={() => window.location.reload()}
-            className="px-5 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-medium"
+            className="h-12 px-6 bg-primary text-primary-foreground rounded-xl text-base font-semibold"
           >
-            Dobara koshish karein
+            {translate("en", "try_again")} · {translate("ur", "try_again")}
           </button>
         </div>
       </div>

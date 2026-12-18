@@ -1,10 +1,10 @@
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Package, Plus, ScanLine, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { useTr } from "@/lib/tr";
 import { useProducts } from "@/hooks/useData";
 import { useHardwareScanner } from "@/lib/scan";
-import { cn, formatCurrency, roundMoney, sumMoney } from "@/lib/utils";
+import { byName, cn, formatCurrency, roundMoney, sumMoney } from "@/lib/utils";
 import { TopBar, IconButton } from "@/ui/TopBar";
 import { Chips } from "@/ui/Segmented";
 import { EmptyState } from "@/ui/List";
@@ -21,6 +21,7 @@ export default function ItemsHome() {
   const tr = useTr();
   const products = useProducts();
   const [query, setQuery] = useState("");
+  const searchText = useDeferredValue(query);
   const [filter, setFilter] = useState<Filter>("all");
   const [cat, setCat] = useState("");
   const [open, setOpen] = useState<Product | null>(null);
@@ -45,15 +46,15 @@ export default function ItemsHome() {
   }, [active]);
 
   const list = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = searchText.trim().toLowerCase();
     let src = filter === "hidden" ? all.filter((p) => p.isActive === false) : active;
     if (filter === "low") src = src.filter(isLow);
     if (filter === "out") src = src.filter(isOut);
     if (cat) src = src.filter((p) => p.category === cat);
     if (q) src = src.filter((p) => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q));
-    return [...src].sort((a, b) => a.name.localeCompare(b.name));
+    return [...src].sort((a, b) => byName(a.name, b.name));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products, query, filter, cat]);
+  }, [products, searchText, filter, cat]);
 
   function onCode(code: string) {
     const c = code.trim();
@@ -178,7 +179,7 @@ export default function ItemsHome() {
               const out = isOut(p);
               const low = isLow(p);
               return (
-                <li key={p.id}>
+                <li key={p.id} className="list-row">
                   <button
                     type="button"
                     onClick={() => setOpen(p)}

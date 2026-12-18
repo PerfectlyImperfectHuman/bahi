@@ -1,8 +1,13 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+// Urdu font, self-hosted (works offline, never blocks the first screen). Only
+// the Arabic-script subset: the browser downloads it only when Urdu is shown.
+import "@fontsource/noto-nastaliq-urdu/arabic-400.css";
+import "@fontsource/noto-nastaliq-urdu/arabic-700.css";
 import "./index.css";
 import { registerServiceWorker } from "./lib/registerSW";
+import { installNativeBackButton } from "./lib/nativeBack";
 import { db } from "./lib/db";
 import { installErrorLog } from "./lib/errorLog";
 
@@ -30,6 +35,7 @@ window.addEventListener("vite:preloadError", (event) => {
 
 // Registers sw-firebase-passthrough.js — handles caching + never intercepts Firebase
 registerServiceWorker();
+void installNativeBackButton();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

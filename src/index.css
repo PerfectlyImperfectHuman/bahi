@@ -222,3 +222,12 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Long lists (hundreds of customers or items): rows off screen skip layout
+   and paint until scrolled near. The size hint keeps the scrollbar steady. */
+@layer utilities {
+  .list-row {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 4.25rem;
+  }
+}

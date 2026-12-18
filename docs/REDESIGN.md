@@ -179,7 +179,7 @@ Researched against the leading khata and POS apps and current web APIs:
 
 ## How it was checked
 
-- 79 unit tests (calculator, barcode check digits, bill totals, register,
+- 94 unit tests (calculator, barcode check digits, bill totals, register,
   amount in words, opening dues, report periods and profit, slow payers),
   strict TypeScript, production build.
 - A browser run of every flow under the production CSP at 360 px, 412 px and
@@ -207,10 +207,81 @@ removal request. All text is in English and Urdu. `PinNumpad` and `PinDots`
 are shared with More → App lock. The first-run screen moved to
 `src/screens/start/`, so `src/pages` is gone.
 
+## Improvement pass (December 2026)
+
+Every screen, the data layer, sync and start-up were reviewed by three
+separate reviewers; what they found is fixed below.
+
+**Screens**
+- Roznamcha: opening and counted cash are now records (`dayCash` table, synced,
+  in backups) instead of browser storage. Plain sales and expenses can be
+  edited, deletes have Undo, past days can take entries, the galla shows a
+  negative amount clearly, and the next-day arrow stops at today.
+- Urdu everywhere: receipts, units (kg → کلو), validation errors, the crash
+  screen, the boot-error screen, the "update needed" banner (now with an Update
+  button) and the account-mismatch message.
+- Undo for a removed bill line and for a mistaken kist "mark paid".
+- Item form: the search text becomes the name (or barcode, if it is digits);
+  price 0 asks once; a same-name warning; stock out can't go below zero.
+- Warnings for a same-name or same-phone customer, a duplicate cheque number,
+  and an udhar entry that goes over the customer's limit.
+- Backup, Recycle bin and Account rebuilt on the UI kit. Sheets keep focus
+  while typing, Escape (and Android Back) closes only the top sheet.
+- Tap targets: chips, clear-search, close and delete buttons are 40–44 px;
+  bottom-bar labels are 12 px.
+- First run: detects an Urdu phone and links to "Restore your backup".
+
+**Data safety** (tests in `src/test/fixes.test.ts`)
+- A merge import no longer brings back records deleted on this phone.
+- Restoring a deleted kist or cheque payment can't pay twice; installments are
+  not restored without their plan.
+- Stock counts store the exact number (`StockAdjustment.setTo`), so two
+  phones counting the same shelf can't double the change. `delta` is still
+  written for older app versions.
+- An udhar bill and its paid-now part, and a new customer and their old
+  udhar, are each saved all-or-nothing.
+- Kist and cheque payments can't change amount.
+- Importing a backup without a shop level keeps this phone's level.
+- Safety copies before risky actions are kept apart from daily copies.
+- Sync: changes in a skipped cache snapshot are no longer lost; a change the
+  cloud keeps refusing no longer blocks that record forever.
+
+**Speed and offline**
+- Firebase (~470 KB) is no longer in the first download: it loads through
+  `src/lib/cloud.ts` after the first screen. Sync status lives in
+  `src/lib/syncStatus.ts` so screens can show it without Firebase.
+- The Urdu font is self-hosted (`@fontsource/noto-nastaliq-urdu`, Arabic
+  subset only) and no longer blocks the first paint; it downloads only when
+  Urdu text is on screen.
+- The service worker opens the saved app at once instead of waiting up to
+  3.5 s for the network, then offers "Reload" when a new version is ready. It
+  keeps the previous build's files so an open tab can still load screens, and
+  a missing screen file triggers one reload. Fonts and the scanner's 1 MB
+  WebAssembly are cached on first use, not pre-cached.
+- Long lists use `content-visibility`, a shared `Intl.Collator`, and deferred
+  search; the sync badge counts the outbox instead of reading it.
+- Inline splash in `index.html`, dark theme colour, manifest shortcuts point
+  at current screens.
+- Android: Back closes the scanner, dialog or sheet first, then goes back,
+  and on a main tab sends the app to the background (`@capacitor/app`). The
+  keyboard resizes the screen (`adjustResize`).
+
+**Needs doing outside the code**
+- Deploy the Firestore rules (they now allow the `dayCash` table):
+  `npx firebase-tools deploy --only firestore:rules`. Until then, day-cash
+  records from a signed-in shop will be refused by the cloud and stay queued
+  on the phone (no data is lost).
+
+**Known, not fixed**
+- A delete synced from another phone puts linked records (a payment and its
+  installment) into the bin as separate entries.
+- Deleting a very old entry (from before item lines had product ids) does not
+  return stock.
+- Conflicts are decided by each phone's clock.
+
 ## Still to do
 
-- Nothing from the redesign list. Still unchecked: the camera on a real phone
-  and the Android APK build.
+- Unchecked here: the camera on a real phone and the Android APK build.
 
 ## Visual direction
 

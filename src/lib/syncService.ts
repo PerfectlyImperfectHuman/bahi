@@ -35,6 +35,7 @@ import {
 import type { User } from "firebase/auth";
 import { needsUpdate, type AppConfig } from "./appVersion";
 import { logError } from "./errorLog";
+import { getSyncStatus, setSyncStatus } from "./syncStatus";
 export { SYNC_PROTOCOL } from "./appVersion";
 import { firestore } from "./firebase";
 import {
@@ -71,17 +72,10 @@ function getDeviceId(): string {
 }
 export const DEVICE_ID = getDeviceId();
 
-// ── Observable status for the UI ─────────────────────────────────────────────
+// ── Observable status for the UI (lives in syncStatus.ts) ────────────────────
 
-export type SyncPhase =
-  | "signed_out"
-  | "starting"
-  | "syncing"
-  | "synced"
-  | "offline"
-  | "error"
-  /** The cloud asks for a newer app: sync is paused, local data is untouched. */
-  | "update_required";
+export { getSyncStatus, subscribeSyncStatus, type SyncPhase, type SyncStatus } from "./syncStatus";
+const setStatus = setSyncStatus;
 
 // ── Minimum app version gate ─────────────────────────────────────────────────
 //
@@ -99,30 +93,6 @@ async function readAppConfig(): Promise<AppConfig | undefined> {
   } catch {
     return undefined;
   }
-}
-
-export interface SyncStatus {
-  phase: SyncPhase;
-  uid: string | null;
-  lastSyncedAt: number | null;
-  error: string | null;
-}
-
-let status: SyncStatus = { phase: "signed_out", uid: null, lastSyncedAt: null, error: null };
-const statusListeners = new Set<(s: SyncStatus) => void>();
-
-function setStatus(patch: Partial<SyncStatus>) {
-  status = { ...status, ...patch };
-  statusListeners.forEach((l) => l(status));
-}
-
-export function getSyncStatus(): SyncStatus {
-  return status;
-}
-
-export function subscribeSyncStatus(cb: (s: SyncStatus) => void): () => void {
-  statusListeners.add(cb);
-  return () => statusListeners.delete(cb);
 }
 
 // ── State ────────────────────────────────────────────────────────────────────
@@ -411,10 +381,10 @@ async function listenTable(uid: string, table: SyncableTable): Promise<void> {
         skippedCache = true;
         return;
       }
-      if (failedTables.delete(table) && failedTables.size === 0 && status.phase === "error") {
+      if (failedTables.delete(table) && failedTables.size === 0 && getSyncStatus().phase === "error") {
         setStatus({ phase: "synced", error: null, lastSyncedAt: Date.now() });
       }
-      if (status.phase === "starting") setStatus({ phase: "synced", lastSyncedAt: Date.now() });
+      if (getSyncStatus().phase === "starting") setStatus({ phase: "synced", lastSyncedAt: Date.now() });
       if (!reconciled) {
         reconciled = true;
         const all = snapshot.docs.filter((d) => !d.metadata.hasPendingWrites);
@@ -484,7 +454,7 @@ function setupGlobalTriggers() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") void flushOutbox();
     // An app updated in place (web) re-checks the gate when it comes back.
-    else if (status.phase === "update_required" && gatedUser) void startSync(gatedUser).catch(() => {});
+    else if (getSyncStatus().phase === "update_required" && gatedUser) void startSync(gatedUser).catch(() => {});
   });
   // Safety net: retry periodically while there are pending changes.
   setInterval(() => {
@@ -521,7 +491,7 @@ export function startSync(user: User | null): Promise<void> {
 
 let configUnsub: (() => void) | null = null;
 /** Read through a function so TypeScript doesn't narrow across awaits. */
-const gateClosed = () => status.phase === "update_required";
+const gateClosed = () => getSyncStatus().phase === "update_required";
 let gatedUser: User | null = null;
 
 function blockForUpdate(user: User, cfg: AppConfig | undefined) {
@@ -544,8 +514,8 @@ function watchAppConfig(user: User) {
     (snap) => {
       const cfg = snap.exists() ? (snap.data() as AppConfig) : undefined;
       if (needsUpdate(cfg)) {
-        if (status.phase !== "update_required") blockForUpdate(user, cfg);
-      } else if (status.phase === "update_required" && gatedUser?.uid === user.uid) {
+        if (getSyncStatus().phase !== "update_required") blockForUpdate(user, cfg);
+      } else if (getSyncStatus().phase === "update_required" && gatedUser?.uid === user.uid) {
         // Minimum lowered again (e.g. a mistaken bump): resume.
         gatedUser = null;
         void startSync(user).catch(() => {});

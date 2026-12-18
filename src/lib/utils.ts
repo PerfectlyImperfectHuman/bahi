@@ -240,3 +240,10 @@ export function downloadText(filename: string, text: string, mime = "application
   // Revoke later — revoking synchronously can cancel the download on some browsers.
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
+
+/**
+ * Name order for lists: one shared collator is many times faster than
+ * localeCompare on every comparison, and sorts "item 2" before "item 10".
+ */
+const nameCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+export const byName = (a: string, b: string) => nameCollator.compare(a, b);

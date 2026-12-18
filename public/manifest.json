@@ -1,7 +1,7 @@
 {
   "name": "Bahi – Pakistan ka Digital Khata",
   "short_name": "Bahi",
-  "description": "Pakistan ka digital bahi khata. Udhar track karein, customers manage karein, daily closing karein.",
+  "description": "Digital khata for Pakistani shops: udhar, customers, bills and daily cash — works offline. پاکستانی دکانوں کا ڈیجیٹل کھاتہ۔",
   "start_url": "/",
   "id": "/",
   "scope": "/",
@@ -10,14 +10,66 @@
   "theme_color": "#0d9668",
   "orientation": "portrait",
   "icons": [
-    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
-    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
   ],
   "shortcuts": [
-    { "name": "New Udhar", "short_name": "Udhar", "url": "/new-transaction?type=credit", "icons": [{ "src": "/favicon.svg", "sizes": "any" }] },
-    { "name": "POS Sale",  "short_name": "Sale",  "url": "/sale",                        "icons": [{ "src": "/favicon.svg", "sizes": "any" }] },
-    { "name": "Daily Close","short_name": "Close", "url": "/daily-close",                "icons": [{ "src": "/favicon.svg", "sizes": "any" }] }
+    {
+      "name": "Udhar / Wapsi",
+      "short_name": "Khata",
+      "url": "/",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "New bill",
+      "short_name": "Bill",
+      "url": "/bill",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Roznamcha (today)",
+      "short_name": "Today",
+      "url": "/day",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
   ],
-  "categories": ["business", "finance", "productivity"]
+  "categories": [
+    "business",
+    "finance",
+    "productivity"
+  ]
 }

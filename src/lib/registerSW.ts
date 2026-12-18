@@ -9,6 +9,9 @@
  * Call this once from main.tsx BEFORE rendering the app.
  */
 
+import { toast } from "sonner";
+import { translate } from "./tr";
+
 function isCapacitor(): boolean {
   return (
     typeof window !== "undefined" &&
@@ -30,6 +33,17 @@ export function registerServiceWorker(): void {
   }
 
   if (!("serviceWorker" in navigator)) return;
+
+  // A new version was downloaded in the background: offer to switch now.
+  navigator.serviceWorker.addEventListener("message", (e) => {
+    if ((e.data as { type?: string } | null)?.type !== "bahi-update-ready") return;
+    const lang = document.documentElement.lang === "ur" ? "ur" : "en";
+    toast(translate(lang, "update_ready"), {
+      id: "bahi-update",
+      duration: Infinity,
+      action: { label: translate(lang, "reload"), onClick: () => window.location.reload() },
+    });
+  });
 
   // Register only in production (not dev hot-reload)
   if (import.meta.env.PROD) {

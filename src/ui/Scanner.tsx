@@ -244,7 +244,7 @@ function ScannerBody({
   }
 
   return (
-    <div className="fixed inset-0 z-[80] flex flex-col bg-black text-white" role="dialog" aria-modal="true" aria-label={title ?? tr("scan_title")}>
+    <div data-scanner="" className="fixed inset-0 z-[80] flex flex-col bg-black text-white" role="dialog" aria-modal="true" aria-label={title ?? tr("scan_title")}>
       {/* top bar */}
       <div className="relative z-10 flex items-center gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
         <button type="button" onClick={onClose} aria-label={tr("close")} className="grid h-11 w-11 place-items-center rounded-full bg-white/10 hover:bg-white/20">

@@ -1,9 +1,9 @@
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Plus, Search, Users, Truck, X } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useTr } from "@/lib/tr";
-import { cn, sumMoney } from "@/lib/utils";
+import { byName, cn, sumMoney } from "@/lib/utils";
 import { useCustomersWithBalance, useSettings, useSuppliersWithBalance } from "@/hooks/useData";
 import { Avatar } from "@/ui/Avatar";
 import { Money } from "@/ui/Money";
@@ -39,6 +39,8 @@ export default function KhataHome() {
   const [params, setParams] = useSearchParams();
   const kind: PartyKind = params.get("tab") === "suppliers" ? "s" : "c";
   const [query, setQuery] = useState("");
+  // Typing stays instant even with thousands of names: the list follows a beat later.
+  const searchText = useDeferredValue(query);
   const [sort, setSort] = useState<Sort>("balance");
   const [adding, setAdding] = useState(false);
   const today = useToday();
@@ -71,18 +73,18 @@ export default function KhataHome() {
             overLimit: false,
             promise: "",
           }));
-    const q = query.trim().toLowerCase();
+    const q = searchText.trim().toLowerCase();
     const digits = q.replace(/\D/g, "");
     const filtered = q
       ? src.filter((p) => p.name.toLowerCase().includes(q) || (digits.length >= 3 && p.phone.replace(/\D/g, "").includes(digits)))
       : src;
     const sorted = sort === "due" ? filtered.filter((p) => p.promise && p.promise <= today) : [...filtered];
     if (sort === "due") sorted.sort((a, b) => a.promise.localeCompare(b.promise));
-    else if (sort === "name") sorted.sort((a, b) => a.name.localeCompare(b.name));
+    else if (sort === "name") sorted.sort((a, b) => byName(a.name, b.name));
     else if (sort === "recent") sorted.sort((a, b) => (b.lastActivity ?? "").localeCompare(a.lastActivity ?? ""));
-    else sorted.sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name));
+    else sorted.sort((a, b) => b.balance - a.balance || byName(a.name, b.name));
     return sorted;
-  }, [kind, customers, suppliers, query, sort, today]);
+  }, [kind, customers, suppliers, searchText, sort, today]);
 
   const dueCount = useMemo(
     () => (customers ?? []).filter((c) => c.balance > 0 && c.promiseDate && c.promiseDate <= today).length,
@@ -198,7 +200,7 @@ export default function KhataHome() {
         ) : (
           <ul className="overflow-hidden rounded-2xl border border-border bg-card divide-y divide-border">
             {people.map((p) => (
-              <li key={p.id}>
+              <li key={p.id} className="list-row">
                 <Link
                   to={`/khata/${kind}/${p.id}`}
                   className="flex min-h-[4.25rem] items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50 active:bg-muted"

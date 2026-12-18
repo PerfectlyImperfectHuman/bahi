@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { ShieldAlert, X } from "lucide-react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/lib/db";
-import { onAuthChange } from "@/lib/authService";
+import { watchAuth } from "@/lib/cloud";
 import { daysAgo } from "@/lib/utils";
 import { useTr } from "@/lib/tr";
 
@@ -19,7 +19,7 @@ const BACKUP_STALE_DAYS = 7;
 export function DataSafetyNudge() {
   const tr = useTr();
   const [signedIn, setSignedIn] = useState<boolean | null>(null); // null = not known yet
-  useEffect(() => onAuthChange((u) => setSignedIn(!!u)), []);
+  useEffect(() => watchAuth((u) => setSignedIn(!!u)), []);
 
   const info = useLiveQuery(async () => {
     const [s, customers, txns] = await Promise.all([

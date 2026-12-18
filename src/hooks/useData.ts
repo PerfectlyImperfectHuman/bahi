@@ -13,7 +13,7 @@ import {
   supplierBalanceOf,
 } from "@/lib/db";
 import type { Customer, Product, Supplier, Transaction } from "@/types";
-import { getSyncStatus, subscribeSyncStatus, type SyncStatus } from "@/lib/syncService";
+import { getSyncStatus, subscribeSyncStatus, type SyncStatus } from "@/lib/syncStatus";
 
 /** Products with computed current stock. `undefined` while loading. */
 export function useProducts(): Product[] | undefined {
@@ -92,8 +92,10 @@ export function useSyncStatus(): SyncStatus & { pending: number; stuck: number }
   const [status, setStatus] = useState<SyncStatus>(getSyncStatus());
   useEffect(() => subscribeSyncStatus(setStatus), []);
   const counts = useLiveQuery(async () => {
-    const all = await db.syncQueue.toArray();
-    return { pending: all.length, stuck: all.filter((i) => (i.retries ?? 0) >= 5).length };
+    // count() reads no record data; only a non-empty queue is scanned for stuck rows.
+    const pending = await db.syncQueue.count();
+    const stuck = pending ? await db.syncQueue.filter((i) => (i.retries ?? 0) >= 5).count() : 0;
+    return { pending, stuck };
   }, []);
   return { ...status, pending: counts?.pending ?? 0, stuck: counts?.stuck ?? 0 };
 }

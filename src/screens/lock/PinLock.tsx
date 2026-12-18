@@ -5,7 +5,7 @@ import { useTr } from "@/lib/tr";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/hooks/useData";
 import { initSettings, requestLockReset, cancelLockReset, lockResetRemainingMs, removeAppLock } from "@/lib/db";
-import { waitForAuthReady, currentAccountPhone, verifyAccountPin, isValidSignInPin } from "@/lib/authService";
+import { isValidSignInPin, loadCloud } from "@/lib/cloud";
 import { Button } from "@/ui/Button";
 import { inputClass } from "@/ui/Field";
 
@@ -124,7 +124,11 @@ export default function PinLock({ expectedPin, onSuccess }: { expectedPin: strin
 
   useEffect(() => {
     let alive = true;
-    void waitForAuthReady().then(() => alive && setAccountPhone(currentAccountPhone()));
+    // Firebase is loaded only now, when the shopkeeper has forgotten the PIN.
+    void loadCloud().then(async (m) => {
+      await m.waitForAuthReady();
+      if (alive) setAccountPhone(m.currentAccountPhone());
+    });
     void initSettings().then((s) => alive && setResetRemaining(lockResetRemainingMs(s)));
     return () => {
       alive = false;
@@ -151,7 +155,7 @@ export default function PinLock({ expectedPin, onSuccess }: { expectedPin: strin
     if (checking || !isValidSignInPin(accountPin)) return;
     setChecking(true);
     try {
-      if (await verifyAccountPin(accountPin)) {
+      if (await (await loadCloud()).verifyAccountPin(accountPin)) {
         await unlockAfterRemoval();
       } else {
         toast.error(tr("lock_acc_wrong"));

@@ -35,6 +35,7 @@ Sonner, React Router 7. Tests use Vitest and fake-indexeddb.
 - `trash.ts`: the Recycle Bin.
 - `backup.ts`: export, import (merge or replace), safety snapshots and delete-all.
 - `remote.ts`: applying cloud changes and account linking. It has no Firebase imports, so it can be tested.
+- `daycash.ts`: Roznamcha opening / counted cash per day (`dayCash` table, id = YYYY-MM-DD).
 
 **UI (redesign, see docs/REDESIGN.md):**
 - `src/shell/`: AppShell (bottom bar / left rail), `Need` (level gate).
@@ -44,12 +45,18 @@ Sonner, React Router 7. Tests use Vitest and fake-indexeddb.
 - `src/ui/`: small kit (Sheet, Button, Field, AmountField, Segmented/Chips,
   List, TopBar, Money, Avatar, Scanner).
 - `src/lib/tr.ts`: strings as `[English, Urdu]` pairs, `useTr()`. A missing
-  key is a type error. Older pages still use `useT()` from `i18n.ts`.
+  key is a type error. Outside React use `translate(lang, key)`. `i18n.ts`
+  is only used by `LanguageContext`.
 - `src/lib/scan.ts` + `src/ui/Scanner.tsx`: barcode camera (native or ZXing
   WASM) and hardware-scanner hook. `src/lib/productLookup.ts`: Open Food Facts.
 - `src/lib/calc.ts`: `amountOf()` reads amount fields that may hold a sum.
 
 **`src/lib/db.ts`** is a facade that re-exports the data layer. Pages import from `@/lib/db`.
+
+**`src/lib/cloud.ts`** is the only door to Firebase from the first screen:
+`loadCloud()` downloads auth + sync on first use. Don't import
+`authService`/`syncService` statically from anything the first screen loads.
+Sync status for screens is in `src/lib/syncStatus.ts`.
 
 **`src/lib/syncService.ts`** is the Firestore sync engine:
 - It flushes the outbox to Firestore.
