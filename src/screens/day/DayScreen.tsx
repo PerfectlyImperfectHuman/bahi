@@ -20,7 +20,7 @@ import { Sheet } from "@/ui/Sheet";
 import { AmountField } from "@/ui/AmountField";
 import { inputClass } from "@/ui/Field";
 import { MoneyInput } from "../items/ItemSheet";
-import { dayHeader, timeOf } from "../shared";
+import { EXPENSE_KEY, dayHeader, expenseLabel, timeOf } from "../shared";
 import type { Expense, Transaction } from "@/types";
 
 const openingKey = (d: string) => `openingCash:${d}`;
@@ -459,7 +459,7 @@ function QuickMoneySheet({
                 onClick={() => setCat(cat === c ? "" : c)}
                 className={cn("h-9 rounded-full border px-3.5 text-sm", cat === c ? "border-primary bg-accent text-accent-foreground" : "border-input bg-card hover:bg-muted")}
               >
-                {tr(EXPENSE_KEY[c] ?? "exp_other")}
+                {tr(EXPENSE_KEY[c])}
               </button>
             ))}
           </div>
@@ -475,15 +475,6 @@ function QuickMoneySheet({
   );
 }
 
-const EXPENSE_KEY: Record<string, Parameters<ReturnType<typeof useTr>>[0]> = {
-  Rent: "exp_rent",
-  Electricity: "exp_electricity",
-  Salary: "exp_salary",
-  Transport: "exp_transport",
-  "Tea / Food": "exp_food",
-  Repairs: "exp_repairs",
-  Other: "exp_other",
-};
 
 function CashSheet({
   open,
@@ -576,7 +567,7 @@ function DayEntrySheet({ row, onClose }: { row: Row | null; onClose: () => void 
       <Money value={amount} className="block text-4xl font-bold" tone={row.kind === "e" ? "gave" : "got"} />
       {row.kind === "e" && (
         <p className="mt-2 text-muted-foreground">
-          {tr(EXPENSE_KEY[row.e.category] ?? "exp_other")}
+          {expenseLabel(row.e.category, tr)}
           {row.e.note ? ` · ${row.e.note}` : ""}
         </p>
       )}

@@ -32,3 +32,20 @@ export function dayHeader(ymd: string, tr: Tr, lang: "en" | "ur"): string {
 export function timeOf(iso: string, lang: "en" | "ur"): string {
   return new Date(iso).toLocaleTimeString(lang === "ur" ? "ur-PK" : "en-PK", { hour: "numeric", minute: "2-digit" });
 }
+
+/** Expense categories the app offers, stored in English, shown in the user's language. */
+export const EXPENSE_KEY: Record<string, TrKey> = {
+  Rent: "exp_rent",
+  Electricity: "exp_electricity",
+  Salary: "exp_salary",
+  Transport: "exp_transport",
+  "Tea / Food": "exp_food",
+  Repairs: "exp_repairs",
+  Other: "exp_other",
+};
+
+/** A category's label: translated when it is one of ours, as typed otherwise. */
+export function expenseLabel(category: string, tr: Tr): string {
+  const k = EXPENSE_KEY[category];
+  return k ? tr(k) : category || tr("exp_other");
+}

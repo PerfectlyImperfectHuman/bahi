@@ -106,6 +106,29 @@ sheet: Cash (cash given → give back / short by, note chips, "put the rest on
 udhar") or Udhar (pick or add a customer, paid now, new balance, limit warning).
 Discount and round-off. Saved → receipt to print (58/80 mm) or WhatsApp.
 
+**Reports (Pro).** One screen, one period switch (this month · last month ·
+this year · all). Top to bottom it answers the month-end questions:
+*How much did I earn?* — profit with the plain sum under it (sales − cost of
+goods − expenses), compared with the same days last month; sales without a cost
+price are listed as "not counted" with a link to add cost prices, instead of
+being counted as 100 % profit. *How much did I sell?* — sales per day (or per
+month for long periods), tap a column to read it, cash vs udhar split.
+*Who still owes me?* — udhar given and received back, the total still to
+collect, and the customers who have not paid anything for a month. *What
+sells?* — best items by money taken, with quantity and profit. *Where did the
+money go?* — expenses by category. Share the summary on WhatsApp.
+*Removed:* the eight-colour chart library (about 400 KB), the pie chart, the
+"recovery rate" percentage, the second trend chart, and emoji tab labels.
+
+**Cheques (Pro).** Built around the cheque's date. Top band: to receive / to
+be cashed. Received / Given switch. Groups: **Ready to deposit** (the date has
+come), **Coming up** ("in 5 days"), **At the bank**, **Done**. A cheque sheet
+offers the next step (Deposited, Money came in, Bounced, Cancel); clearing one
+linked to a customer or supplier writes the payment in their khata, and the
+confirmation says so in words. New cheque: type a name and pick from the khata,
+amount with calculator, number, bank chips (the shop's own banks first), date
+chips (today, in 7/15/30 days). The More hub shows "2 ready to deposit".
+
 **More.** Reports and Cheques (Pro), then: Shop details, Language, App level,
 Printer, Dark mode, App lock, Account & cloud, Backup file, Recycle Bin, Safety
 copies, Help, Delete everything (inside Backup, behind two confirmations).
@@ -156,20 +179,20 @@ Researched against the leading khata and POS apps and current web APIs:
 
 ## How it was checked
 
-- 70 unit tests (calculator, barcode check digits, bill totals, register,
-  amount in words, opening dues), strict TypeScript, production build.
+- 79 unit tests (calculator, barcode check digits, bill totals, register,
+  amount in words, opening dues, report periods and profit, slow payers),
+  strict TypeScript, production build.
 - A browser run of every flow under the production CSP at 360 px, 412 px and
   1280 px: first run, add customer, udhar with calculator, payment, reminder,
   statement, supplier entry, add item with barcode lookup, stock in, cash bill,
-  udhar bill, Roznamcha expense and galla count, every More page, Reports,
-  Cheques, then Urdu + dark mode. No horizontal overflow, no console errors.
+  udhar bill, Roznamcha expense and galla count, every More page, Reports
+  (periods, chart), Cheques (add, clear into the khata, given cheque), then
+  Urdu + dark mode. No horizontal overflow, no console errors.
 
 Not checked here: the camera on a real phone, and the Android APK build.
 
 ## Still to do
 
-- Reports and Cheques have the new header but their inner text is still
-  English-only and the older card style.
 - The PIN lock screen keeps its earlier look.
 
 ## Visual direction

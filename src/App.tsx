@@ -22,8 +22,8 @@ import DayScreen from "./screens/day/DayScreen";
 const ItemsHome = lazy(() => import("./screens/items/ItemsHome"));
 const BillScreen = lazy(() => import("./screens/bill/BillScreen"));
 const MoreRoutes = lazy(() => import("./screens/more/MoreRoutes"));
-const Reports = lazy(() => import("./pages/Reports"));
-const Cheques = lazy(() => import("./pages/Cheques"));
+const Reports = lazy(() => import("./screens/reports/ReportsScreen"));
+const Cheques = lazy(() => import("./screens/cheques/ChequesScreen"));
 
 /** Old links (bookmarks, notifications, the previous app) land on the new screens. */
 function OldParty({ kind }: { kind: "c" | "s" }) {

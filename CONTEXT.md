@@ -14,7 +14,7 @@ Live: shop-management-software.vercel.app
 ## Stack
 React 18, TypeScript (strict), Vite 5, Tailwind, Dexie 4 (IndexedDB), Firebase 12
 (Auth and Firestore, for optional cloud sync), Capacitor 8, Radix UI, Framer Motion,
-Recharts, Sonner, React Router 7. Tests use Vitest and fake-indexeddb.
+Sonner, React Router 7. Tests use Vitest and fake-indexeddb.
 
 ## Commands
 - `npm run dev`: dev server
@@ -39,7 +39,8 @@ Recharts, Sonner, React Router 7. Tests use Vitest and fake-indexeddb.
 **UI (redesign, see docs/REDESIGN.md):**
 - `src/shell/`: AppShell (bottom bar / left rail), `Need` (level gate).
 - `src/screens/`: khata (home, party page, entry sheet, statement, kist),
-  items (Maal), bill (POS, payment, receipt), day (Roznamcha), more (settings hub).
+  items (Maal), bill (POS, payment, receipt), day (Roznamcha), more (settings hub),
+  reports (`compute.ts` holds the pure report maths), cheques.
 - `src/ui/`: small kit (Sheet, Button, Field, AmountField, Segmented/Chips,
   List, TopBar, Money, Avatar, Scanner).
 - `src/lib/tr.ts`: strings as `[English, Urdu]` pairs, `useTr()`. A missing

@@ -67,7 +67,7 @@ export function ImportPreviewDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[100] bg-black/60" />
         <Dialog.Content
-          className="fixed left-1/2 top-1/2 z-[101] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card p-5 shadow-xl outline-none max-h-[90vh] overflow-y-auto"
+          className="fixed inset-0 z-[101] m-auto h-fit w-[calc(100%-2rem)] max-w-md rounded-xl border border-border bg-card p-5 shadow-xl outline-none max-h-[90vh] overflow-y-auto"
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
           <Dialog.Title className="font-display font-semibold text-base text-card-foreground">

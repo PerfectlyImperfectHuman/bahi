@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { toast } from "sonner";
+import { useLiveQuery } from "dexie-react-hooks";
 import {
   BarChart3,
   Check,
@@ -38,7 +39,7 @@ import { useT, useLanguage } from "@/contexts/LanguageContext";
 import { useMode } from "@/contexts/ModeContext";
 import { MODE_INFO, modeIncludes, type AppMode } from "@/lib/modeConfig";
 import { useSettings, useSyncStatus } from "@/hooks/useData";
-import { cn, daysAgo, shareOnWhatsApp, todayLocal } from "@/lib/utils";
+import { cn, daysAgo, endOfLocalDay, shareOnWhatsApp, todayLocal } from "@/lib/utils";
 import { signOutAccount, onAuthChange, getCurrentUser, formatPakistaniPhone } from "@/lib/authService";
 import { getLegacyBackupInfo, mergeLegacyCloudBackup } from "@/lib/cloudBackup";
 import { flushOutbox, retryStuckItems, waitForOutboxEmpty, stopSync, isFullySynced } from "@/lib/syncService";
@@ -121,6 +122,11 @@ function MoreHub() {
   const [user, setUser] = useState<User | null>(getCurrentUser());
   useEffect(() => onAuthChange(setUser), []);
 
+  // Received cheques whose date has come: worth a word on the Cheques row.
+  const chequesDue = useLiveQuery(async () => {
+    const end = endOfLocalDay(todayLocal()).toISOString();
+    return db.cheques.filter((c) => c.type === "received" && c.status === "pending" && c.chequeDate <= end).count();
+  }, []);
   const backupOld = !settings?.lastExportAt || daysAgo(settings.lastExportAt) >= 7;
   const cloudTone = !user ? "warn" : sync.phase === "error" || sync.phase === "update_required" || sync.stuck > 0 ? "bad" : "ok";
 
@@ -141,7 +147,7 @@ function MoreHub() {
           {modeIncludes(mode, "pro") && (
             <>
               <Row to="/reports" icon={<Icon><BarChart3 className="h-5 w-5" /></Icon>} title={tr("reports")} subtitle={tr("reports_sub")} chevron />
-              <Row to="/cheques" icon={<Icon><FileCheck2 className="h-5 w-5" /></Icon>} title={tr("cheques")} subtitle={tr("cheques_sub")} chevron />
+              <Row to="/cheques" icon={<Icon><FileCheck2 className="h-5 w-5" /></Icon>} title={tr("cheques")} subtitle={chequesDue ? <span className="font-medium text-primary">{tr("chq_due_count", { n: chequesDue })}</span> : tr("cheques_sub")} chevron />
             </>
           )}
         </Group>

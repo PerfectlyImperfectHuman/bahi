@@ -19,7 +19,7 @@ Branch: `claude/affectionate-sagan-pmt5dj`.
 - Web PWA on Vercel (`shop-management-software.vercel.app`).
 - Android APK through Capacitor 8 (`android/`, appId `com.bahi.digitalkhata`, served from `https://bahi.digitalkhata`).
 
-**Stack.** React 18, TypeScript, Vite 5, Tailwind 3, Dexie 4 (IndexedDB), Firebase 12 (Auth and Firestore), Radix, framer-motion, recharts, sonner, react-router 7 (BrowserRouter), lucide.
+**Stack.** React 18, TypeScript, Vite 5, Tailwind 3, Dexie 4 (IndexedDB), Firebase 12 (Auth and Firestore), Radix, framer-motion, sonner, react-router 7 (BrowserRouter), lucide.
 
 **Modes**, defined in `src/lib/modeConfig.ts` and stored in `settings.shopType`; the legacy value `"kiryana"` means Simple. Originally the order was Simple < Pro < Advanced. At the owner's request it is now:
 
