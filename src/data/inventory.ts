@@ -52,23 +52,43 @@ export function computeStockMap(
   adjustments: StockAdjustment[],
 ): Map<string, number> {
   const milli = new Map<string, number>(); // thousandths, to avoid float drift
-  for (const p of products) milli.set(p.id, Math.round(openingStockOf(p) * 1000));
+  // The latest stock count per product is the new starting point; only what
+  // moved after it is added on top.
+  const lastCount = new Map<string, StockAdjustment>();
+  for (const a of adjustments) {
+    if (a.setTo === undefined || !Number.isFinite(a.setTo)) continue;
+    const prev = lastCount.get(a.productId);
+    if (!prev || countOrder(a) > countOrder(prev)) lastCount.set(a.productId, a);
+  }
+  for (const p of products) {
+    const c = lastCount.get(p.id);
+    milli.set(p.id, Math.round((c ? c.setTo! : openingStockOf(p)) * 1000));
+  }
+  // "After the count" means recorded after it (createdAt), not the date the
+  // entry is filed under: a sale typed in later but dated earlier today was
+  // still on the shelf when it was counted.
+  const after = (productId: string, recordedAt: string) => {
+    const c = lastCount.get(productId);
+    return !c || recordedAt > (c.createdAt || c.date);
+  };
   for (const t of txns) {
     const sign = stockSign(t.type);
     if (!sign || !t.items) continue;
     for (const it of t.items) {
-      if (!milli.has(it.productId)) continue;
+      if (!milli.has(it.productId) || !after(it.productId, t.createdAt || t.date)) continue;
       milli.set(it.productId, milli.get(it.productId)! + sign * Math.round(it.qty * 1000));
     }
   }
   for (const a of adjustments) {
-    if (!milli.has(a.productId)) continue;
+    if (!milli.has(a.productId) || a.setTo !== undefined || !after(a.productId, a.createdAt || a.date)) continue;
     milli.set(a.productId, milli.get(a.productId)! + Math.round(a.delta * 1000));
   }
   const out = new Map<string, number>();
   milli.forEach((v, k) => out.set(k, v / 1000));
   return out;
 }
+
+const countOrder = (a: StockAdjustment) => `${a.createdAt || a.date}|${a.id}`;
 
 /** Products with `stock` replaced by the computed current stock. */
 export function withComputedStock(
@@ -180,7 +200,7 @@ export async function updateProduct(id: string, updates: Partial<Product>): Prom
 }
 
 /** Record a stock change (+ received, − damaged/lost/correction). */
-export async function adjustStock(productId: string, delta: number, reason = "Adjustment"): Promise<void> {
+export async function adjustStock(productId: string, delta: number, reason = "Adjustment", setTo?: number): Promise<void> {
   const d = roundQty(Number(delta));
   if (!Number.isFinite(d) || d === 0) return;
   await writeTx(["products", "stockAdjustments"], async () => {
@@ -192,6 +212,7 @@ export async function adjustStock(productId: string, delta: number, reason = "Ad
         id: crypto.randomUUID(),
         productId,
         delta: d,
+        ...(setTo !== undefined ? { setTo: roundQty(setTo) } : {}),
         reason: reason.trim().slice(0, 120) || "Adjustment",
         date: now,
         createdAt: now,
@@ -205,7 +226,7 @@ export async function setProductStock(productId: string, counted: number, reason
   const target = roundQty(Number(counted));
   if (!Number.isFinite(target)) throw new ValidationError("Invalid stock quantity", "err_stock_qty");
   const current = await getProductStock(productId);
-  await adjustStock(productId, roundQty(target - current), reason);
+  await adjustStock(productId, roundQty(target - current), reason, target);
 }
 
 /** Backwards-compatible: move stock by delta. */

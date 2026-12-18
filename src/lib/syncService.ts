@@ -42,6 +42,7 @@ import {
   SYNC_TABLES,
   onLocalChange,
   applyRemoteDocs,
+  STUCK_AFTER,
   getCursor,
   setCursor,
   linkDevice,
@@ -138,7 +139,6 @@ const deferred = new Map<string, { table: SyncableTable; id: string }>();
 const tableChains = new Map<string, Promise<void>>();
 
 const BATCH_SIZE = 400; // Firestore limit is 500 writes per batch
-const STUCK_AFTER = 5; // per-record permanent failures before we stop retrying it automatically
 
 // ── Outbox flushing ──────────────────────────────────────────────────────────
 
@@ -395,6 +395,11 @@ async function listenTable(uid: string, table: SyncableTable): Promise<void> {
   // A table is "reconciled" once a full pass has been APPLIED (not just
   // received): if that pass fails, the restart runs it again.
   let reconciled = wasReconciled && cursor !== null;
+  // docChanges() is relative to the previous snapshot, including cache-only
+  // ones we ignore. After skipping one, take every doc of the next server
+  // snapshot (the query only covers changes since the cursor) so nothing that
+  // arrived in the skipped snapshot is lost.
+  let skippedCache = false;
 
   const unsub = onSnapshot(
     q,
@@ -402,7 +407,10 @@ async function listenTable(uid: string, table: SyncableTable): Promise<void> {
     (snapshot) => {
       // Never trust cache-only snapshots: an offline empty cache would look
       // like "the cloud has nothing".
-      if (snapshot.metadata.fromCache) return;
+      if (snapshot.metadata.fromCache) {
+        skippedCache = true;
+        return;
+      }
       if (failedTables.delete(table) && failedTables.size === 0 && status.phase === "error") {
         setStatus({ phase: "synced", error: null, lastSyncedAt: Date.now() });
       }
@@ -413,10 +421,13 @@ async function listenTable(uid: string, table: SyncableTable): Promise<void> {
         enqueueTableWork(uid, table, gen, () => processSnapshot(uid, table, all, "full"));
         return;
       }
-      const changed = snapshot
-        .docChanges()
-        .filter((c) => c.type !== "removed" && !c.doc.metadata.hasPendingWrites)
-        .map((c) => c.doc);
+      const changed = skippedCache
+        ? snapshot.docs.filter((d) => !d.metadata.hasPendingWrites)
+        : snapshot
+            .docChanges()
+            .filter((c) => c.type !== "removed" && !c.doc.metadata.hasPendingWrites)
+            .map((c) => c.doc);
+      skippedCache = false;
       if (changed.length) enqueueTableWork(uid, table, gen, () => processSnapshot(uid, table, changed, "incremental"));
     },
     (error) => {

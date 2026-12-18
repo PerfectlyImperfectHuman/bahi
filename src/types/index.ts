@@ -262,6 +262,13 @@ export interface StockAdjustment {
   productId: string;
   /** + adds stock, − removes stock */
   delta: number;
+  /**
+   * Set by a stock count: the exact quantity counted at `date`. Stock is then
+   * this number plus whatever moved after it, so two phones counting the same
+   * shelf can't add their differences twice. `delta` is still stored for
+   * older app versions.
+   */
+  setTo?: number;
   reason: string;
   date: string;
   createdAt: string;

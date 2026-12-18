@@ -20,8 +20,14 @@ export async function restoreFromTrash(trashId: string): Promise<void> {
   await writeTx([...SYNC_TABLES, "trash"], async () => {
     const entry = await db.trash.get(trashId);
     if (!entry) return;
+    const skipTxn = await supersededPayments(entry.records);
     for (const r of entry.records) {
       if (!(SYNC_TABLES as readonly string[]).includes(r.table)) continue;
+      if (r.table === "transactions" && skipTxn.has(String(r.data.id))) continue;
+      // An installment whose plan is gone would be an orphan nobody can see or pay.
+      if (r.table === "kistInstallments" && !entry.records.some((x) => x.table === "kists" && x.data.id === r.data.kistPlanId)) {
+        if (!(await db.kists.get(String(r.data.kistPlanId)))) continue;
+      }
       const live = (await db.table(r.table).get(String(r.data.id))) as Record<string, unknown> | undefined;
       if (live) {
         // Records changed by this delete (a reopened installment, a cheque set
@@ -45,6 +51,26 @@ export async function restoreFromTrash(trashId: string): Promise<void> {
     for (const planId of planIds) await recomputeKistProgress(planId);
     await db.trash.delete(trashId);
   });
+}
+
+/**
+ * A deleted kist or cheque payment must not come back if the same installment
+ * was paid again, or the cheque cleared again, after the delete: the customer
+ * would be credited twice. Returns the payment ids to leave in the bin.
+ */
+async function supersededPayments(records: { table: string; data: Record<string, unknown> }[]): Promise<Set<string>> {
+  const skip = new Set<string>();
+  for (const r of records) {
+    if (r.table === "kistInstallments" && r.data.transactionId) {
+      const live = await db.kistInstallments.get(String(r.data.id));
+      if (live?.isPaid && live.transactionId && live.transactionId !== r.data.transactionId) skip.add(String(r.data.transactionId));
+    }
+    if (r.table === "cheques" && r.data.clearedTransactionId) {
+      const live = await db.cheques.get(String(r.data.id));
+      if (live?.clearedTransactionId && live.clearedTransactionId !== r.data.clearedTransactionId) skip.add(String(r.data.clearedTransactionId));
+    }
+  }
+  return skip;
 }
 
 /**

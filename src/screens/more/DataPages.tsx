@@ -304,7 +304,8 @@ export function ImportSheet({ preview, onClose }: { preview: ImportPreview | nul
       try {
         const r = await applyImport(preview, mode);
         const removed = r.removed ? ` · ${tr("import_done_removed", { n: r.removed })}` : "";
-        toast.success(tr("import_done", { added: r.added, updated: r.updated }) + removed);
+        const kept = r.skippedDeleted ? ` · ${tr("import_kept_deleted", { n: r.skippedDeleted })}` : "";
+        toast.success(tr("import_done", { added: r.added, updated: r.updated }) + removed + kept, { duration: kept ? 8000 : 4000 });
         onClose();
         setTimeout(() => window.location.reload(), 1200);
       } catch {

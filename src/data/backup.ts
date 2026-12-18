@@ -104,6 +104,20 @@ export interface ImportResult {
   updated: number;
   unchanged: number;
   removed: number;
+  /** Merge only: records the shop deleted on this phone that the file still has. Left deleted. */
+  skippedDeleted: number;
+}
+
+/**
+ * Ids of records deleted on this phone that may still be in an older backup:
+ * everything in the Recycle bin and every delete still waiting to sync.
+ * A merge must not bring these back — the shopkeeper deleted them on purpose.
+ */
+async function deletedIds(): Promise<Set<string>> {
+  const ids = new Set<string>();
+  for (const e of await db.trash.toArray()) for (const r of e.records) ids.add(`${r.table}:${String(r.data.id)}`);
+  for (const o of await db.syncQueue.toArray()) if (o.op === "delete") ids.add(`${o.table}:${o.recordId}`);
+  return ids;
 }
 
 /**
@@ -116,8 +130,9 @@ export interface ImportResult {
  */
 export async function applyImport(preview: ImportPreview, mode: "merge" | "replace"): Promise<ImportResult> {
   if (mode === "replace") await createSnapshot("Before replace-import");
-  const result: ImportResult = { added: 0, updated: 0, unchanged: 0, removed: 0 };
-  await writeTx([...SYNC_TABLES, "settings"], async () => {
+  const result: ImportResult = { added: 0, updated: 0, unchanged: 0, removed: 0, skippedDeleted: 0 };
+  await writeTx([...SYNC_TABLES, "settings", "trash"], async () => {
+    const gone = mode === "merge" ? await deletedIds() : new Set<string>();
     for (const table of SYNC_TABLES) {
       const incoming = preview.data[table] as AnyRecord[] | undefined;
       // A table missing from the file (older backup format) is left alone,
@@ -137,6 +152,10 @@ export async function applyImport(preview: ImportPreview, mode: "merge" | "repla
       for (const rec of list) {
         const existing = (await db.table(table).get(rec.id)) as Record<string, unknown> | undefined;
         if (!existing) {
+          if (gone.has(`${table}:${String(rec.id)}`)) {
+            result.skippedDeleted++;
+            continue;
+          }
           await putRecord(table, rec);
           result.added++;
         } else if (mode === "replace" || recordVersion(rec) > recordVersion(existing)) {
@@ -151,7 +170,7 @@ export async function applyImport(preview: ImportPreview, mode: "merge" | "repla
     // Settings: replace restores shop details; merge only fills defaults. PIN always kept.
     // Old backup files store shopType in the old tier order — translate it.
     const rawSettings = preview.data.settings?.[0];
-    const incomingSettings = rawSettings ? migrateModeScheme(rawSettings) : undefined;
+    const incomingSettings = rawSettings ? usableSettings(migrateModeScheme(rawSettings)) : undefined;
     if (incomingSettings) {
       const current = (await db.settings.get("default")) ?? DEFAULT_SETTINGS;
       const shouldApply = mode === "replace" || current.shopName === DEFAULT_SETTINGS.shopName;
@@ -170,6 +189,17 @@ export async function applyImport(preview: ImportPreview, mode: "merge" | "repla
   return result;
 }
 
+/**
+ * Only the settings fields the file really has. A missing or unknown shop level
+ * must not wipe this phone's level (that would send the shop back to first run).
+ */
+function usableSettings(s: Partial<Settings>): Partial<Settings> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(s)) if (v !== undefined && v !== null) out[k] = v;
+  if (!["simple", "advanced", "pro"].includes(String(out.shopType))) delete out.shopType;
+  return out as Partial<Settings>;
+}
+
 /** Backwards-compatible wrapper: safe MERGE import of a JSON string. */
 export async function importData(json: string): Promise<ImportResult> {
   return applyImport(parseBackup(json), "merge");
@@ -178,14 +208,21 @@ export async function importData(json: string): Promise<ImportResult> {
 
 // ── Local safety snapshots ───────────────────────────────────────────────────
 
-const MAX_SNAPSHOTS = 5;
+/** Daily copies kept, and copies taken right before a risky action, kept separately. */
+const MAX_DAILY = 4;
+const MAX_SAFETY = 3;
+export const DAILY_REASON = "Daily automatic";
 
 export async function createSnapshot(reason: string): Promise<void> {
   const json = await exportData();
   await db.snapshots.put({ id: crypto.randomUUID(), createdAt: nowIso(), reason, json });
+  // Prune each kind on its own, so a week of daily copies can never push out
+  // the copy taken before a "replace" import or "delete everything".
   const all = await db.snapshots.orderBy("createdAt").toArray();
-  const excess = all.length - MAX_SNAPSHOTS;
-  if (excess > 0) await db.snapshots.bulkDelete(all.slice(0, excess).map((s) => s.id));
+  const daily = all.filter((s) => s.reason === DAILY_REASON);
+  const safety = all.filter((s) => s.reason !== DAILY_REASON);
+  const drop = [...daily.slice(0, Math.max(0, daily.length - MAX_DAILY)), ...safety.slice(0, Math.max(0, safety.length - MAX_SAFETY))];
+  if (drop.length) await db.snapshots.bulkDelete(drop.map((s) => s.id));
 }
 
 export async function listSnapshots(): Promise<Omit<Snapshot, "json">[]> {
@@ -202,7 +239,7 @@ export async function dailySnapshotIfDue(): Promise<void> {
   const today = new Date().toDateString();
   if ((await getMeta<string>("lastAutoSnapshotDay")) === today) return;
   const hasData = (await db.customers.count()) + (await db.transactions.count()) > 0;
-  if (hasData) await createSnapshot("Daily automatic");
+  if (hasData) await createSnapshot(DAILY_REASON);
   await setMeta("lastAutoSnapshotDay", today);
 }
 

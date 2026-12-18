@@ -250,6 +250,7 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     ...common,
     productId: str(80, true),
     delta: qtyNum({ required: true, nonZero: true }),
+    setTo: qtyNum(),
     reason: str(200),
     date: date(),
   },

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ChevronRight, UserRound } from "lucide-react";
-import { addTransaction, makeReceiptNo } from "@/lib/db";
+import { addTransaction, addTransactions, makeReceiptNo } from "@/lib/db";
 import { notifyIfNewlyLowStock } from "@/lib/notifications";
 import { useTr } from "@/lib/tr";
 import { balanceText } from "@/screens/shared";
@@ -97,20 +97,22 @@ export function PaySheet({
           date: at,
         });
       } else {
-        await addTransaction({
-          type: "credit",
-          customerId: customer!.id,
-          amount: t.total,
-          items,
-          discount: t.discount || undefined,
-          tax: t.tax || undefined,
-          receiptNo,
-          description,
-          date: at,
-        });
-        if (paid > 0) {
-          await addTransaction({ type: "payment", customerId: customer!.id, amount: paid, description: `${tr("paid_on_bill")} ${receiptNo}`, date: at });
-        }
+        await addTransactions([
+          {
+            type: "credit",
+            customerId: customer!.id,
+            amount: t.total,
+            items,
+            discount: t.discount || undefined,
+            tax: t.tax || undefined,
+            receiptNo,
+            description,
+            date: at,
+          },
+          ...(paid > 0
+            ? [{ type: "payment" as const, customerId: customer!.id, amount: paid, description: `${tr("paid_on_bill")} ${receiptNo}`, date: at }]
+            : []),
+        ]);
       }
       for (const l of cart) {
         if (isCustom(l)) continue;

@@ -119,15 +119,25 @@ export function buildTransaction(input: NewTransactionInput): Transaction {
 
 /** Record an entry. Stock and balances update automatically (derived). */
 export async function addTransaction(input: NewTransactionInput): Promise<Transaction> {
-  const txn = buildTransaction(input);
+  return (await addTransactions([input]))[0];
+}
+
+/**
+ * Record several entries all-or-nothing, e.g. an udhar bill and the part paid
+ * on it: a crash between the two can never leave only one of them saved.
+ */
+export async function addTransactions(inputs: NewTransactionInput[]): Promise<Transaction[]> {
+  const txns = inputs.map(buildTransaction);
   await writeTx(["transactions", "customers", "suppliers"], async () => {
-    if (txn.customerId && !(await db.customers.get(txn.customerId)))
-      throw new ValidationError("Customer not found", "err_not_found");
-    if (txn.supplierId && !(await db.suppliers.get(txn.supplierId)))
-      throw new ValidationError("Supplier not found", "err_not_found");
-    await putRecord("transactions", asRec(txn));
+    for (const txn of txns) {
+      if (txn.customerId && !(await db.customers.get(txn.customerId)))
+        throw new ValidationError("Customer not found", "err_not_found");
+      if (txn.supplierId && !(await db.suppliers.get(txn.supplierId)))
+        throw new ValidationError("Supplier not found", "err_not_found");
+      await putRecord("transactions", asRec(txn));
+    }
   });
-  return txn;
+  return txns;
 }
 
 /**
@@ -138,11 +148,19 @@ export async function updateTransaction(
   id: string,
   updates: { amount?: number; description?: string; date?: string; method?: PaymentMethod },
 ): Promise<void> {
-  await writeTx(["transactions"], async () => {
+  await writeTx(["transactions", "kistInstallments", "cheques"], async () => {
     const t = await db.transactions.get(id);
     if (!t) throw new ValidationError("Entry not found", "err_not_found");
-    if (t.items?.length && updates.amount !== undefined && roundMoney(updates.amount) !== t.amount)
+    const amountChanges = updates.amount !== undefined && roundMoney(updates.amount) !== t.amount;
+    if (t.items?.length && amountChanges)
       throw new ValidationError("Entries with products cannot change amount — delete and re-enter", "err_items_amount");
+    // A kist or cheque payment must match its installment / cheque amount.
+    if (amountChanges && t.type === "payment") {
+      const linked =
+        (await db.kistInstallments.filter((i) => i.transactionId === id).count()) +
+        (await db.cheques.filter((c) => c.clearedTransactionId === id).count());
+      if (linked) throw new ValidationError("Linked payments cannot change amount", "err_linked_amount");
+    }
     const next: Transaction = {
       ...t,
       amount: updates.amount !== undefined ? requireAmount(updates.amount) : t.amount,

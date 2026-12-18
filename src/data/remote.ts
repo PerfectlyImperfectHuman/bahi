@@ -57,6 +57,9 @@ function labelOf(r: Record<string, unknown>): string {
   return String(r.name ?? r.description ?? r.partyName ?? r.id ?? "record");
 }
 
+/** Permanent upload failures for one record before it stops being retried automatically. */
+export const STUCK_AFTER = 5;
+
 export async function applyRemoteDocs(
   table: SyncableTable,
   docs: RemoteDoc[],
@@ -69,9 +72,16 @@ export async function applyRemoteDocs(
     for (const d of docs) {
       if (!d.id) continue;
       seen.add(d.id);
-      if (await db.syncQueue.get(`${table}__${d.id}`)) {
-        result.skippedPending.push(d.id);
-        continue;
+      const pending = await db.syncQueue.get(`${table}__${d.id}`);
+      if (pending) {
+        // A local change waiting to upload wins — unless the cloud has refused
+        // it again and again. Then it would block this record forever, so the
+        // cloud copy wins (the refused change is in the error log).
+        if ((pending.retries ?? 0) < STUCK_AFTER) {
+          result.skippedPending.push(d.id);
+          continue;
+        }
+        await db.syncQueue.delete(pending.id);
       }
       const local = (await tbl.get(d.id)) as Record<string, unknown> | undefined;
       if (d.deleted) {
