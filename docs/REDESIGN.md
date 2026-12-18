@@ -188,12 +188,29 @@ Researched against the leading khata and POS apps and current web APIs:
   udhar bill, Roznamcha expense and galla count, every More page, Reports
   (periods, chart), Cheques (add, clear into the khata, given cheque), then
   Urdu + dark mode. No horizontal overflow, no console errors.
+- The PIN lock: set a PIN, reload, wrong PIN, keyboard entry, forgot view,
+  right PIN, then Urdu and dark, at 360 px and 1280 px.
 
 Not checked here: the camera on a real phone, and the Android APK build.
 
+## PIN lock (`src/screens/lock/PinLock.tsx`)
+
+Shown before the app when a PIN is set. It carries the shop's name so the
+owner knows whose phone it is, four dots and a large numpad (a hardware
+keyboard works too). A wrong PIN shakes the dots, turns them red and says how
+many tries are left before the wait starts; the wait is counted down in m:ss.
+The limits are unchanged: 5 free tries, then 30 s doubling up to 15 min.
+
+"Forgot PIN?" opens a calm page that first says no records will be deleted,
+then offers the account PIN (when the shop is signed in) and the 48-hour
+removal request. All text is in English and Urdu. `PinNumpad` and `PinDots`
+are shared with More → App lock. The first-run screen moved to
+`src/screens/start/`, so `src/pages` is gone.
+
 ## Still to do
 
-- The PIN lock screen keeps its earlier look.
+- Nothing from the redesign list. Still unchecked: the camera on a real phone
+  and the Android APK build.
 
 ## Visual direction
 

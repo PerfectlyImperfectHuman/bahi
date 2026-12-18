@@ -1,8 +1,8 @@
 import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
 import { Toaster, toast } from "sonner";
 import { lazy, Suspense, useEffect, useState } from "react";
-import FirstRun from "./pages/FirstRun";
-import PinLock from "./pages/PinLock";
+import FirstRun from "./screens/start/FirstRun";
+import PinLock from "./screens/lock/PinLock";
 import { initSettings, purgeOldTrash, dailySnapshotIfDue, AccountMismatchError } from "./lib/db";
 import { LanguageProvider } from "./contexts/LanguageContext";
 import { ModeProvider } from "./contexts/ModeContext";

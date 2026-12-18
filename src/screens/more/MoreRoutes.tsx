@@ -56,7 +56,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { AccountModal } from "@/components/AccountModal";
 import { AccountSecurity } from "@/components/AccountSecurity";
 import { ImportPreviewDialog, RecycleBinSection, SnapshotsSection } from "@/components/DataSafety";
-import { PinNumpad, PinDots } from "@/pages/PinLock";
+import { PinNumpad, PinDots } from "@/screens/lock/PinLock";
 import type { Settings } from "@/types";
 
 const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
