@@ -3,6 +3,7 @@ import { AlertTriangle, ChevronRight, UserRound } from "lucide-react";
 import { addTransaction, makeReceiptNo } from "@/lib/db";
 import { notifyIfNewlyLowStock } from "@/lib/notifications";
 import { useTr } from "@/lib/tr";
+import { balanceText } from "@/screens/shared";
 import { useBusy } from "@/hooks/useBusy";
 import type { CustomerWithBalance } from "@/hooks/useData";
 import { useSettings } from "@/hooks/useData";
@@ -11,7 +12,7 @@ import { Sheet } from "@/ui/Sheet";
 import { Button } from "@/ui/Button";
 import { Segmented } from "@/ui/Segmented";
 import { Avatar } from "@/ui/Avatar";
-import { MoneyInput } from "../items/ItemSheet";
+import { MoneyInput } from "@/ui/MoneyInput";
 import { cashSuggestions, isCustom, toTxnItems, type CartLine, type Totals } from "./cart";
 import type { ReceiptData } from "./Receipt";
 import type { Product } from "@/types";
@@ -29,9 +30,11 @@ export function PaySheet({
   setDiscount,
   customer,
   onChooseCustomer,
+  startUdhar,
   products,
   onSaved,
 }: {
+  startUdhar?: boolean;
   open: boolean;
   onClose: () => void;
   cart: CartLine[];
@@ -53,6 +56,7 @@ export function PaySheet({
 
   useEffect(() => {
     if (!open) return;
+    if (startUdhar) setMode("udhar");
     setGiven("");
     setPaidNow("");
     setShowDiscount(!!discount);
@@ -130,7 +134,7 @@ export function PaySheet({
         shopAddress: settings?.address ?? "",
         footer: settings?.receiptFooter ?? "",
         paymentInfo: settings?.paymentInfo ?? "",
-        taxRate: Number(settings?.taxRate) || 0,
+        taxRate: t.tax > 0 ? Number(settings?.taxRate) || 0 : 0,
       });
     });
   }
@@ -211,7 +215,7 @@ export function PaySheet({
             <span className="block truncate font-medium">{customer ? customer.name : mode === "udhar" ? tr("choose_customer_req") : tr("choose_customer_opt")}</span>
             {customer && customer.balance !== 0 && (
               <span className="text-sm text-muted-foreground">
-                {tr("current_balance")} <span className="num" dir="ltr">{formatCurrency(customer.balance)}</span>
+                {tr("current_balance")} <bdi className="num">{balanceText(customer.balance, tr)}</bdi>
               </span>
             )}
           </span>

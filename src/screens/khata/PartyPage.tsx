@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { toast } from "sonner";
+import { errorText } from "@/hooks/useBusy";
 import { CalendarClock, ChevronRight, FileText, MessageCircle, MessageSquare, Pencil, Phone, ReceiptText } from "lucide-react";
 import { db, deleteCustomer, deleteSupplier, updateCustomer } from "@/lib/db";
 import { useTr } from "@/lib/tr";
@@ -17,7 +18,7 @@ import { Money } from "@/ui/Money";
 import { Button } from "@/ui/Button";
 import { Sheet } from "@/ui/Sheet";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { dayHeader, timeOf } from "../shared";
+import { balanceText, dayHeader, timeOf } from "../shared";
 import { PartyFormSheet, type PartyKind } from "./PartyFormSheet";
 import { EntrySheet, type EntryType } from "./EntrySheet";
 import { EntryDetailSheet } from "./EntryDetailSheet";
@@ -76,7 +77,7 @@ export default function PartyPage() {
       return { party: party ?? null, txns };
     }
     const party = await db.suppliers.get(id);
-    const txns = (await db.transactions.toArray()).filter((t) => t.supplierId === id);
+    const txns = await db.transactions.where("supplierId").equals(id).toArray();
     return { party: party ?? null, txns };
   }, [kind, id]);
 
@@ -277,7 +278,7 @@ export default function PartyPage() {
                                 <>
                                   {/* the running balance matters more than the time on a narrow phone */}
                                   <span className="hidden sm:inline">{timeOf(l.t.date, lang)} · </span>
-                                  {tr("bal_short")} <span className="num" dir="ltr">{formatCurrency(l.balance)}</span>
+                                  {tr("bal_short")} <bdi className="num">{balanceText(l.balance, tr)}</bdi>
                                 </>
                               )}
                             </span>
@@ -364,7 +365,7 @@ export default function PartyPage() {
                 setRemind(false);
               }}
             >
-              SMS
+              {tr("sms")}
             </Button>
             <Button
               size="lg"
@@ -375,7 +376,7 @@ export default function PartyPage() {
                 setRemind(false);
               }}
             >
-              WhatsApp
+              {tr("whatsapp")}
             </Button>
           </div>
         }
@@ -396,8 +397,13 @@ export default function PartyPage() {
           value={customer?.promiseDate ?? ""}
           today={today}
           onSave={async (v) => {
-            await updateCustomer(id, { promiseDate: v });
-            setPromiseOpen(false);
+            try {
+              await updateCustomer(id, { promiseDate: v });
+              setPromiseOpen(false);
+              toast.success(tr(v ? "promise_saved" : "saved"));
+            } catch (e) {
+              toast.error(errorText(e));
+            }
           }}
         />
       )}

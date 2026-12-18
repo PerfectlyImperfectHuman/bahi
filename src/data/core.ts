@@ -9,6 +9,7 @@
  *    device is linked to a cloud account, in the same transaction.
  */
 import type { TrashEntry } from "@/types";
+import type { TrKey, TrVars } from "@/lib/tr";
 import { roundMoney, MAX_AMOUNT } from "@/lib/utils";
 import { db, type SyncableTable, type AnyRecord } from "./schema";
 
@@ -115,8 +116,16 @@ export const asRec = <T>(x: T) => x as unknown as AnyRecord;
 
 // ── Validation helpers ───────────────────────────────────────────────────────
 
+/**
+ * A mistake the person can fix. `key` names the bilingual message shown to
+ * them; `message` stays English for logs and tests.
+ */
 export class ValidationError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    public key?: TrKey,
+    public vars?: TrVars,
+  ) {
     super(message);
     this.name = "ValidationError";
   }
@@ -124,8 +133,8 @@ export class ValidationError extends Error {
 
 export function requireAmount(n: unknown, label = "Amount"): number {
   const v = Number(n);
-  if (!Number.isFinite(v) || v <= 0) throw new ValidationError(`${label} must be greater than 0`);
-  if (v > MAX_AMOUNT) throw new ValidationError(`${label} is too large`);
+  if (!Number.isFinite(v) || v <= 0) throw new ValidationError(`${label} must be greater than 0`, "err_amount_zero");
+  if (v > MAX_AMOUNT) throw new ValidationError(`${label} is too large`, "err_amount_big");
   return roundMoney(v);
 }
 
@@ -145,7 +154,7 @@ export function validIso(d: unknown): string {
 
 export function requireName(name: unknown): string {
   const s = String(name ?? "").trim();
-  if (!s) throw new ValidationError("Name is required");
+  if (!s) throw new ValidationError("Name is required", "err_name_required");
   return s.slice(0, 120);
 }
 

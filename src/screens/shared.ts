@@ -1,4 +1,4 @@
-import { addDaysLocal, toLocalDateInput, todayLocal } from "@/lib/utils";
+import { addDaysLocal, formatCurrency, toLocalDateInput, todayLocal } from "@/lib/utils";
 import type { TrKey, TrVars } from "@/lib/tr";
 
 type Tr = (k: TrKey, v?: TrVars) => string;
@@ -31,6 +31,14 @@ export function dayHeader(ymd: string, tr: Tr, lang: "en" | "ur"): string {
 
 export function timeOf(iso: string, lang: "en" | "ur"): string {
   return new Date(iso).toLocaleTimeString(lang === "ur" ? "ur-PK" : "en-PK", { hour: "numeric", minute: "2-digit" });
+}
+
+/**
+ * A khata balance as words: "Rs. 500", or "Rs. 500 advance" when it is below
+ * zero (they paid ahead / we paid ahead). Never a bare number that hides the sign.
+ */
+export function balanceText(n: number, tr: Tr): string {
+  return n < 0 ? `${formatCurrency(-n)} ${tr("advance")}` : formatCurrency(n);
 }
 
 /** Expense categories the app offers, stored in English, shown in the user's language. */

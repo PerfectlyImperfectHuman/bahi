@@ -244,6 +244,18 @@ export interface TrashEntry {
   records: { table: string; data: Record<string, unknown> }[];
 }
 
+/**
+ * The galla on one day: the cash it started with and, once counted, what was
+ * really in it. `id` is the local date (YYYY-MM-DD).
+ */
+export interface DayCash {
+  id: string;
+  opening?: number;
+  counted?: number;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 /** Manual stock change (count correction, damage, received without a bill…). */
 export interface StockAdjustment {
   id: string;

@@ -15,7 +15,7 @@ service cloud.firestore {
     match /users/{uid}/{table}/{recordId} {
       function knownTable() {
         return table in ['customers', 'suppliers', 'transactions', 'products', 'expenses',
-                         'kists', 'kistInstallments', 'cheques', 'stockAdjustments'];
+                         'kists', 'kistInstallments', 'cheques', 'stockAdjustments', 'dayCash'];
       }
       function validShape() {
         return request.resource.data._updatedAt == request.time

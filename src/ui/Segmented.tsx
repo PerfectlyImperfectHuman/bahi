@@ -53,7 +53,7 @@ export function Chips<T extends string>({
           aria-pressed={o.value === value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "h-9 shrink-0 rounded-full border px-3.5 text-sm font-medium transition-colors",
+            "h-10 shrink-0 rounded-full border px-4 text-sm font-medium transition-colors",
             o.value === value
               ? "border-foreground bg-foreground text-background"
               : "border-border bg-card text-muted-foreground hover:text-foreground",

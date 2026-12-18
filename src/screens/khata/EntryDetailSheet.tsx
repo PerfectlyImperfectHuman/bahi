@@ -1,3 +1,4 @@
+import { unitLabel } from "@/screens/items/ItemSheet";
 import { useState } from "react";
 import { toast } from "sonner";
 import { MessageCircle, Pencil, Trash2 } from "lucide-react";
@@ -11,7 +12,7 @@ import { Sheet } from "@/ui/Sheet";
 import { Button } from "@/ui/Button";
 import { Money } from "@/ui/Money";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { dayHeader, timeOf } from "../shared";
+import { balanceText, dayHeader, timeOf } from "../shared";
 import { entryText } from "./messages";
 import type { RegisterLine } from "./PartyPage";
 import type { PartyKind } from "./PartyFormSheet";
@@ -108,7 +109,7 @@ export function EntryDetailSheet({
               {t.description && <Item label={tr("note")} value={t.description} />}
               {(t.type === "payment" || t.type === "supplier_payment") && <Item label={tr("paid_by")} value={tr(methodKey)} />}
               {t.receiptNo && <Item label={tr("receipt_no")} value={t.receiptNo} />}
-              {!line.info && <Item label={tr("balance_after")} value={formatCurrency(line.balance)} num />}
+              {!line.info && <Item label={tr("balance_after")} value={balanceText(line.balance, tr)} num />}
             </dl>
 
             {!!t.items?.length && (
@@ -120,7 +121,7 @@ export function EntryDetailSheet({
                       <span className="min-w-0">
                         <span className="block truncate">{it.name}</span>
                         <span className="num text-xs text-muted-foreground" dir="ltr">
-                          {it.qty} {it.unit ?? ""} × {formatCurrency(it.unitPrice)}
+                          {it.qty} {it.unit ? unitLabel(it.unit) : ""} × {formatCurrency(it.unitPrice)}
                         </span>
                       </span>
                       <Money value={roundMoney(it.qty * it.unitPrice)} className="shrink-0 font-medium" />
@@ -151,7 +152,7 @@ export function EntryDetailSheet({
         onOpenChange={setConfirm}
         title={tr("delete_entry_q")}
         description={tr("delete_entry_body")}
-        confirmLabel={busy ? tr("saving") : tr("delete")}
+        confirmLabel={busy ? tr("deleting") : tr("delete")}
         cancelLabel={tr("cancel")}
         confirmVariant="destructive"
         onConfirm={remove}

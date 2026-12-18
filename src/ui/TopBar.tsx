@@ -32,7 +32,7 @@ export function TopBar({
             type="button"
             onClick={goBack}
             aria-label={tr("back")}
-            className="-ms-1 rounded-full p-2 text-foreground hover:bg-muted"
+            className="-ms-1.5 grid h-11 w-11 shrink-0 place-items-center rounded-full text-foreground hover:bg-muted"
           >
             <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
           </button>
@@ -41,7 +41,7 @@ export function TopBar({
           <h1 className="truncate text-[1.0625rem] font-semibold leading-tight">{title}</h1>
           {subtitle && <p className="truncate text-xs text-muted-foreground">{subtitle}</p>}
         </div>
-        {actions && <div className="flex items-center gap-1">{actions}</div>}
+        {actions && <div className="-me-1.5 flex items-center">{actions}</div>}
       </div>
     </header>
   );
@@ -51,18 +51,21 @@ export function IconButton({
   label,
   onClick,
   children,
+  disabled,
 }: {
   label: string;
   onClick: () => void;
   children: ReactNode;
+  disabled?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
       aria-label={label}
       title={label}
-      className="rounded-full p-2.5 text-foreground hover:bg-muted transition-colors"
+      className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-foreground transition-colors hover:bg-muted disabled:pointer-events-none"
     >
       {children}
     </button>

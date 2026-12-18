@@ -3,7 +3,7 @@ import { Toaster, toast } from "sonner";
 import { lazy, Suspense, useEffect, useState } from "react";
 import FirstRun from "./screens/start/FirstRun";
 import PinLock from "./screens/lock/PinLock";
-import { initSettings, purgeOldTrash, dailySnapshotIfDue, AccountMismatchError } from "./lib/db";
+import { initSettings, purgeOldTrash, dailySnapshotIfDue, migrateLegacyDayCash, AccountMismatchError } from "./lib/db";
 import { LanguageProvider } from "./contexts/LanguageContext";
 import { ModeProvider } from "./contexts/ModeContext";
 import type { Settings } from "./types";
@@ -73,6 +73,7 @@ export default function App() {
     void requestPersistentStorage();
     void dailySnapshotIfDue().catch((e) => console.warn("[boot] snapshot", e));
     void purgeOldTrash().catch((e) => console.warn("[boot] trash purge", e));
+    void migrateLegacyDayCash().catch((e) => console.warn("[boot] day cash", e));
   }, []);
 
   useEffect(() => {

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useLiveQuery } from "dexie-react-hooks";
-import { CalendarClock, MessageCircle, ReceiptText } from "lucide-react";
+import { AlertTriangle, CalendarClock, MessageCircle, ReceiptText } from "lucide-react";
 import { addTransaction, db, deleteTransaction, updateCustomer, updateTransaction } from "@/lib/db";
 import { useTr, type TrKey } from "@/lib/tr";
 import { amountOf } from "@/lib/calc";
@@ -18,6 +18,7 @@ import { Button } from "@/ui/Button";
 import { AmountField } from "@/ui/AmountField";
 import { inputClass } from "@/ui/Field";
 import { entryText } from "./messages";
+import { balanceText } from "../shared";
 import type { PaymentMethod, Transaction } from "@/types";
 import type { PartyKind } from "./PartyFormSheet";
 
@@ -94,7 +95,7 @@ export function EntrySheet({
     if (!open) return [] as string[];
     const txns = isCustomer
       ? await db.transactions.where("customerId").equals(partyId).toArray()
-      : (await db.transactions.toArray()).filter((t) => t.supplierId === partyId);
+      : await db.transactions.where("supplierId").equals(partyId).toArray();
     const seen = new Map<string, number>();
     for (const t of txns) {
       if (t.type !== type || t.items?.length) continue;
@@ -110,6 +111,10 @@ export function EntrySheet({
   const balanceAfter = isCustomer
     ? roundMoney(type === "credit" ? balance + (value ?? 0) : balance - (value ?? 0))
     : roundMoney(type === "purchase" ? balance + (value ?? 0) : balance - (value ?? 0));
+
+  // Same udhar-limit warning as the bill screen, before saving (never blocks).
+  const creditLimit = useLiveQuery(async () => (isCustomer && open ? (await db.customers.get(partyId))?.creditLimit ?? 0 : 0), [isCustomer, open, partyId]) ?? 0;
+  const overLimit = type === "credit" && creditLimit > 0 && !!value && balanceAfter > creditLimit;
 
   const tone = OUT[type] ? "gave" : "got";
   const canBill = !editing && modeIncludes(mode, "advanced") && (type === "credit" || type === "purchase") && isCustomer;
@@ -208,7 +213,7 @@ export function EntrySheet({
             <button
               type="button"
               onClick={() => setAmount(balance.toLocaleString("en-PK"))}
-              className="mt-1 rounded-full border border-success/40 bg-success/10 px-3 py-1.5 text-sm font-medium text-success"
+              className="mt-1 rounded-full border border-success/40 bg-success/10 h-10 px-4 text-sm font-medium text-success"
             >
               {tr("full_amount", { amount: formatCurrency(balance) })}
             </button>
@@ -216,10 +221,16 @@ export function EntrySheet({
           {value && !editing && (
             <p className="mt-3 rounded-xl bg-muted px-3 py-2 text-sm">
               {tr("balance_after")}{" "}
-              <span className={cn("num font-semibold", balanceAfter > 0 ? (isCustomer ? "text-destructive" : "text-foreground") : balanceAfter < 0 ? "text-success" : "text-muted-foreground")} dir="ltr">
-                {formatCurrency(balanceAfter)}
-              </span>
+              <bdi className={cn("num font-semibold", balanceAfter > 0 ? (isCustomer ? "text-destructive" : "text-foreground") : balanceAfter < 0 ? "text-success" : "text-muted-foreground")}>
+                {balanceText(balanceAfter, tr)}
+              </bdi>
               {balanceAfter === 0 && <span className="ms-1 text-muted-foreground">· {tr("settled")}</span>}
+            </p>
+          )}
+          {overLimit && (
+            <p className="mt-2 flex items-start gap-2 rounded-xl bg-warning/15 px-3 py-2 text-sm text-warning">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              {tr("over_limit_warn", { limit: formatCurrency(creditLimit) })}
             </p>
           )}
         </div>
@@ -269,7 +280,7 @@ export function EntrySheet({
           {!!recentNotes?.length && !note && (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {recentNotes.map((n) => (
-                <button key={n} type="button" onClick={() => setNote(n)} className="rounded-full bg-muted px-3 py-1.5 text-sm hover:bg-secondary">
+                <button key={n} type="button" onClick={() => setNote(n)} className="h-10 rounded-full bg-muted px-4 text-sm hover:bg-secondary">
                   {n}
                 </button>
               ))}
@@ -362,7 +373,7 @@ export function EntrySheet({
             type="button"
             onClick={() => {
               onClose();
-              navigate(`/bill?c=${partyId}`);
+              navigate(`/bill?c=${partyId}&pay=udhar`);
             }}
             className="flex w-full items-center gap-3 rounded-xl px-1 py-2 text-start text-sm font-medium text-primary hover:underline"
           >

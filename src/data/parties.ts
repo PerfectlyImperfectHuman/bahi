@@ -16,11 +16,18 @@ import {
   addTrash,
 } from "./core";
 import { customerBalanceOf, supplierBalanceOf } from "./ledger";
+import { buildTransaction } from "./transactions";
 
 // ── Customers ────────────────────────────────────────────────────────────────
 
+/**
+ * Add a customer. `openingDue` (old dues from before Bahi) is written in the
+ * same transaction, so a failure never leaves a customer without their dues
+ * (and a retry never adds the customer twice).
+ */
 export async function addCustomer(
   c: Omit<Customer, "id" | "createdAt" | "updatedAt">,
+  openingDue?: { amount: number; description: string },
 ): Promise<Customer> {
   const now = nowIso();
   const n: Customer = {
@@ -36,14 +43,20 @@ export async function addCustomer(
     createdAt: now,
     updatedAt: now,
   };
-  await writeTx(["customers"], () => putRecord("customers", asRec(n)));
+  const due = openingDue && openingDue.amount > 0
+    ? buildTransaction({ type: "credit", customerId: n.id, amount: openingDue.amount, description: openingDue.description, opening: true })
+    : null;
+  await writeTx(["customers", "transactions"], async () => {
+    await putRecord("customers", asRec(n));
+    if (due) await putRecord("transactions", asRec(due));
+  });
   return n;
 }
 
 export async function updateCustomer(id: string, updates: Partial<Customer>): Promise<void> {
   await writeTx(["customers"], async () => {
     const existing = await db.customers.get(id);
-    if (!existing) throw new ValidationError("Customer not found");
+    if (!existing) throw new ValidationError("Customer not found", "err_not_found");
     const updated: Customer = {
       ...existing,
       ...updates,
@@ -124,7 +137,7 @@ export async function addSupplier(
 export async function updateSupplier(id: string, updates: Partial<Supplier>): Promise<void> {
   await writeTx(["suppliers"], async () => {
     const existing = await db.suppliers.get(id);
-    if (!existing) throw new ValidationError("Supplier not found");
+    if (!existing) throw new ValidationError("Supplier not found", "err_not_found");
     const updated: Supplier = {
       ...existing,
       ...updates,

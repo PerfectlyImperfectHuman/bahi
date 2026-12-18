@@ -237,6 +237,15 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     clearedTransactionId: optStr(80),
     clearedAt: optDate,
   },
+  dayCash: {
+    ...common,
+    id: (v) => {
+      if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+      throw new Reject();
+    },
+    opening: optMoney,
+    counted: optMoney,
+  },
   stockAdjustments: {
     ...common,
     productId: str(80, true),

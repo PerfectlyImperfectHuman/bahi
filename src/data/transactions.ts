@@ -81,8 +81,8 @@ export function buildTransaction(input: NewTransactionInput): Transaction {
   const customerId = isSupplier ? "" : (input.customerId ?? "").trim();
   const supplierId = isSupplier ? (input.supplierId ?? "").trim() : undefined;
   if ((type === "credit" || type === "payment") && !customerId)
-    throw new ValidationError("Please select a customer");
-  if (isSupplier && !supplierId) throw new ValidationError("Please select a supplier");
+    throw new ValidationError("Please select a customer", "err_pick_party");
+  if (isSupplier && !supplierId) throw new ValidationError("Please select a supplier", "err_pick_party");
 
   let items = cleanItems(input.items);
   if (!items && input.productId && input.quantity && input.quantity > 0) {
@@ -122,9 +122,9 @@ export async function addTransaction(input: NewTransactionInput): Promise<Transa
   const txn = buildTransaction(input);
   await writeTx(["transactions", "customers", "suppliers"], async () => {
     if (txn.customerId && !(await db.customers.get(txn.customerId)))
-      throw new ValidationError("Customer not found");
+      throw new ValidationError("Customer not found", "err_not_found");
     if (txn.supplierId && !(await db.suppliers.get(txn.supplierId)))
-      throw new ValidationError("Supplier not found");
+      throw new ValidationError("Supplier not found", "err_not_found");
     await putRecord("transactions", asRec(txn));
   });
   return txn;
@@ -140,9 +140,9 @@ export async function updateTransaction(
 ): Promise<void> {
   await writeTx(["transactions"], async () => {
     const t = await db.transactions.get(id);
-    if (!t) throw new ValidationError("Entry not found");
+    if (!t) throw new ValidationError("Entry not found", "err_not_found");
     if (t.items?.length && updates.amount !== undefined && roundMoney(updates.amount) !== t.amount)
-      throw new ValidationError("Entries with products cannot change amount — delete and re-enter");
+      throw new ValidationError("Entries with products cannot change amount — delete and re-enter", "err_items_amount");
     const next: Transaction = {
       ...t,
       amount: updates.amount !== undefined ? requireAmount(updates.amount) : t.amount,
@@ -266,6 +266,24 @@ export async function addExpense(e: Omit<Expense, "id" | "createdAt" | "updatedA
   };
   await writeTx(["expenses"], () => putRecord("expenses", asRec(n)));
   return n;
+}
+
+export async function updateExpense(
+  id: string,
+  updates: { amount?: number; note?: string; category?: string },
+): Promise<void> {
+  await writeTx(["expenses"], async () => {
+    const e = await db.expenses.get(id);
+    if (!e) throw new ValidationError("Entry not found", "err_not_found");
+    const next: Expense = {
+      ...e,
+      amount: updates.amount !== undefined ? requireAmount(updates.amount) : e.amount,
+      note: updates.note !== undefined ? updates.note.trim().slice(0, 300) : e.note,
+      category: updates.category !== undefined ? updates.category.trim() || "Other" : e.category,
+      updatedAt: nowIso(),
+    };
+    await putRecord("expenses", asRec(next));
+  });
 }
 
 export async function deleteExpense(id: string): Promise<void> {

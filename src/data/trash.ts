@@ -47,6 +47,18 @@ export async function restoreFromTrash(trashId: string): Promise<void> {
   });
 }
 
+/**
+ * Undo a delete just made: restore the newest bin entry whose main record is
+ * `recordId`. Returns false if there is none (already restored or purged).
+ */
+export async function restoreDeleted(recordId: string): Promise<boolean> {
+  const entries = await db.trash.orderBy("deletedAt").reverse().limit(50).toArray();
+  const hit = entries.find((e) => String(e.records[0]?.data.id) === recordId);
+  if (!hit) return false;
+  await restoreFromTrash(hit.id);
+  return true;
+}
+
 /** Permanently remove one Recycle Bin entry. */
 export async function purgeTrashEntry(trashId: string): Promise<void> {
   await db.trash.delete(trashId);

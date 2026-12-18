@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { toast } from "sonner";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -19,8 +19,6 @@ import {
   RefreshCw,
   Store,
   Trash2,
-  Download,
-  Upload,
 } from "lucide-react";
 import type { User } from "firebase/auth";
 import {
@@ -28,14 +26,11 @@ import {
   initSettings,
   updateSettings,
   exportData,
-  parseBackup,
   markExported,
-  wipeAllData,
   clearDeviceData,
-  type ImportPreview,
 } from "@/lib/db";
 import { useTr } from "@/lib/tr";
-import { useT, useLanguage } from "@/contexts/LanguageContext";
+import { useLanguage } from "@/contexts/LanguageContext";
 import { useMode } from "@/contexts/ModeContext";
 import { MODE_INFO, modeIncludes, type AppMode } from "@/lib/modeConfig";
 import { useSettings, useSyncStatus } from "@/hooks/useData";
@@ -45,21 +40,16 @@ import { getLegacyBackupInfo, mergeLegacyCloudBackup } from "@/lib/cloudBackup";
 import { flushOutbox, retryStuckItems, waitForOutboxEmpty, stopSync, isFullySynced } from "@/lib/syncService";
 import { saveTextFile, isKept } from "@/lib/fileShare";
 import { diagnosticsText, getErrorLog, clearErrorLog } from "@/lib/errorLog";
-import { encryptBackup, decryptBackup, isEncryptedBackup, MIN_BACKUP_PASSWORD } from "@/lib/backupCrypto";
 import { TopBar } from "@/ui/TopBar";
 import { Group, Row } from "@/ui/List";
 import { Button } from "@/ui/Button";
 import { Segmented } from "@/ui/Segmented";
-import { Sheet } from "@/ui/Sheet";
 import { inputClass } from "@/ui/Field";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { AccountModal } from "@/components/AccountModal";
-import { AccountSecurity } from "@/components/AccountSecurity";
-import { ImportPreviewDialog, RecycleBinSection, SnapshotsSection } from "@/components/DataSafety";
+import { AccountSheet, AccountSafety } from "./Account";
+import { BackupPage, BinPage } from "./DataPages";
 import { PinNumpad, PinDots } from "@/screens/lock/PinLock";
 import type { Settings } from "@/types";
-
-const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
 
 export default function MoreRoutes() {
   return (
@@ -254,7 +244,7 @@ function ShopPage() {
     setSaving(true);
     try {
       await updateSettings({
-        shopName: s.shopName.trim() || "My Shop",
+        shopName: s.shopName.trim() || tr("my_shop"),
         ownerName: s.ownerName.trim(),
         phone: s.phone.trim(),
         address: s.address.trim(),
@@ -284,7 +274,7 @@ function ShopPage() {
     <>
       <TopBar title={tr("shop_details")} back="/more" />
       <form onSubmit={save} className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-32 pt-4 lg:px-6">
-        {field("shopName", tr("shop_name"), "Ali General Store")}
+        {field("shopName", tr("shop_name"), tr("shop_name_ph"))}
         {field("ownerName", tr("owner_name"))}
         {field("phone", tr("phone"), "03XX XXXXXXX", { inputMode: "tel", dir: "ltr" })}
         {field("address", tr("address"))}
@@ -373,7 +363,6 @@ function LevelPage() {
 
 function AccountPage() {
   const tr = useTr();
-  const t = useT();
   const sync = useSyncStatus();
   const [user, setUser] = useState<User | null>(getCurrentUser());
   const [legacy, setLegacy] = useState<{ backedUpAt: string; shopName: string } | null>(null);
@@ -402,7 +391,7 @@ function AccountPage() {
     try {
       const uploaded = await waitForOutboxEmpty(20_000);
       if (!uploaded || !(await isFullySynced())) {
-        toast.error(t("sign_out_unsynced"), { duration: 8000 });
+        toast.error(tr("sign_out_unsynced"), { duration: 8000 });
         return;
       }
       const json = await exportData();
@@ -429,12 +418,12 @@ function AccountPage() {
     sync.phase === "update_required"
       ? sync.error
       : sync.phase === "error"
-        ? `${t("sync_error")}${sync.error ? `: ${sync.error}` : ""}`
+        ? `${tr("sync_error")}${sync.error ? `: ${sync.error}` : ""}`
         : sync.phase === "offline"
-          ? t("sync_offline")
+          ? tr("sync_offline")
           : sync.pending > 0
-            ? `${sync.pending} ${t("sync_pending")}`
-            : t("sync_all_saved");
+            ? tr("sync_pending", { n: sync.pending })
+            : tr("sync_all_saved");
 
   return (
     <>
@@ -463,7 +452,7 @@ function AccountPage() {
                 title={<span dir="ltr">{formatPakistaniPhone((user.email ?? "").replace("@bahi.app", ""))}</span>}
                 subtitle={status}
               />
-              {sync.stuck > 0 && <Row title={<span className="text-destructive">{sync.stuck} {t("sync_stuck")}</span>} />}
+              {sync.stuck > 0 && <Row title={<span className="text-destructive">{tr("sync_stuck", { n: sync.stuck })}</span>} />}
             </Group>
             <div className="grid grid-cols-2 gap-3">
               <Button
@@ -480,16 +469,16 @@ function AccountPage() {
                   }
                 }}
               >
-                {sync.stuck > 0 ? t("sync_retry") : t("sync_now")}
+                {sync.stuck > 0 ? tr("sync_retry") : tr("sync_now")}
               </Button>
               <Button size="lg" variant="secondary" icon={<LogOut className="h-5 w-5" />} onClick={() => (sync.pending > 0 ? setConfirmSignOut(true) : void signOut())}>
                 {tr("sign_out")}
               </Button>
             </div>
-            <AccountSecurity />
+            <AccountSafety />
             {legacy && (
               <div className="flex items-center gap-3 rounded-2xl bg-muted/60 p-4 text-sm">
-                <p className="flex-1">{t("legacy_backup_found")}</p>
+                <p className="flex-1">{tr("legacy_found")}</p>
                 <Button
                   size="sm"
                   variant="secondary"
@@ -498,7 +487,7 @@ function AccountPage() {
                     setBusy(true);
                     try {
                       const r = await mergeLegacyCloudBackup();
-                      toast.success(`${t("import_done")}: +${r.added}, ↻${r.updated}`);
+                      toast.success(tr("import_done", { added: r.added, updated: r.updated }));
                     } catch {
                       toast.error(tr("error_generic"));
                     } finally {
@@ -506,33 +495,32 @@ function AccountPage() {
                     }
                   }}
                 >
-                  {t("legacy_backup_merge")}
+                  {tr("legacy_merge")}
                 </Button>
               </div>
             )}
             <p className="text-sm text-muted-foreground">{tr("cloud_how")}</p>
             <Button variant="danger-ghost" block onClick={() => setConfirmRemove(true)} disabled={busy}>
-              {t("sign_out_remove")}
+              {tr("sign_out_remove")}
             </Button>
           </>
         )}
       </div>
-      {modal && (
-        <AccountModal
-          onSuccess={(u, l) => {
-            setUser(u);
-            setLegacy(l);
-            setModal(false);
-            toast.success(tr("cloud_connected"));
-          }}
-          onClose={() => setModal(false)}
-        />
-      )}
+      <AccountSheet
+        open={modal}
+        onSuccess={(u, l) => {
+          setUser(u);
+          setLegacy(l);
+          setModal(false);
+          toast.success(tr("cloud_connected"));
+        }}
+        onClose={() => setModal(false)}
+      />
       <ConfirmDialog
         open={confirmRemove}
         onOpenChange={setConfirmRemove}
-        title={t("sign_out_remove")}
-        description={t("sign_out_remove_confirm")}
+        title={tr("sign_out_remove")}
+        description={tr("sign_out_remove_body")}
         confirmLabel={tr("sign_out")}
         cancelLabel={tr("cancel")}
         onConfirm={() => void signOutAndRemove()}
@@ -541,7 +529,7 @@ function AccountPage() {
         open={confirmSignOut}
         onOpenChange={setConfirmSignOut}
         title={tr("sign_out")}
-        description={t("sign_out_unsynced")}
+        description={tr("sign_out_unsynced")}
         confirmLabel={tr("sign_out")}
         cancelLabel={tr("cancel")}
         onConfirm={() => {
@@ -553,222 +541,10 @@ function AccountPage() {
   );
 }
 
-// ── Backup file ──────────────────────────────────────────────────────────────
-
-function BackupPage() {
-  const tr = useTr();
-  const t = useT();
-  const settings = useSettings();
-  const [lockOn, setLockOn] = useState(false);
-  const [pw, setPw] = useState("");
-  const [preview, setPreview] = useState<ImportPreview | null>(null);
-  const [locked, setLocked] = useState<string | null>(null);
-  const [importPw, setImportPw] = useState("");
-  const [unlocking, setUnlocking] = useState(false);
-  const [wipeStep, setWipeStep] = useState<0 | 1 | 2>(0);
-  const [busy, setBusy] = useState(false);
-  const pwOk = pw.length >= MIN_BACKUP_PASSWORD;
-
-  const download = useCallback(async (): Promise<boolean> => {
-    try {
-      const json = await exportData();
-      const useLock = lockOn && pwOk;
-      const body = useLock ? await encryptBackup(json, pw) : json;
-      const res = await saveTextFile(`bahi-backup-${todayLocal()}${useLock ? "-locked" : ""}.json`, body);
-      if (!isKept(res)) {
-        toast.warning(tr("backup_not_kept"));
-        return false;
-      }
-      await markExported();
-      return true;
-    } catch {
-      toast.error(tr("backup_failed"));
-      return false;
-    }
-  }, [lockOn, pwOk, pw, tr]);
-
-  function pickFile() {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".json,application/json";
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      if (file.size > MAX_IMPORT_BYTES) return toast.error(tr("file_too_big"));
-      try {
-        const text = await file.text();
-        if (isEncryptedBackup(text)) {
-          setImportPw("");
-          setLocked(text);
-          return;
-        }
-        setPreview(parseBackup(text));
-      } catch (err) {
-        toast.error(err instanceof Error && err.message ? err.message : t("invalid_backup"));
-      }
-    };
-    input.click();
-  }
-
-  const old = !settings?.lastExportAt || daysAgo(settings.lastExportAt) >= 7;
-
-  return (
-    <>
-      <TopBar title={tr("backup_file")} back="/more" />
-      <div className="mx-auto w-full max-w-2xl space-y-5 px-4 pb-10 pt-4 lg:px-6">
-        <div className={cn("rounded-2xl p-4 text-sm", old ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground")}>
-          {tr("last_backup")}: <strong>{ago(settings?.lastExportAt, tr)}</strong>
-          {old && <p className="mt-1">{t("backup_reminder")}</p>}
-        </div>
-
-        <div className="rounded-2xl border border-border bg-card p-4">
-          <p className="text-sm text-muted-foreground">{tr("backup_explain")}</p>
-          <label className="mt-4 flex items-center gap-3 text-sm">
-            <input type="checkbox" checked={lockOn} onChange={(e) => setLockOn(e.target.checked)} className="h-5 w-5 accent-[hsl(var(--primary))]" />
-            {tr("backup_password_q")}
-          </label>
-          {lockOn && (
-            <div className="mt-3 space-y-2">
-              <input
-                type="password"
-                autoComplete="new-password"
-                value={pw}
-                onChange={(e) => setPw(e.target.value)}
-                placeholder={tr("backup_password_ph", { n: MIN_BACKUP_PASSWORD })}
-                className={inputClass}
-              />
-              <p className="text-xs text-warning">{tr("backup_password_warn")}</p>
-            </div>
-          )}
-          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Button
-              size="lg"
-              loading={busy}
-              icon={<Download className="h-5 w-5" />}
-              onClick={async () => {
-                if (lockOn && !pwOk) return toast.error(tr("backup_password_short", { n: MIN_BACKUP_PASSWORD }));
-                setBusy(true);
-                if (await download()) toast.success(t("backup_downloaded"));
-                setBusy(false);
-              }}
-            >
-              {tr("make_backup")}
-            </Button>
-            <Button size="lg" variant="secondary" icon={<Upload className="h-5 w-5" />} onClick={pickFile}>
-              {tr("restore_backup")}
-            </Button>
-          </div>
-          <p className="mt-3 text-xs text-muted-foreground">{t("import_warning")}</p>
-        </div>
-
-        <section className="rounded-2xl border border-destructive/30 bg-card p-4">
-          <p className="font-semibold text-destructive">{t("danger_zone")}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{t("danger_zone_desc")}</p>
-          <Button variant="danger-ghost" className="mt-3" onClick={() => setWipeStep(1)}>
-            {t("clear_all_data")}
-          </Button>
-        </section>
-      </div>
-
-      <ImportPreviewDialog preview={preview} onClose={() => setPreview(null)} />
-      <Sheet
-        open={!!locked}
-        onClose={() => setLocked(null)}
-        title={tr("backup_locked_title")}
-        footer={
-          <Button
-            size="lg"
-            block
-            loading={unlocking}
-            disabled={!importPw}
-            onClick={async () => {
-              if (!locked) return;
-              setUnlocking(true);
-              try {
-                setPreview(parseBackup(await decryptBackup(locked, importPw)));
-                setLocked(null);
-                setImportPw("");
-              } catch (err) {
-                toast.error(err instanceof Error && err.message ? err.message : t("invalid_backup"));
-              } finally {
-                setUnlocking(false);
-              }
-            }}
-          >
-            {tr("open")}
-          </Button>
-        }
-      >
-        <p className="mb-3 text-sm text-muted-foreground">{tr("backup_locked_body")}</p>
-        <input type="password" value={importPw} onChange={(e) => setImportPw(e.target.value)} placeholder="Password" className={inputClass} />
-      </Sheet>
-      <ConfirmDialog
-        open={wipeStep === 1}
-        onOpenChange={(o) => !o && setWipeStep(0)}
-        title={t("danger_zone")}
-        description={t("clear_warning_1")}
-        confirmLabel={t("yes")}
-        cancelLabel={tr("cancel")}
-        confirmVariant="primary"
-        onConfirm={() => setWipeStep(2)}
-      />
-      <ConfirmDialog
-        open={wipeStep === 2}
-        onOpenChange={(o) => !o && setWipeStep(0)}
-        title={t("clear_all_data")}
-        description={t("clear_warning_2")}
-        confirmLabel={t("clear_all_data")}
-        cancelLabel={tr("cancel")}
-        onConfirm={async () => {
-          setWipeStep(0);
-          await download();
-          try {
-            await wipeAllData();
-            toast.success(t("all_data_cleared"));
-            setTimeout(() => window.location.reload(), 1000);
-          } catch {
-            toast.error(tr("error_generic"));
-          }
-        }}
-      />
-    </>
-  );
-}
-
-// ── Recycle bin & safety copies ──────────────────────────────────────────────
-
-function SectionHeader({ icon: I, title, subtitle }: { icon: React.ElementType; title: string; subtitle?: string }) {
-  return (
-    <div className="mb-3 flex items-start gap-3">
-      <Icon>
-        <I className="h-5 w-5" />
-      </Icon>
-      <div>
-        <h3 className="font-semibold leading-tight">{title}</h3>
-        {subtitle && <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p>}
-      </div>
-    </div>
-  );
-}
-
-function BinPage() {
-  const tr = useTr();
-  return (
-    <>
-      <TopBar title={tr("recycle_bin")} back="/more" />
-      <div className="mx-auto w-full max-w-2xl space-y-5 px-4 pb-10 pt-4 lg:px-6">
-        <RecycleBinSection SectionHeader={SectionHeader} />
-        <SnapshotsSection SectionHeader={SectionHeader} />
-      </div>
-    </>
-  );
-}
-
 // ── App lock ─────────────────────────────────────────────────────────────────
 
 function LockPage() {
   const tr = useTr();
-  const t = useT();
   const [s, setS] = useState<Settings | null>(null);
   const [pair, setPair] = useState({ a: "", b: "" });
   const [verified, setVerified] = useState(false);
@@ -782,14 +558,14 @@ function LockPage() {
     if (a.length !== 4 || b.length !== 4) return;
     setPair({ a: "", b: "" });
     if (a !== b) {
-      toast.error(t("pin_mismatch"));
+      toast.error(tr("pin_mismatch"));
       return;
     }
     void updateSettings({ pinCode: b, lockResetRequestedAt: undefined }).then((next) => {
       setS((x) => (x ? { ...x, pinCode: next.pinCode } : x));
-      toast.success(t("pin_ready_save"));
+      toast.success(tr("pin_saved"));
     });
-  }, [pair, t]);
+  }, [pair, tr]);
 
   if (!s) return <TopBar title={tr("app_lock")} back="/more" />;
   const active = s.pinEnabled && /^\d{4}$/.test(s.pinCode);
@@ -798,7 +574,7 @@ function LockPage() {
   async function toggle() {
     if (!s) return;
     const next = !s.pinEnabled;
-    if (next && !/^\d{4}$/.test(s.pinCode)) return toast.error(t("pin_enable_needs_pin"));
+    if (next && !/^\d{4}$/.test(s.pinCode)) return toast.error(tr("pin_needed_first"));
     if (!next && !unlocked) return;
     try {
       await updateSettings({ pinEnabled: next });
@@ -813,7 +589,7 @@ function LockPage() {
     <>
       <TopBar title={tr("app_lock")} back="/more" />
       <div className="mx-auto w-full max-w-md space-y-5 px-4 pb-10 pt-4">
-        <p className="text-sm text-muted-foreground">{t("pin_section_desc")}</p>
+        <p className="text-sm text-muted-foreground">{tr("lock_page_body")}</p>
         {!unlocked ? (
           <div className="space-y-4 rounded-2xl border border-border bg-card p-5">
             <p className="text-center text-sm text-muted-foreground">{tr("lock_verify_first")}</p>
@@ -824,7 +600,7 @@ function LockPage() {
                 if (next.length < 4) return setVerify(next);
                 setVerify("");
                 if (next === s.pinCode) setVerified(true);
-                else toast.error(t("pin_wrong"));
+                else toast.error(tr("pin_wrong"));
               }}
               onBackspace={() => setVerify((v) => v.slice(0, -1))}
             />
@@ -832,14 +608,14 @@ function LockPage() {
         ) : (
           <>
             <Group>
-              <Row title={t("pin_require_lock")} subtitle={t("pin_require_lock_hint")} right={<Switch on={s.pinEnabled} onChange={() => void toggle()} label={t("pin_require_lock")} />} />
+              <Row title={tr("lock_require")} subtitle={/^\d{4}$/.test(s.pinCode) ? undefined : tr("lock_require_hint")} right={<Switch on={s.pinEnabled} onChange={() => void toggle()} label={tr("lock_require")} />} />
             </Group>
             <div className="rounded-2xl border border-border bg-card p-5">
-              <p className="mb-1 text-sm font-medium text-muted-foreground">{t("pin_create_title")}</p>
+              <p className="mb-1 text-sm font-medium text-muted-foreground">{tr("pin_create")}</p>
               <PinDots filled={pair.a.length} />
-              <p className="mb-1 mt-3 text-sm font-medium text-muted-foreground">{t("pin_confirm_title")}</p>
+              <p className="mb-1 mt-3 text-sm font-medium text-muted-foreground">{tr("pin_confirm")}</p>
               <PinDots filled={pair.b.length} />
-              <p className="mb-3 mt-2 text-xs text-muted-foreground">{t("pin_set_hint")}</p>
+              <p className="mb-3 mt-2 text-xs text-muted-foreground">{tr("pin_set_hint")}</p>
               <PinNumpad
                 onDigit={(d) => setPair(({ a, b }) => (a.length < 4 ? { a: a + d, b } : b.length < 4 ? { a, b: b + d } : { a, b }))}
                 onBackspace={() => setPair(({ a, b }) => (b.length ? { a, b: b.slice(0, -1) } : { a: a.slice(0, -1), b }))}

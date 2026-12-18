@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, MessageCircle, Printer, ReceiptText, ShoppingBag, Wallet, Calculator, Trash2 } from "lucide-react";
-import { addExpense, addTransaction, db, deleteExpense, deleteTransaction, EXPENSE_CATEGORIES, summarizeDay } from "@/lib/db";
+import { ChevronLeft, ChevronRight, MessageCircle, Pencil, Printer, ReceiptText, ShoppingBag, Wallet, Calculator, Trash2 } from "lucide-react";
+import { addExpense, addTransaction, db, deleteExpense, deleteTransaction, EXPENSE_CATEGORIES, restoreDeleted, setDayCash, summarizeDay, updateExpense, updateTransaction } from "@/lib/db";
 import { useTr } from "@/lib/tr";
 import { amountOf } from "@/lib/calc";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -12,20 +12,16 @@ import { modeIncludes } from "@/lib/modeConfig";
 import { useToday } from "@/hooks/useToday";
 import { useBusy } from "@/hooks/useBusy";
 import { useSettings } from "@/hooks/useData";
-import { addDaysLocal, cn, dateInputToISO, formatCurrency, parseNonNegative, roundMoney, shareOnWhatsApp, sumMoney } from "@/lib/utils";
+import { addDaysLocal, cn, dateInputToISO, endOfLocalDay, formatCurrency, parseNonNegative, roundMoney, shareOnWhatsApp, startOfLocalDay, sumMoney, toLocalDateInput } from "@/lib/utils";
 import { TopBar, IconButton } from "@/ui/TopBar";
 import { Money } from "@/ui/Money";
 import { Button } from "@/ui/Button";
 import { Sheet } from "@/ui/Sheet";
 import { AmountField } from "@/ui/AmountField";
 import { inputClass } from "@/ui/Field";
-import { MoneyInput } from "../items/ItemSheet";
+import { MoneyInput } from "@/ui/MoneyInput";
 import { EXPENSE_KEY, dayHeader, expenseLabel, timeOf } from "../shared";
 import type { Expense, Transaction } from "@/types";
-
-const openingKey = (d: string) => `openingCash:${d}`;
-const countedKey = (d: string) => `countedCash:${d}`;
-const readNum = (k: string) => parseNonNegative(localStorage.getItem(k) ?? "") ?? 0;
 
 type Row =
   | { kind: "t"; at: string; t: Transaction; who: string }
@@ -45,19 +41,27 @@ export default function DayScreen() {
   const [date, setDate] = useState(today);
   const [sheet, setSheet] = useState<"sale" | "expense" | "opening" | "count" | null>(null);
   const [detail, setDetail] = useState<Row | null>(null);
-  const [tick, setTick] = useState(0); // re-read opening/count after saving them
+  const [editing, setEditing] = useState<Row | null>(null);
 
   useEffect(() => setDate(today), [today]);
 
+  // Only this day and the day before are read, through the date index. The
+  // window is padded a day each side so dates saved with an offset are still
+  // caught; summarizeDay then picks the exact local day.
   const data = useLiveQuery(async () => {
-    const [txns, expenses, customers, suppliers] = await Promise.all([
-      db.transactions.toArray(),
-      db.expenses.toArray(),
-      db.customers.toArray(),
-      db.suppliers.toArray(),
+    const from = new Date(startOfLocalDay(addDaysLocal(date, -2)).getTime()).toISOString();
+    const to = new Date(endOfLocalDay(addDaysLocal(date, 1)).getTime()).toISOString();
+    const [txns, expenses, cash] = await Promise.all([
+      db.transactions.where("date").between(from, to, true, true).toArray(),
+      db.expenses.where("date").between(from, to, true, true).toArray(),
+      db.dayCash.bulkGet([date, addDaysLocal(date, -1)]),
     ]);
-    return { txns, expenses, customers, suppliers };
-  }, []);
+    const ids = Array.from(new Set(txns.map((t) => t.customerId || t.supplierId || "").filter(Boolean)));
+    const [customers, suppliers] = await Promise.all([db.customers.bulkGet(ids), db.suppliers.bulkGet(ids)]);
+    const names = new Map<string, string>();
+    for (const p of [...customers, ...suppliers]) if (p) names.set(p.id, p.name);
+    return { txns, expenses, names, today: cash[0], yesterday: cash[1] };
+  }, [date]);
 
   const view = useMemo(() => {
     if (!data) return null;
@@ -65,32 +69,22 @@ export default function DayScreen() {
     const y = summarizeDay(addDaysLocal(date, -1), data.txns, data.expenses);
     const cashIn = (x: typeof s) => roundMoney(x.cashSales + x.paymentsReceived - x.nonCashReceived);
     const cashOut = (x: typeof s) => roundMoney(x.expenses + x.supplierPayments - x.nonCashPaid);
-    void tick;
-    const opening = readNum(openingKey(date));
-    const yOpening = localStorage.getItem(openingKey(addDaysLocal(date, -1)));
-    const yCounted = localStorage.getItem(countedKey(addDaysLocal(date, -1)));
+    const opening = data.today?.opening ?? 0;
+    const y0 = data.yesterday;
     const yesterdayClose =
-      yCounted !== null ? readNum(countedKey(addDaysLocal(date, -1))) : yOpening !== null ? roundMoney(readNum(openingKey(addDaysLocal(date, -1))) + cashIn(y) - cashOut(y)) : null;
+      y0?.counted !== undefined ? y0.counted : y0?.opening !== undefined ? roundMoney(y0.opening + cashIn(y) - cashOut(y)) : null;
     const galla = roundMoney(opening + cashIn(s) - cashOut(s));
-    const countedRaw = localStorage.getItem(countedKey(date));
-    const counted = countedRaw !== null ? readNum(countedKey(date)) : null;
+    const counted = data.today?.counted ?? null;
 
-    const names = new Map<string, string>();
-    for (const c of data.customers) names.set(c.id, c.name);
-    for (const sp of data.suppliers) names.set(sp.id, sp.name);
-    const inDay = (iso: string) => {
-      const d = new Date(iso);
-      const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-      return ymd === date;
-    };
+    const inDay = (iso: string) => toLocalDateInput(iso) === date;
     const rows: Row[] = [
-      ...data.txns.filter((t) => inDay(t.date)).map((t) => ({ kind: "t" as const, at: t.date, t, who: names.get(t.customerId || t.supplierId || "") ?? "" })),
+      ...data.txns.filter((t) => inDay(t.date)).map((t) => ({ kind: "t" as const, at: t.date, t, who: data.names.get(t.customerId || t.supplierId || "") ?? "" })),
       ...data.expenses.filter((e) => inDay(e.date)).map((e) => ({ kind: "e" as const, at: e.date, e })),
     ].sort((a, b) => b.at.localeCompare(a.at));
 
     const cashReceived = roundMoney(s.paymentsReceived - nonCashPayments(data.txns, date));
     return { s, opening, galla, counted, yesterdayClose, rows, cashReceived };
-  }, [data, date, tick]);
+  }, [data, date]);
 
   const s = view?.s;
   const nonCash = s ? roundMoney(s.nonCashReceived) : 0;
@@ -100,7 +94,7 @@ export default function DayScreen() {
     if (!view || !s) return "";
     const L = (k: Parameters<typeof tr>[0], v: number) => `${tr(k)}: ${formatCurrency(v)}`;
     return [
-      `*${settings?.shopName || "Bahi"} — ${tr("nav_day")}*`,
+      `*${settings?.shopName || tr("app_name")} — ${tr("nav_day")}*`,
       dayHeader(date, tr, lang),
       "",
       L("opening_cash", view.opening),
@@ -147,7 +141,7 @@ export default function DayScreen() {
               className="absolute inset-0 cursor-pointer opacity-0"
             />
           </label>
-          <IconButton label={tr("next_day")} onClick={() => !isToday && setDate(addDaysLocal(date, 1))}>
+          <IconButton label={tr("next_day")} disabled={isToday} onClick={() => setDate(addDaysLocal(date, 1))}>
             <ChevronRight className={cn("h-5 w-5 rtl:rotate-180", isToday && "opacity-30")} />
           </IconButton>
         </div>
@@ -160,7 +154,8 @@ export default function DayScreen() {
             <section className="print-area overflow-hidden rounded-2xl border border-border bg-card">
               <div className="p-5">
                 <p className="text-sm text-muted-foreground">{tr("cash_in_galla")}</p>
-                <Money value={view.galla} className="mt-0.5 block text-[2.25rem] font-bold leading-tight" />
+                <Money value={view.galla} signed tone={view.galla < 0 ? "gave" : "plain"} className="mt-0.5 block text-[2.25rem] font-bold leading-tight" />
+                {view.galla < 0 && <p className="mt-1 text-sm text-destructive">{tr("galla_negative")}</p>}
                 {view.counted !== null && (
                   <p
                     className={cn(
@@ -201,13 +196,12 @@ export default function DayScreen() {
             </section>
 
             {/* What happens most at a counter */}
-            {isToday && (
-              <div className={cn("grid gap-2", modeIncludes(mode, "advanced") ? "grid-cols-3" : "grid-cols-2")}>
-                <ActionTile icon={<ShoppingBag className="h-5 w-5" />} label={tr("cash_sale")} onClick={() => setSheet("sale")} tone="got" />
-                <ActionTile icon={<Wallet className="h-5 w-5" />} label={tr("expense")} onClick={() => setSheet("expense")} tone="gave" />
-                {modeIncludes(mode, "advanced") && <ActionTile icon={<ReceiptText className="h-5 w-5" />} label={tr("new_bill")} onClick={() => navigate("/bill")} tone="plain" />}
-              </div>
-            )}
+            <div className={cn("grid gap-2", isToday && modeIncludes(mode, "advanced") ? "grid-cols-3" : "grid-cols-2")}>
+              <ActionTile icon={<ShoppingBag className="h-5 w-5" />} label={tr("cash_sale")} onClick={() => setSheet("sale")} tone="got" />
+              <ActionTile icon={<Wallet className="h-5 w-5" />} label={tr("expense")} onClick={() => setSheet("expense")} tone="gave" />
+              {isToday && modeIncludes(mode, "advanced") && <ActionTile icon={<ReceiptText className="h-5 w-5" />} label={tr("new_bill")} onClick={() => navigate("/bill")} tone="plain" />}
+            </div>
+            {!isToday && <p className="-mt-2 text-center text-sm text-muted-foreground">{tr("adding_to_day", { day: dayHeader(date, tr, lang) })}</p>}
 
             {/* Entries */}
             <section>
@@ -242,6 +236,26 @@ export default function DayScreen() {
         }}
       />
       <QuickMoneySheet
+        open={!!editing}
+        onClose={() => setEditing(null)}
+        title={tr(editing?.kind === "e" ? "edit_expense" : "edit_sale")}
+        tone={editing?.kind === "e" ? "gave" : "got"}
+        notePh={editing?.kind === "e" ? tr("note_ph_expense") : tr("cash_sale_ph")}
+        categories={editing?.kind === "e"}
+        initial={
+          editing?.kind === "e"
+            ? { amount: editing.e.amount, note: editing.e.note, category: editing.e.category }
+            : editing?.kind === "t"
+              ? { amount: editing.t.amount, note: editing.t.description ?? "" }
+              : undefined
+        }
+        onSave={async (amount, note, category) => {
+          if (editing?.kind === "e") await updateExpense(editing.e.id, { amount, note, category: category || "Other" });
+          else if (editing?.kind === "t") await updateTransaction(editing.t.id, { amount, description: note });
+          toast.success(tr("saved"));
+        }}
+      />
+      <QuickMoneySheet
         open={sheet === "expense"}
         onClose={() => setSheet(null)}
         title={tr("expense")}
@@ -261,11 +275,7 @@ export default function DayScreen() {
         initial={view?.opening ?? 0}
         suggestion={view?.yesterdayClose ?? null}
         suggestionLabel={tr("use_yesterday_close")}
-        onSave={(v) => {
-          if (v === null) localStorage.removeItem(openingKey(date));
-          else localStorage.setItem(openingKey(date), String(v));
-          setTick((x) => x + 1);
-        }}
+        onSave={(v) => setDayCash(date, "opening", v)}
       />
       <CashSheet
         open={sheet === "count"}
@@ -275,15 +285,23 @@ export default function DayScreen() {
         initial={view?.counted ?? 0}
         suggestion={null}
         suggestionLabel=""
-        onSave={(v) => {
-          if (v === null) localStorage.removeItem(countedKey(date));
-          else localStorage.setItem(countedKey(date), String(v));
-          setTick((x) => x + 1);
+        onSave={(v) => setDayCash(date, "counted", v)}
+      />
+      <DayEntrySheet
+        row={detail}
+        onClose={() => setDetail(null)}
+        onEdit={(r) => {
+          setDetail(null);
+          setEditing(r);
         }}
       />
-      <DayEntrySheet row={detail} onClose={() => setDetail(null)} />
     </>
   );
+}
+
+/** Only plain cash sales and expenses are edited here; bills and khata entries have their own screens. */
+function editable(r: Row): boolean {
+  return r.kind === "e" || (r.t.type === "sale" && !r.t.items?.length && !r.t.customerId);
 }
 
 /** Payments received in the day that were not cash (bank / wallet / cheque). */
@@ -350,8 +368,8 @@ function RowView({ r, onOpen }: { r: Row; onOpen: () => void }) {
   let tone: "got" | "gave" | "plain" | "muted" = "plain";
   let to: string | null = null;
   if (r.kind === "e") {
-    title = r.e.note || r.e.category;
-    sub = `${tr("expense")} · ${r.e.category}`;
+    title = r.e.note || expenseLabel(r.e.category, tr);
+    sub = `${tr("expense")} · ${expenseLabel(r.e.category, tr)}`;
     tone = "gave";
   } else {
     const t = r.t;
@@ -372,7 +390,9 @@ function RowView({ r, onOpen }: { r: Row; onOpen: () => void }) {
   const inner = (
     <>
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium">{title}</span>
+        <span className="block truncate font-medium" dir="auto">
+          {title}
+        </span>
         <span className="block truncate text-sm text-muted-foreground">
           {timeOf(r.at, lang)} · {sub}
         </span>
@@ -400,6 +420,7 @@ function QuickMoneySheet({
   tone,
   notePh,
   categories,
+  initial,
   onSave,
 }: {
   open: boolean;
@@ -408,6 +429,8 @@ function QuickMoneySheet({
   tone: "got" | "gave";
   notePh: string;
   categories?: boolean;
+  /** Filled in when editing an entry. */
+  initial?: { amount: number; note: string; category?: string };
   onSave: (amount: number, note: string, category?: string) => Promise<void>;
 }) {
   const tr = useTr();
@@ -417,10 +440,12 @@ function QuickMoneySheet({
   const [cat, setCat] = useState("");
   useEffect(() => {
     if (open) {
-      setAmount("");
-      setNote("");
-      setCat("");
+      setAmount(initial ? String(initial.amount) : "");
+      setNote(initial?.note ?? "");
+      setCat(initial?.category ?? "");
     }
+    // `initial` is read only when the sheet opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   const value = amountOf(amount);
   return (
@@ -493,9 +518,10 @@ function CashSheet({
   initial: number;
   suggestion: number | null;
   suggestionLabel: string;
-  onSave: (v: number | null) => void;
+  onSave: (v: number | null) => Promise<void>;
 }) {
   const tr = useTr();
+  const [busy, run] = useBusy();
   const [v, setV] = useState("");
   useEffect(() => {
     if (open) setV(initial ? String(initial) : "");
@@ -509,10 +535,13 @@ function CashSheet({
         <Button
           size="lg"
           block
-          onClick={() => {
-            onSave(v.trim() === "" ? null : parseNonNegative(v) ?? 0);
-            onClose();
-          }}
+          loading={busy}
+          onClick={() =>
+            run(async () => {
+              await onSave(v.trim() === "" ? null : parseNonNegative(v) ?? 0);
+              onClose();
+            })
+          }
         >
           {tr("save")}
         </Button>
@@ -521,7 +550,7 @@ function CashSheet({
       <p className="mb-3 text-sm text-muted-foreground">{hint}</p>
       <MoneyInput id="cash-amount" label={title} value={v} onChange={setV} strong />
       {suggestion !== null && suggestion > 0 && (
-        <button type="button" onClick={() => setV(String(suggestion))} className="mt-2 rounded-full border border-primary/40 bg-accent px-3 py-1.5 text-sm font-medium text-accent-foreground">
+        <button type="button" onClick={() => setV(String(suggestion))} className="mt-2 rounded-full border border-primary/40 bg-accent h-10 px-4 text-sm font-medium text-accent-foreground">
           {suggestionLabel}: <span className="num" dir="ltr">{formatCurrency(suggestion)}</span>
         </button>
       )}
@@ -530,7 +559,7 @@ function CashSheet({
 }
 
 /** Cash sale or expense of the day: details and delete. */
-function DayEntrySheet({ row, onClose }: { row: Row | null; onClose: () => void }) {
+function DayEntrySheet({ row, onClose, onEdit }: { row: Row | null; onClose: () => void; onEdit: (r: Row) => void }) {
   const tr = useTr();
   const { lang } = useLanguage();
   const [busy, run] = useBusy();
@@ -542,26 +571,36 @@ function DayEntrySheet({ row, onClose }: { row: Row | null; onClose: () => void 
       open
       onClose={onClose}
       title={row.kind === "e" ? tr("expense") : tr("cash_sale")}
-      subtitle={`${dayHeader(row.at.slice(0, 10), tr, lang)} · ${timeOf(row.at, lang)}`}
+      subtitle={`${dayHeader(toLocalDateInput(row.at), tr, lang)} · ${timeOf(row.at, lang)}`}
       focusField={false}
       footer={
-        <Button
-          variant="danger-ghost"
-          size="lg"
-          block
-          loading={busy}
-          icon={<Trash2 className="h-5 w-5" />}
-          onClick={() =>
-            run(async () => {
-              if (row.kind === "e") await deleteExpense(row.e.id);
-              else await deleteTransaction(row.t.id);
-              toast.success(tr("deleted_to_bin"));
-              onClose();
-            })
-          }
-        >
-          {tr("delete")}
-        </Button>
+        <div className="grid grid-cols-2 gap-2">
+          <Button
+            variant="danger-ghost"
+            size="lg"
+            loading={busy}
+            icon={<Trash2 className="h-5 w-5" />}
+            onClick={() =>
+              run(async () => {
+                const id = row.kind === "e" ? row.e.id : row.t.id;
+                if (row.kind === "e") await deleteExpense(id);
+                else await deleteTransaction(id);
+                onClose();
+                toast.success(tr("deleted_to_bin"), {
+                  action: {
+                    label: tr("undo"),
+                    onClick: () => void restoreDeleted(id).then((ok) => ok && toast.success(tr("restored"))),
+                  },
+                });
+              })
+            }
+          >
+            {tr("delete")}
+          </Button>
+          <Button size="lg" variant="secondary" icon={<Pencil className="h-5 w-5" />} disabled={editable(row) === false} onClick={() => onEdit(row)}>
+            {tr("edit")}
+          </Button>
+        </div>
       }
     >
       <Money value={amount} className="block text-4xl font-bold" tone={row.kind === "e" ? "gave" : "got"} />

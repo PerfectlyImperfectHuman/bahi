@@ -129,7 +129,7 @@ async function assertSkuFree(sku: string, selfId?: string) {
   if (!sku) return;
   const dups = await db.products.where("sku").equals(sku).toArray();
   const dup = dups.find((d) => d.id !== selfId);
-  if (dup) throw new ValidationError(`Barcode/SKU "${sku}" is already used by ${dup.name}`);
+  if (dup) throw new ValidationError(`Barcode/SKU "${sku}" is already used by ${dup.name}`, "err_sku_dup", { sku, name: dup.name });
 }
 
 /** `stock` in the input is the opening stock of the new product. */
@@ -162,7 +162,7 @@ export async function addProduct(
 export async function updateProduct(id: string, updates: Partial<Product>): Promise<void> {
   await writeTx(["products"], async () => {
     const existing = await db.products.get(id);
-    if (!existing) throw new ValidationError("Product not found");
+    if (!existing) throw new ValidationError("Product not found", "err_not_found");
     const { stock: _s, openingStock: _o, ...rest } = updates;
     const updated: Product = cleanProductFields({
       ...existing,
@@ -184,7 +184,7 @@ export async function adjustStock(productId: string, delta: number, reason = "Ad
   const d = roundQty(Number(delta));
   if (!Number.isFinite(d) || d === 0) return;
   await writeTx(["products", "stockAdjustments"], async () => {
-    if (!(await db.products.get(productId))) throw new ValidationError("Product not found");
+    if (!(await db.products.get(productId))) throw new ValidationError("Product not found", "err_not_found");
     const now = nowIso();
     await putRecord(
       "stockAdjustments",
@@ -203,7 +203,7 @@ export async function adjustStock(productId: string, delta: number, reason = "Ad
 /** Set stock to an exact counted quantity (records the difference). */
 export async function setProductStock(productId: string, counted: number, reason = "Stock count"): Promise<void> {
   const target = roundQty(Number(counted));
-  if (!Number.isFinite(target)) throw new ValidationError("Invalid stock quantity");
+  if (!Number.isFinite(target)) throw new ValidationError("Invalid stock quantity", "err_stock_qty");
   const current = await getProductStock(productId);
   await adjustStock(productId, roundQty(target - current), reason);
 }

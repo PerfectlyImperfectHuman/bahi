@@ -110,7 +110,7 @@ export function StatementSheet({
               {tr("print")}
             </Button>
             <Button size="lg" variant="got" icon={<MessageCircle className="h-5 w-5" />} onClick={() => shareOnWhatsApp(asText(), party.phone || undefined)}>
-              WhatsApp
+              {tr("whatsapp")}
             </Button>
           </div>
         }

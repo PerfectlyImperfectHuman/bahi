@@ -33,4 +33,5 @@ export * from "@/data/kists";
 export * from "@/data/cheques";
 export * from "@/data/trash";
 export * from "@/data/backup";
+export * from "@/data/daycash";
 export * from "@/data/remote";

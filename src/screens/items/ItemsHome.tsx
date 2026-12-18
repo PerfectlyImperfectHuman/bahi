@@ -11,7 +11,7 @@ import { EmptyState } from "@/ui/List";
 import { Button } from "@/ui/Button";
 import { Money } from "@/ui/Money";
 import { Scanner } from "@/ui/Scanner";
-import { ItemSheet, isOutOfStock, stockText, tracksStock } from "./ItemSheet";
+import { ItemSheet, isOutOfStock, stockText, tracksStock, unitLabel } from "./ItemSheet";
 import type { Product } from "@/types";
 
 type Filter = "all" | "low" | "out" | "hidden";
@@ -24,7 +24,7 @@ export default function ItemsHome() {
   const [filter, setFilter] = useState<Filter>("all");
   const [cat, setCat] = useState("");
   const [open, setOpen] = useState<Product | null>(null);
-  const [adding, setAdding] = useState<{ sku?: string } | null>(null);
+  const [adding, setAdding] = useState<{ sku?: string; name?: string } | null>(null);
   const [scanning, setScanning] = useState(false);
 
   const all = products ?? [];
@@ -104,10 +104,10 @@ export default function ItemsHome() {
                 }}
                 placeholder={tr("search_items")}
                 aria-label={tr("search_items")}
-                className="h-12 w-full rounded-xl border border-input bg-card pe-10 ps-11 text-base placeholder:text-muted-foreground/70 focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/40"
+                className="h-12 w-full rounded-xl border border-input bg-card pe-12 ps-11 text-base placeholder:text-muted-foreground/70 focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/40"
               />
               {query && (
-                <button type="button" onClick={() => setQuery("")} aria-label={tr("close")} className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-muted-foreground hover:bg-muted">
+                <button type="button" onClick={() => setQuery("")} aria-label={tr("clear_search")} className="absolute end-1 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-muted">
                   <X className="h-4 w-4" />
                 </button>
               )}
@@ -131,7 +131,7 @@ export default function ItemsHome() {
                     aria-pressed={cat === c}
                     onClick={() => setCat(c)}
                     className={cn(
-                      "h-8 shrink-0 rounded-full px-3 text-sm",
+                      "h-10 shrink-0 rounded-full px-4 text-sm",
                       cat === c ? "bg-foreground text-background" : "bg-muted text-muted-foreground hover:bg-secondary",
                     )}
                   >
@@ -167,7 +167,7 @@ export default function ItemsHome() {
           <div className="py-10 text-center text-muted-foreground">
             <p>{query ? tr("no_match", { q: query }) : tr("nothing_here")}</p>
             {query && (
-              <Button className="mt-3" variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding({})}>
+              <Button className="mt-3" variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(/^\d{6,}$/.test(query.trim()) ? { sku: query.trim() } : { name: query.trim() })}>
                 {tr("new_item")}
               </Button>
             )}
@@ -201,7 +201,7 @@ export default function ItemsHome() {
                     </span>
                     <span className="shrink-0 text-end">
                       <Money value={p.price} className="block font-semibold" />
-                      <span className="text-xs text-muted-foreground" dir="ltr">/ {p.unit || "pcs"}</span>
+                      <span className="text-xs text-muted-foreground" dir="ltr">/ {unitLabel(p.unit)}</span>
                     </span>
                   </button>
                 </li>
@@ -220,7 +220,7 @@ export default function ItemsHome() {
       )}
 
       <ItemSheet open={!!open} onClose={() => setOpen(null)} product={open} products={all} />
-      <ItemSheet open={!!adding} onClose={() => setAdding(null)} initialBarcode={adding?.sku} products={all} />
+      <ItemSheet open={!!adding} onClose={() => setAdding(null)} initialBarcode={adding?.sku} initialName={adding?.name} products={all} />
       <Scanner open={scanning} onClose={() => setScanning(false)} onScan={onCode} title={tr("scan_find_add")} />
     </>
   );

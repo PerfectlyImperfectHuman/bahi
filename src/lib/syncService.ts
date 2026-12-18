@@ -520,7 +520,8 @@ function blockForUpdate(user: User, cfg: AppConfig | undefined) {
   setStatus({
     phase: "update_required",
     uid: user.uid,
-    error: cfg?.updateMessage || "Naya version install karein — tab tak sync ruka hua hai. Aapka data phone par mehfooz hai.",
+    // Empty means "show the app's own translated message".
+    error: cfg?.updateMessage || "",
   });
 }
 

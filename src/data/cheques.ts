@@ -47,9 +47,9 @@ export async function updateChequeStatus(id: string, status: ChequeStatus): Prom
   }
   await writeTx(["cheques"], async () => {
     const existing = await db.cheques.get(id);
-    if (!existing) throw new ValidationError("Cheque not found");
+    if (!existing) throw new ValidationError("Cheque not found", "err_not_found");
     if (existing.status === "cleared")
-      throw new ValidationError("A cleared cheque cannot change status. Delete its payment entry instead.");
+      throw new ValidationError("A cleared cheque cannot change status. Delete its payment entry instead.", "err_cheque_cleared");
     await putRecord("cheques", asRec({ ...existing, status, updatedAt: nowIso() }));
   });
 }
@@ -62,10 +62,10 @@ export async function updateChequeStatus(id: string, status: ChequeStatus): Prom
 export async function clearCheque(chequeId: string): Promise<string | undefined> {
   return writeTx(["cheques", "transactions", "customers", "suppliers"], async () => {
     const cheque = await db.cheques.get(chequeId);
-    if (!cheque) throw new ValidationError("Cheque not found");
+    if (!cheque) throw new ValidationError("Cheque not found", "err_not_found");
     if (cheque.status === "cleared") return cheque.clearedTransactionId;
     if (cheque.status === "cancelled" || cheque.status === "bounced")
-      throw new ValidationError(`A ${cheque.status} cheque cannot be cleared`);
+      throw new ValidationError(`A ${cheque.status} cheque cannot be cleared`, "err_cheque_state");
 
     let txnId: string | undefined;
     const desc = `Cheque cleared — #${cheque.chequeNo}${cheque.bankName ? ` (${cheque.bankName})` : ""}`;
@@ -74,9 +74,9 @@ export async function clearCheque(chequeId: string): Promise<string | undefined>
     // Never mark cleared without posting when a ledger is linked: the balance
     // would stay wrong forever (cleared cheques are final).
     if (postsToCustomer && !(await db.customers.get(cheque.partyId!)))
-      throw new ValidationError("Linked customer not found — restore the customer first");
+      throw new ValidationError("Linked customer not found — restore the customer first", "err_restore_party");
     if (postsToSupplier && !(await db.suppliers.get(cheque.partyId!)))
-      throw new ValidationError("Linked supplier not found — restore the supplier first");
+      throw new ValidationError("Linked supplier not found — restore the supplier first", "err_restore_party");
     if (postsToCustomer) {
       const t = buildTransaction({ type: "payment", customerId: cheque.partyId, amount: cheque.amount, description: desc, method: "cheque" });
       await putRecord("transactions", asRec(t));

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { toast } from "sonner";
 import { Plus, Trash2 } from "lucide-react";
-import { addKistPlan, db, deleteKistPlan, markInstallmentPaid } from "@/lib/db";
+import { addKistPlan, db, deleteKistPlan, markInstallmentPaid, undoInstallmentPaid } from "@/lib/db";
 import { useTr } from "@/lib/tr";
 import { amountOf } from "@/lib/calc";
 import { useBusy } from "@/hooks/useBusy";
@@ -86,7 +86,7 @@ export function KistSection({
                     type="button"
                     onClick={() => setRemoving(plan.id)}
                     aria-label={tr("delete")}
-                    className="rounded-lg p-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    className="-me-2 grid h-11 w-11 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -110,8 +110,18 @@ export function KistSection({
                       loading={busy}
                       onClick={() =>
                         run(async () => {
-                          await markInstallmentPaid(next.id);
-                          toast.success(tr("kist_paid", { amount: formatCurrency(next.amount) }));
+                          const txnId = await markInstallmentPaid(next.id);
+                          if (!txnId) return;
+                          toast.success(tr("kist_paid", { amount: formatCurrency(next.amount) }), {
+                            action: {
+                              label: tr("undo"),
+                              onClick: () =>
+                                void undoInstallmentPaid(next.id, txnId).then(
+                                  () => toast(tr("kist_unpaid")),
+                                  () => toast.error(tr("error_generic")),
+                                ),
+                            },
+                          });
                         })
                       }
                     >

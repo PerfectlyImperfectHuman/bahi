@@ -2,11 +2,21 @@ import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ValidationError } from "@/data/core";
 import { logError } from "@/lib/errorLog";
+import { translate } from "@/lib/tr";
 
-/** Message to show for a failed save/delete: validation text as-is, else a generic one. */
-export function errorText(err: unknown, fallback = "Could not save — please try again"): string {
-  if (err instanceof ValidationError) return err.message;
-  return fallback;
+const uiLang = (): "en" | "ur" => (document.documentElement.lang === "ur" ? "ur" : "en");
+
+/**
+ * Message to show for a failed save/delete, in the app's language: the
+ * validation message when it has one, otherwise a general "could not save".
+ */
+export function errorText(err: unknown, fallback?: string): string {
+  const lang = uiLang();
+  if (err instanceof ValidationError) {
+    if (err.key) return translate(lang, err.key, err.vars);
+    if (lang === "en") return err.message;
+  }
+  return fallback ?? translate(lang, "error_generic");
 }
 
 /**

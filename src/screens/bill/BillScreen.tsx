@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
+import { useMode } from "@/contexts/ModeContext";
+import { modeIncludes } from "@/lib/modeConfig";
 import { toast } from "sonner";
 import { CheckCircle2, Minus, PenLine, Plus, Printer, ScanLine, Search, ShoppingBasket, Trash2, X, MessageCircle, PackagePlus } from "lucide-react";
 import { useTr } from "@/lib/tr";
@@ -17,7 +19,7 @@ import { Scanner, type ScanFeedback } from "@/ui/Scanner";
 import { AmountField } from "@/ui/AmountField";
 import { inputClass } from "@/ui/Field";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { ItemSheet, isOutOfStock, stockText, tracksStock } from "../items/ItemSheet";
+import { ItemSheet, isOutOfStock, stockText, tracksStock, unitLabel } from "../items/ItemSheet";
 import { CustomerPicker } from "./CustomerPicker";
 import { PaySheet } from "./PaySheet";
 import { ReceiptDoc, receiptText, type ReceiptData } from "./Receipt";
@@ -55,6 +57,7 @@ function findByCode(products: Product[], code: string): Product | undefined {
 export default function BillScreen() {
   const tr = useTr();
   const { lang, printerWidth } = useLanguage();
+  const { mode } = useMode();
   const [params, setParams] = useSearchParams();
   const productsRaw = useProducts();
   const customers = useCustomersWithBalance();
@@ -65,6 +68,8 @@ export default function BillScreen() {
   const draft = useRef(loadDraft());
   const [cart, setCart] = useState<CartLine[]>(draft.current?.cart ?? []);
   const [customerId, setCustomerId] = useState(params.get("c") ?? draft.current?.customerId ?? "");
+  // Opened from "Udhar diya" on a khata: the bill should go on udhar by default.
+  const [startUdhar] = useState(params.get("pay") === "udhar");
   const [discount, setDiscount] = useState(draft.current?.discount ?? "");
   const [query, setQuery] = useState("");
   const [paying, setPaying] = useState(false);
@@ -72,7 +77,7 @@ export default function BillScreen() {
   const [scanning, setScanning] = useState(false);
   const [editLine, setEditLine] = useState<CartLine | null>(null);
   const [customOpen, setCustomOpen] = useState(false);
-  const [newItem, setNewItem] = useState<{ sku?: string } | null>(null);
+  const [newItem, setNewItem] = useState<{ sku?: string; name?: string } | null>(null);
   const [unknown, setUnknown] = useState<string[]>([]);
   const [done, setDone] = useState<ReceiptData | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -89,7 +94,9 @@ export default function BillScreen() {
   }, [cart, customerId, discount, done]);
 
   const customer = customers?.find((c) => c.id === customerId) ?? null;
-  const t = totals(cart, parseNonNegative(discount) ?? 0, Number(settings?.taxRate) || 0);
+  // Sales tax is a Pro setting: below Pro it is never added, even if a rate was saved.
+  const taxRate = modeIncludes(mode, "pro") ? Number(settings?.taxRate) || 0 : 0;
+  const t = totals(cart, parseNonNegative(discount) ?? 0, taxRate);
   const qtyInCart = (id: string) => cart.find((l) => l.productId === id)?.qty ?? 0;
 
   function add(p: Product, qty = 1) {
@@ -98,7 +105,21 @@ export default function BillScreen() {
     setTimeout(() => setFlash((f) => (f === p.id ? null : f)), 600);
   }
   function setQty(key: string, qty: number) {
-    setCart((c) => (qty <= 0 ? c.filter((l) => l.key !== key) : c.map((l) => (l.key === key ? { ...l, qty: roundQty(qty) } : l))));
+    if (qty > 0) {
+      setCart((c) => c.map((l) => (l.key === key ? { ...l, qty: roundQty(qty) } : l)));
+      return;
+    }
+    // Removing a line is one mis-tap away on a small screen: offer Undo.
+    const at = cart.findIndex((l) => l.key === key);
+    const line = cart[at];
+    setCart((c) => c.filter((l) => l.key !== key));
+    if (line)
+      toast(tr("line_removed", { name: line.name }), {
+        action: {
+          label: tr("undo"),
+          onClick: () => setCart((c) => (c.some((l) => l.key === line.key) ? c : [...c.slice(0, at), line, ...c.slice(at)])),
+        },
+      });
   }
 
   function onCode(code: string): ScanFeedback {
@@ -177,7 +198,7 @@ export default function BillScreen() {
               {tr("print")}
             </Button>
             <Button size="lg" variant="secondary" icon={<MessageCircle className="h-5 w-5" />} onClick={() => shareOnWhatsApp(receiptText(done, lang), done.customerPhone || undefined)}>
-              WhatsApp
+              {tr("whatsapp")}
             </Button>
           </div>
           <Button size="lg" block className="mt-3" icon={<Plus className="h-5 w-5" />} onClick={startNew} autoFocus>
@@ -186,7 +207,7 @@ export default function BillScreen() {
         </div>
         {createPortal(
           <div className="receipt-print-area hidden print:block">
-            <ReceiptDoc r={done} width={printerWidth || "58mm"} />
+            <ReceiptDoc r={done} width={printerWidth || "58mm"} lang={lang} />
           </div>,
           document.body,
         )}
@@ -245,10 +266,10 @@ export default function BillScreen() {
                 }}
                 placeholder={tr("search_or_scan")}
                 aria-label={tr("search_or_scan")}
-                className="h-12 w-full rounded-xl border border-input bg-card pe-10 ps-11 text-base placeholder:text-muted-foreground/70 focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/40"
+                className="h-12 w-full rounded-xl border border-input bg-card pe-12 ps-11 text-base placeholder:text-muted-foreground/70 focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/40"
               />
               {query && (
-                <button type="button" onClick={() => setQuery("")} aria-label={tr("close")} className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-muted-foreground hover:bg-muted">
+                <button type="button" onClick={() => setQuery("")} aria-label={tr("clear_search")} className="absolute end-1 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-muted">
                   <X className="h-4 w-4" />
                 </button>
               )}
@@ -291,7 +312,7 @@ export default function BillScreen() {
                 <button type="button" onClick={() => setCustomOpen(true)} className="flex items-center gap-2 px-4 py-3 text-start text-sm font-medium text-primary hover:bg-muted/50">
                   <PenLine className="h-4 w-4" /> {tr("one_time_item", { name: query.trim() })}
                 </button>
-                <button type="button" onClick={() => setNewItem({})} className="flex items-center gap-2 px-4 py-3 text-start text-sm font-medium text-primary hover:bg-muted/50">
+                <button type="button" onClick={() => setNewItem(/^\d{6,}$/.test(query.trim()) ? { sku: query.trim() } : { name: query.trim() })} className="flex items-center gap-2 px-4 py-3 text-start text-sm font-medium text-primary hover:bg-muted/50">
                   <PackagePlus className="h-4 w-4" /> {tr("save_as_item")}
                 </button>
               </div>
@@ -389,6 +410,7 @@ export default function BillScreen() {
         setDiscount={setDiscount}
         customer={customer}
         onChooseCustomer={() => setPicking(true)}
+        startUdhar={startUdhar && !!customer}
         products={products}
         onSaved={(r) => {
           setPaying(false);
@@ -425,6 +447,7 @@ export default function BillScreen() {
         open={!!newItem}
         onClose={() => setNewItem(null)}
         initialBarcode={newItem?.sku}
+        initialName={newItem?.name}
         products={productsRaw ?? []}
         onSaved={(p) => {
           add({ ...p, stock: p.stock });
@@ -465,7 +488,7 @@ function CartList({
           <Button size="sm" onClick={() => onAddUnknown(code)}>
             {tr("add_it")}
           </Button>
-          <button type="button" onClick={() => onDismissUnknown(code)} aria-label={tr("close")} className="rounded-full p-1 text-muted-foreground hover:bg-muted">
+          <button type="button" onClick={() => onDismissUnknown(code)} aria-label={tr("dismiss")} className="-me-1 grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -483,7 +506,7 @@ function CartList({
                   <span className="block truncate font-medium">{l.name}</span>
                   <span className="num block text-sm text-muted-foreground" dir="ltr">
                     {formatCurrency(l.unitPrice)} × {Math.round(l.qty * 1000) / 1000}
-                    {l.unit && l.unit !== "pcs" ? ` ${l.unit}` : ""} = <span className="font-semibold text-foreground">{formatCurrency(roundMoney(l.qty * l.unitPrice))}</span>
+                    {l.unit && l.unit !== "pcs" ? ` ${unitLabel(l.unit)}` : ""} = <span className="font-semibold text-foreground">{formatCurrency(roundMoney(l.qty * l.unitPrice))}</span>
                   </span>
                   {short && <span className="text-xs text-warning">{tr("only_left", { n: stockText(p!) })}</span>}
                 </button>
@@ -563,7 +586,7 @@ function LineSheet({ line, onClose, onSave, onRemove }: { line: CartLine | null;
       <div className="space-y-4">
         <div>
           <label htmlFor="line-qty" className="mb-1.5 block text-sm font-medium text-muted-foreground">
-            {tr("quantity")} {line?.unit ? `(${line.unit})` : ""}
+            {tr("quantity")} {line?.unit ? `(${unitLabel(line.unit)})` : ""}
           </label>
           <div className="flex items-center gap-2" dir="ltr">
             <button type="button" onClick={() => setQty(String(Math.max(0, roundQty((Number(qty) || 0) - 1))))} className="grid h-14 w-14 place-items-center rounded-xl border border-input" aria-label={tr("less")}>
@@ -588,7 +611,7 @@ function LineSheet({ line, onClose, onSave, onRemove }: { line: CartLine | null;
             <div className="mt-2 flex flex-wrap gap-1.5">
               {[0.25, 0.5, 0.75, 1.5, 2].map((n) => (
                 <button key={n} type="button" onClick={() => setQty(String(n))} className="num rounded-full bg-muted px-3 py-1.5 text-sm hover:bg-secondary" dir="ltr">
-                  {n} {line?.unit}
+                  {n} {unitLabel(line?.unit)}
                 </button>
               ))}
             </div>

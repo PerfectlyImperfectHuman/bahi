@@ -28,8 +28,16 @@ interface EncryptedFile {
 
 export class WrongPasswordError extends Error {
   constructor() {
-    super("Password ghalat hai — ya file kharab hai");
+    super("Wrong password, or the file is damaged");
     this.name = "WrongPasswordError";
+  }
+}
+
+/** The file was locked by a newer Bahi version than this one. */
+export class NewerBackupError extends Error {
+  constructor() {
+    super("This backup was made by a newer Bahi version — update the app");
+    this.name = "NewerBackupError";
   }
 }
 
@@ -72,7 +80,7 @@ export function isEncryptedBackup(text: string): boolean {
 }
 
 export async function encryptBackup(json: string, password: string): Promise<string> {
-  if (password.length < MIN_BACKUP_PASSWORD) throw new Error(`Password kam az kam ${MIN_BACKUP_PASSWORD} characters ka ho`);
+  if (password.length < MIN_BACKUP_PASSWORD) throw new Error(`Password must be at least ${MIN_BACKUP_PASSWORD} characters`);
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await deriveKey(password, salt, ITERATIONS);
@@ -98,7 +106,7 @@ export async function decryptBackup(text: string, password: string): Promise<str
     throw new WrongPasswordError();
   }
   if (file.bahiEncrypted !== FORMAT || file.kdf !== "PBKDF2-SHA256") {
-    throw new Error("Yeh backup naye Bahi version ka hai — app update karein");
+    throw new NewerBackupError();
   }
   // Bound the work a crafted file can demand from the phone.
   const iter = Number(file.iter);

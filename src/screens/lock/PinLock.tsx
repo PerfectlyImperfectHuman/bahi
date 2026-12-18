@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Clock, Delete, KeyRound, ShieldCheck } from "lucide-react";
-import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { useTr } from "@/lib/tr";
 import { cn } from "@/lib/utils";
@@ -230,13 +229,9 @@ export default function PinLock({ expectedPin, onSuccess }: { expectedPin: strin
             {status.text}
           </p>
 
-          <motion.div
-            className="mt-6"
-            animate={wrong ? { x: [0, -10, 10, -8, 8, -4, 4, 0] } : { x: 0 }}
-            transition={{ duration: 0.4 }}
-          >
+          <div className={cn("mt-6", wrong && "animate-shake motion-reduce:animate-none")}>
             <PinDots filled={pin.length} error={wrong} />
-          </motion.div>
+          </div>
 
           <div className="mt-10 w-full">
             <PinNumpad disabled={waitSecs > 0} onDigit={onDigit} onBackspace={onBackspace} />

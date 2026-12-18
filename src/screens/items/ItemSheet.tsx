@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ChevronDown, Loader2, PackageCheck, PackageMinus, PackagePlus, ScanLine, Sparkles, Trash2 } from "lucide-react";
 import { addProduct, adjustStock, deleteProduct, setProductStock, updateProduct } from "@/lib/db";
-import { useTr } from "@/lib/tr";
+import { translate, useTr, type TrKey } from "@/lib/tr";
 import { useBusy } from "@/hooks/useBusy";
 import { lookupBarcode, type LookupResult } from "@/lib/productLookup";
-import { cn, formatCurrency, getDefaultCurrency, parseNonNegative, roundMoney } from "@/lib/utils";
+import { cn, formatCurrency, parseNonNegative, roundMoney } from "@/lib/utils";
+import { MoneyInput } from "@/ui/MoneyInput";
 import { Sheet } from "@/ui/Sheet";
 import { Button } from "@/ui/Button";
 import { inputClass } from "@/ui/Field";
@@ -15,10 +16,18 @@ import type { Product } from "@/types";
 
 export const UNITS = ["pcs", "kg", "g", "litre", "ml", "dozen", "pack", "box", "meter"] as const;
 
+/** A unit in the app's language ("kg" → "کلو"). Units the shop typed itself stay as they are. */
+export function unitLabel(unit: string | undefined): string {
+  const u = unit || "pcs";
+  if (!(UNITS as readonly string[]).includes(u)) return u;
+  const lang = typeof document !== "undefined" && document.documentElement.lang === "ur" ? "ur" : "en";
+  return translate(lang, `unit_${u}` as TrKey);
+}
+
 /** Stock as people say it: "12 pcs", "2.5 kg". */
 export function stockText(p: Pick<Product, "stock" | "unit">): string {
   const n = Math.round(p.stock * 1000) / 1000;
-  return `${n.toLocaleString("en-PK")} ${p.unit || "pcs"}`;
+  return `${n.toLocaleString("en-PK")} ${unitLabel(p.unit)}`;
 }
 
 /**
@@ -46,6 +55,7 @@ export function ItemSheet({
   onClose,
   product,
   initialBarcode,
+  initialName,
   products,
   onSaved,
 }: {
@@ -53,6 +63,8 @@ export function ItemSheet({
   onClose: () => void;
   product?: Product | null;
   initialBarcode?: string;
+  /** What the shopkeeper searched for, so they don't type it twice. */
+  initialName?: string;
   products: Product[];
   /** Called with the new item (Bill uses this to add it to the cart). */
   onSaved?: (p: Product) => void;
@@ -67,6 +79,7 @@ export function ItemSheet({
   const [nameErr, setNameErr] = useState("");
   const [stockMode, setStockMode] = useState<"in" | "out" | "count" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [zeroOk, setZeroOk] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const editing = !!product;
   const live = product ? products.find((p) => p.id === product.id) ?? product : null;
@@ -76,6 +89,7 @@ export function ItemSheet({
     setNameErr("");
     setSuggest(null);
     setStockMode(null);
+    setZeroOk(false);
     if (product) {
       setF({
         name: product.name,
@@ -90,10 +104,10 @@ export function ItemSheet({
       });
       setShowMore(false);
     } else {
-      setF({ ...blank, sku: initialBarcode ?? "" });
+      setF({ ...blank, sku: initialBarcode ?? "", name: initialName ?? "" });
       setShowMore(false);
     }
-  }, [open, product, initialBarcode]);
+  }, [open, product, initialBarcode, initialName]);
 
   // Look the barcode up online (new items only).
   useEffect(() => {
@@ -122,6 +136,8 @@ export function ItemSheet({
   const price = parseNonNegative(f.price) ?? 0;
   const cost = parseNonNegative(f.cost) ?? 0;
   const profit = roundMoney(price - cost);
+  const nameKey = f.name.trim().toLocaleLowerCase();
+  const sameName = nameKey ? products.find((p) => p.id !== product?.id && p.name.trim().toLocaleLowerCase() === nameKey) : undefined;
   const skuOwner = f.sku.trim() ? products.find((p) => p.sku === f.sku.trim() && p.id !== product?.id) : undefined;
 
   const set = <K extends keyof typeof blank>(k: K, v: (typeof blank)[K]) => setF((s) => ({ ...s, [k]: v }));
@@ -134,6 +150,12 @@ export function ItemSheet({
     }
     if (skuOwner) {
       toast.error(tr("barcode_taken", { name: skuOwner.name }));
+      return;
+    }
+    // A price of 0 is almost always a slip; ask once, then allow it (free items exist).
+    if (price === 0 && !zeroOk) {
+      setZeroOk(true);
+      document.getElementById("item-price")?.focus();
       return;
     }
     const fields = {
@@ -283,17 +305,36 @@ export function ItemSheet({
               className={cn(inputClass, nameErr && "border-destructive")}
             />
             {nameErr && <p className="mt-1 text-sm text-destructive">{nameErr}</p>}
+            {!nameErr && sameName && (
+              <p className="mt-1 text-sm text-warning" role="status">
+                {tr("same_item_name", { name: sameName.name })}
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <MoneyInput id="item-price" label={tr("sale_price")} value={f.price} onChange={(v) => set("price", v)} strong />
+            <MoneyInput
+              id="item-price"
+              label={tr("sale_price")}
+              value={f.price}
+              onChange={(v) => {
+                set("price", v);
+                setZeroOk(false);
+              }}
+              strong
+            />
             <MoneyInput id="item-cost" label={`${tr("cost_price")} · ${tr("optional")}`} value={f.cost} onChange={(v) => set("cost", v)} />
           </div>
+          {zeroOk && price === 0 && (
+            <p className="-mt-2 text-sm font-medium text-warning" role="alert">
+              {tr("price_zero_q")}
+            </p>
+          )}
           {price > 0 && cost > 0 && (
             <p className={cn("-mt-2 text-sm", profit >= 0 ? "text-success" : "text-destructive")}>
               {profit >= 0
-                ? tr("profit_each", { amount: formatCurrency(profit), pct: Math.round((profit / price) * 100), unit: f.unit })
-                : tr("loss_each", { amount: formatCurrency(-profit), unit: f.unit })}
+                ? tr("profit_each", { amount: formatCurrency(profit), pct: Math.round((profit / price) * 100), unit: unitLabel(f.unit) })
+                : tr("loss_each", { amount: formatCurrency(-profit), unit: unitLabel(f.unit) })}
             </p>
           )}
 
@@ -324,11 +365,11 @@ export function ItemSheet({
                   aria-pressed={f.unit === u}
                   onClick={() => set("unit", u)}
                   className={cn(
-                    "h-9 shrink-0 rounded-full border px-3.5 text-sm font-medium",
+                    "h-10 shrink-0 rounded-full border px-4 text-sm font-medium",
                     f.unit === u ? "border-primary bg-accent text-accent-foreground" : "border-input bg-card hover:bg-muted",
                   )}
                 >
-                  {u}
+                  {unitLabel(u)}
                 </button>
               ))}
             </div>
@@ -358,7 +399,7 @@ export function ItemSheet({
                         key={c}
                         type="button"
                         onClick={() => set("category", c)}
-                        className={cn("rounded-full px-3 py-1.5 text-sm", f.category === c ? "bg-accent text-accent-foreground" : "bg-muted hover:bg-secondary")}
+                        className={cn("h-10 rounded-full px-4 text-sm", f.category === c ? "bg-accent text-accent-foreground" : "bg-muted hover:bg-secondary")}
                       >
                         {c}
                       </button>
@@ -438,43 +479,6 @@ function StockBtn({ icon, label, onClick }: { icon: React.ReactNode; label: stri
   );
 }
 
-export function MoneyInput({
-  id,
-  label,
-  value,
-  onChange,
-  strong,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  strong?: boolean;
-}) {
-  return (
-    <div className="min-w-0">
-      <label htmlFor={id} className="mb-1.5 block truncate text-sm font-medium text-muted-foreground">
-        {label}
-      </label>
-      <div dir="ltr" className="flex h-12 items-center gap-1.5 rounded-xl border border-input bg-background px-3 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30">
-        <span className="text-sm text-muted-foreground">{getDefaultCurrency()}</span>
-        <input
-          id={id}
-          inputMode="decimal"
-          value={value}
-          onChange={(e) => {
-            const c = e.target.value.replace(/[^\d.]/g, "");
-            const [i, ...d] = c.split(".");
-            onChange((i.slice(0, 10) || (d.length ? "0" : "")) + (c.includes(".") ? "." + d.join("").slice(0, 2) : ""));
-          }}
-          placeholder="0"
-          className={cn("num min-w-0 flex-1 bg-transparent text-lg outline-none placeholder:text-muted-foreground/50", strong && "font-semibold")}
-        />
-      </div>
-    </div>
-  );
-}
-
 /** Stock in (goods arrived), stock out (damaged / used) or count (set the exact number). */
 function StockSheet({ mode, onClose, product }: { mode: "in" | "out" | "count" | null; onClose: () => void; product: Product }) {
   const tr = useTr();
@@ -484,8 +488,10 @@ function StockSheet({ mode, onClose, product }: { mode: "in" | "out" | "count" |
     if (mode) setQty(mode === "count" ? String(Math.max(0, Math.round(product.stock * 1000) / 1000)) : "");
   }, [mode, product.stock]);
   const n = Number(qty);
-  const valid = qty !== "" && Number.isFinite(n) && (mode === "count" ? n >= 0 : n > 0);
   const after = mode === "in" ? product.stock + n : mode === "out" ? product.stock - n : n;
+  // Taking out more than is on the shelf would make stock negative: block it.
+  const tooMany = mode === "out" && Number.isFinite(n) && n > 0 && after < -0.0005;
+  const valid = qty !== "" && Number.isFinite(n) && (mode === "count" ? n >= 0 : n > 0) && !tooMany;
   const title = mode === "in" ? tr("stock_in_title") : mode === "out" ? tr("stock_out_title") : tr("stock_count_title");
 
   return (
@@ -515,7 +521,7 @@ function StockSheet({ mode, onClose, product }: { mode: "in" | "out" | "count" |
       }
     >
       <label htmlFor="stock-qty" className="mb-1.5 block text-sm font-medium text-muted-foreground">
-        {mode === "count" ? tr("stock_counted") : tr("quantity")} ({product.unit || "pcs"})
+        {mode === "count" ? tr("stock_counted") : tr("quantity")} ({unitLabel(product.unit)})
       </label>
       <input
         id="stock-qty"
@@ -526,6 +532,11 @@ function StockSheet({ mode, onClose, product }: { mode: "in" | "out" | "count" |
         className="num h-16 w-full rounded-2xl border-2 border-input bg-background px-4 text-3xl font-bold outline-none focus:border-ring"
         dir="ltr"
       />
+      {tooMany && (
+        <p className="mt-3 text-sm font-medium text-destructive" role="alert">
+          {tr("stock_not_enough", { n: stockText(product) })}
+        </p>
+      )}
       {valid && (
         <p className="mt-3 text-sm text-muted-foreground">
           {tr("stock_will_be")}{" "}

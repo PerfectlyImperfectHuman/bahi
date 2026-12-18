@@ -2,6 +2,13 @@ import { useEffect } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { WifiOff, CloudOff } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+/** The Android app opens its store page; the web app reloads to pick up the new version. */
+function openUpdate() {
+  const native = (globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+  if (native) window.open("https://play.google.com/store/apps/details?id=com.bahi.digitalkhata", "_system");
+  else window.location.reload();
+}
 import { useMode } from "@/contexts/ModeContext";
 import { navFor } from "@/lib/modeConfig";
 import { useTr } from "@/lib/tr";
@@ -39,7 +46,7 @@ export default function AppShell() {
           <img src="/favicon.svg" alt="" className="w-8 h-8 rounded-lg" />
           <div className="min-w-0">
             <p className="font-semibold leading-tight">Bahi</p>
-            <p className="truncate text-xs text-muted-foreground">{settings?.shopName || "My Shop"}</p>
+            <p className="truncate text-xs text-muted-foreground">{settings?.shopName || tr("my_shop")}</p>
           </div>
         </div>
         <nav className="flex-1 p-3 space-y-1">
@@ -69,8 +76,16 @@ export default function AppShell() {
           </div>
         )}
         {sync.phase === "update_required" && (
-          <div role="alert" className="flex items-center justify-center gap-2 bg-destructive px-4 py-2 text-center text-sm font-medium text-destructive-foreground">
-            <CloudOff className="w-4 h-4 shrink-0" /> {sync.error}
+          <div role="alert" className="flex items-center justify-center gap-3 bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground">
+            <CloudOff className="w-4 h-4 shrink-0" />
+            <span className="min-w-0" dir="auto">{sync.error || tr("update_needed")}</span>
+            <button
+              type="button"
+              onClick={openUpdate}
+              className="h-9 shrink-0 rounded-full bg-destructive-foreground px-4 text-sm font-semibold text-destructive"
+            >
+              {tr("update_now")}
+            </button>
           </div>
         )}
         <main className={cn("flex-1", isRoot && "pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0")}>
@@ -84,7 +99,7 @@ export default function AppShell() {
           <div className="mx-auto flex max-w-md">
             {items.map((n) =>
               n.primary ? (
-                <NavLink key={n.key} to={n.to} className="flex flex-1 flex-col items-center justify-center gap-0.5 h-16 text-[0.7rem] font-semibold text-primary">
+                <NavLink key={n.key} to={n.to} className="flex flex-1 flex-col items-center justify-center gap-0.5 h-16 text-xs font-semibold text-primary">
                   <span className="-mt-6 grid h-14 w-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 ring-4 ring-background">
                     <n.icon className="h-6 w-6" strokeWidth={2.2} />
                   </span>
@@ -97,7 +112,7 @@ export default function AppShell() {
                 end={n.to === "/"}
                 className={({ isActive }) =>
                   cn(
-                    "flex flex-1 flex-col items-center justify-center gap-0.5 h-16 text-[0.7rem] font-medium transition-colors",
+                    "flex flex-1 flex-col items-center justify-center gap-0.5 h-16 text-xs font-medium transition-colors",
                     isActive ? "text-primary" : "text-muted-foreground",
                   )
                 }

@@ -8,7 +8,7 @@ import { Field, TextAreaField } from "@/ui/Field";
 import { AmountField } from "@/ui/AmountField";
 import { useTr } from "@/lib/tr";
 import { useBusy } from "@/hooks/useBusy";
-import { addCustomer, addSupplier, addTransaction, db, updateCustomer, updateSupplier } from "@/lib/db";
+import { addCustomer, addSupplier, db, updateCustomer, updateSupplier } from "@/lib/db";
 import { parseNonNegative } from "@/lib/utils";
 import { amountOf } from "@/lib/calc";
 import type { Customer, Supplier } from "@/types";
@@ -67,6 +67,25 @@ export function PartyFormSheet({
     setDupe("");
   }, [open, party, kind]);
 
+  // Warn (not block) when the name is already used: two "Ali"s split one khata.
+  const [sameName, setSameName] = useState("");
+  useEffect(() => {
+    const key = name.trim().replace(/\s+/g, " ").toLowerCase();
+    if (key.length < 2) {
+      setSameName("");
+      return;
+    }
+    let alive = true;
+    const table = kind === "c" ? db.customers : db.suppliers;
+    void table.toArray().then((list) => {
+      const hit = list.find((p) => p.id !== party?.id && p.name.trim().replace(/\s+/g, " ").toLowerCase() === key);
+      if (alive) setSameName(hit ? tr("duplicate_name", { name: hit.name }) : "");
+    });
+    return () => {
+      alive = false;
+    };
+  }, [name, kind, party?.id, tr]);
+
   // Warn (not block) when the phone already belongs to someone else.
   useEffect(() => {
     const digits = phone.replace(/\D/g, "");
@@ -98,10 +117,12 @@ export function PartyFormSheet({
         const creditLimit = parseNonNegative(limit) ?? 0;
         if (party) await updateCustomer(party.id, { ...base, cnic: cnic.trim(), creditLimit });
         else {
-          const c = await addCustomer({ ...base, cnic: cnic.trim(), email: "", isActive: true, creditLimit });
-          newId = c.id;
           const old = amountOf(opening);
-          if (old) await addTransaction({ type: "credit", customerId: c.id, amount: old, description: tr("opening_balance"), opening: true });
+          const c = await addCustomer(
+            { ...base, cnic: cnic.trim(), email: "", isActive: true, creditLimit },
+            old ? { amount: old, description: tr("opening_balance") } : undefined,
+          );
+          newId = c.id;
         }
       } else {
         const openingBalance = opening.trim() ? amountOf(opening) ?? parseNonNegative(opening) ?? 0 : 0;
@@ -178,6 +199,7 @@ export function PartyFormSheet({
           autoCapitalize="words"
           data-autofocus=""
           error={nameError}
+          hint={sameName || undefined}
         />
         <Field
           label={<>{tr("phone")} <span className="font-normal text-muted-foreground">· {tr("optional")}</span></>}

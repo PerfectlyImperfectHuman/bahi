@@ -453,6 +453,16 @@ function NewChequeSheet({
   }, [cheques]);
 
   const amt = amountOf(amount);
+  // Same number, same direction, same (or unknown) bank: almost certainly entered twice.
+  const noKey = no.replace(/[\s-]/g, "");
+  const dupe = noKey
+    ? cheques.find(
+        (c) =>
+          c.type === type &&
+          c.chequeNo.replace(/[\s-]/g, "") === noKey &&
+          (!c.bankName || !bank.trim() || c.bankName.trim().toLowerCase() === bank.trim().toLowerCase()),
+      )
+    : undefined;
   const errors = {
     name: !name.trim() ? tr("name_required") : "",
     amount: !amt ? tr("amount_invalid") : "",
@@ -571,6 +581,7 @@ function NewChequeSheet({
           value={no}
           onChange={(e) => setNo(e.target.value.replace(/[^\d\s-]/g, ""))}
           error={tried && errors.no ? errors.no : undefined}
+          hint={dupe ? <span className="font-medium text-warning">{tr("cheque_no_dup", { no: dupe.chequeNo, name: dupe.partyName })}</span> : undefined}
           maxLength={20}
         />
 
@@ -583,7 +594,7 @@ function NewChequeSheet({
                 type="button"
                 onClick={() => setBank(b)}
                 className={cn(
-                  "h-8 rounded-full border px-3 text-sm",
+                  "h-10 rounded-full border px-4 text-sm",
                   bank === b ? "border-foreground bg-foreground text-background" : "border-border bg-card text-muted-foreground hover:text-foreground",
                 )}
               >

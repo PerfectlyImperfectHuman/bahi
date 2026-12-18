@@ -101,7 +101,7 @@ export default function KhataHome() {
       <header className="sticky top-0 z-20 border-b border-border/70 bg-background/95 supports-[backdrop-filter]:bg-background/85 supports-[backdrop-filter]:backdrop-blur">
         <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-4 lg:px-6">
           <img src="/favicon.svg" alt="" className="w-7 h-7 rounded-lg lg:hidden" />
-          <h1 className="min-w-0 flex-1 truncate text-[1.0625rem] font-semibold">{settings?.shopName || "Bahi"}</h1>
+          <h1 className="min-w-0 flex-1 truncate text-[1.0625rem] font-semibold">{settings?.shopName || tr("app_name")}</h1>
           <Button size="sm" variant="secondary" className="hidden lg:inline-flex" icon={<Plus className="w-4 h-4" />} onClick={() => setAdding(true)}>
             {tr(kind === "c" ? "new_customer" : "new_supplier")}
           </Button>
@@ -150,14 +150,14 @@ export default function KhataHome() {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={tr("search_people")}
                 aria-label={tr("search_people")}
-                className="h-12 w-full rounded-xl border border-input bg-card ps-11 pe-10 text-base placeholder:text-muted-foreground/70 focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/40"
+                className="h-12 w-full rounded-xl border border-input bg-card ps-11 pe-12 text-base placeholder:text-muted-foreground/70 focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/40"
               />
               {query && (
                 <button
                   type="button"
                   onClick={() => setQuery("")}
-                  aria-label={tr("close")}
-                  className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-muted-foreground hover:bg-muted"
+                  aria-label={tr("clear_search")}
+                  className="absolute end-1 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-muted"
                 >
                   <X className="w-4 h-4" />
                 </button>

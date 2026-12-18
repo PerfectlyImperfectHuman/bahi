@@ -39,6 +39,19 @@ export function CustomerPicker({
     return [...hit].sort((a, b) => (b.lastActivity ?? "").localeCompare(a.lastActivity ?? "")).slice(0, 60);
   }, [customers, q]);
 
+  // Someone already in the khata with this name or phone: offer them instead.
+  const existing = useMemo(() => {
+    const key = name.trim().replace(/\s+/g, " ").toLowerCase();
+    const digits = phone.replace(/\D/g, "");
+    return (
+      customers.find(
+        (c) =>
+          (key.length >= 2 && c.name.trim().replace(/\s+/g, " ").toLowerCase() === key) ||
+          (digits.length >= 10 && c.phone.replace(/\D/g, "").endsWith(digits.slice(-10))),
+      ) ?? null
+    );
+  }, [customers, name, phone]);
+
   function close() {
     setQ("");
     setCreating(false);
@@ -73,6 +86,22 @@ export function CustomerPicker({
         >
           <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={tr("customer_name_ph")} aria-label={tr("name")} className={inputClass} />
           <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={tr("phone_ph")} aria-label={tr("phone")} inputMode="tel" dir="ltr" className={inputClass} />
+          {existing && (
+            <button
+              type="button"
+              onClick={() => {
+                onPick(existing.id);
+                close();
+              }}
+              className="flex w-full items-center gap-3 rounded-xl border border-warning/40 bg-warning/10 p-3 text-start text-sm"
+            >
+              <Avatar name={existing.name} size="sm" />
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">{tr("already_in_khata", { name: existing.name })}</span>
+                <span className="block text-primary">{tr("use_existing")}</span>
+              </span>
+            </button>
+          )}
           <div className="flex gap-2">
             <Button variant="secondary" size="lg" onClick={() => setCreating(false)}>
               {tr("back")}

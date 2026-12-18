@@ -17,7 +17,7 @@ const VARIANT: Record<Variant, string> = {
 const SIZE: Record<Size, string> = {
   lg: "h-[3.25rem] px-5 text-base rounded-xl gap-2",
   md: "h-11 px-4 text-sm rounded-xl gap-2",
-  sm: "h-9 px-3 text-sm rounded-lg gap-1.5",
+  sm: "h-10 px-3 text-sm rounded-lg gap-1.5",
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

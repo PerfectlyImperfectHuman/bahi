@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import { useMode } from "@/contexts/ModeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -24,11 +24,20 @@ export default function FirstRun({ onComplete }: { onComplete: () => void }) {
   const [saving, setSaving] = useState(false);
   const L = lang === "ur" ? 1 : 0;
 
-  async function start() {
+  // A phone set to Urdu starts in Urdu.
+  useEffect(() => {
+    if (lang === "en" && (navigator.languages ?? [navigator.language]).some((l) => l?.toLowerCase().startsWith("ur"))) setLang("ur");
+    // first render only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function start(then?: string) {
     setSaving(true);
     try {
       if (shop.trim()) await updateSettings({ shopName: shop.trim().slice(0, 80) }).catch(() => undefined);
       await setMode(level); // persists and opens the matching screens at once
+      // The app's router mounts after this screen, so set the address it will open.
+      if (then) window.history.replaceState(null, "", then);
       onComplete();
     } finally {
       setSaving(false);
@@ -126,7 +135,15 @@ export default function FirstRun({ onComplete }: { onComplete: () => void }) {
           <Button size="lg" block loading={saving} onClick={() => void start()}>
             {tr("fr_start")}
           </Button>
-          <p className="mt-3 text-center text-xs text-muted-foreground">{tr("fr_footer")}</p>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void start("/more/backup")}
+            className="mt-2 h-11 w-full rounded-xl text-sm font-medium text-primary hover:bg-muted/60"
+          >
+            {tr("fr_restore")}
+          </button>
+          <p className="mt-2 text-center text-xs text-muted-foreground">{tr("fr_footer")}</p>
         </div>
       </div>
     </div>

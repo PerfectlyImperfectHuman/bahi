@@ -17,6 +17,7 @@ import type {
   Cheque,
   TrashEntry,
   StockAdjustment,
+  DayCash,
 } from "@/types";
 
 /** Tables whose records are synced to the cloud and included in backups. */
@@ -30,6 +31,7 @@ export const SYNC_TABLES = [
   "kistInstallments",
   "cheques",
   "stockAdjustments",
+  "dayCash",
 ] as const;
 
 export type SyncableTable = (typeof SYNC_TABLES)[number];
@@ -70,6 +72,7 @@ class ShopDatabase extends Dexie {
   kistInstallments!: Table<KistInstallment, string>;
   cheques!: Table<Cheque, string>;
   stockAdjustments!: Table<StockAdjustment, string>;
+  dayCash!: Table<DayCash, string>;
   syncQueue!: Table<SyncQueueItem, string>;
   trash!: Table<TrashEntry, string>;
   meta!: Table<MetaRow, string>;
@@ -132,6 +135,10 @@ class ShopDatabase extends Dexie {
             if (p.openingStock === undefined) p.openingStock = Number(p.stock) || 0;
           });
       });
+    // v9 — the galla's opening and counted cash per day (was device-only localStorage)
+    this.version(9).stores({
+      dayCash: "id",
+    });
   }
 }
 

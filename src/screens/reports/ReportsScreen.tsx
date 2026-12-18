@@ -1,3 +1,4 @@
+import { unitLabel } from "@/screens/items/ItemSheet";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -182,7 +183,7 @@ export default function ReportsScreen() {
                     name: i.name,
                     value: i.revenue,
                     sub: [
-                      tr("rp_sold_qty", { qty: `${i.qty.toLocaleString("en-PK")} ${i.unit}` }),
+                      tr("rp_sold_qty", { qty: `${i.qty.toLocaleString("en-PK")} ${unitLabel(i.unit)}` }),
                       i.profit !== null ? tr("rp_item_profit", { amount: formatCurrency(i.profit) }) : "",
                     ]
                       .filter(Boolean)
