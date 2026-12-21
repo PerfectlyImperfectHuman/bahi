@@ -118,7 +118,8 @@ export function buildTransaction(input: NewTransactionInput): Transaction {
     tax: input.tax ? nonNegative(input.tax) : undefined,
     receiptNo: input.receiptNo,
     method: input.method && input.method !== "cash" ? input.method : undefined,
-    opening: type === "credit" && input.opening ? true : undefined,
+    // Old dues (credit) or an old advance (payment) from before Bahi: not today's cash or sales.
+    opening: (type === "credit" || type === "payment") && input.opening ? true : undefined,
     toKhata: type === "return" && input.toKhata ? true : undefined,
     returnOf: type === "return" && input.returnOf ? String(input.returnOf).slice(0, 40) : undefined,
     createdAt: now,
@@ -178,6 +179,9 @@ export async function updateTransaction(
       date: updates.date !== undefined ? validIso(updates.date) : t.date,
       updatedAt: nowIso(),
     };
+    const changed =
+      next.amount !== t.amount || next.description !== t.description || next.date !== t.date || (updates.method !== undefined && (updates.method === "cash" ? !!t.method : updates.method !== t.method));
+    if (changed) next.editedAt = next.updatedAt;
     if (updates.method !== undefined) {
       if (updates.method === "cash") delete next.method;
       else next.method = updates.method;

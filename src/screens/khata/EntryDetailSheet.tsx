@@ -13,7 +13,7 @@ import { Button } from "@/ui/Button";
 import { Money } from "@/ui/Money";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { balanceText, dayHeader, timeOf } from "../shared";
-import { entryText } from "./messages";
+import { entryText, savedMsgLang } from "./messages";
 import type { RegisterLine } from "./PartyPage";
 import type { PartyKind } from "./PartyFormSheet";
 import type { Transaction } from "@/types";
@@ -84,7 +84,7 @@ export function EntryDetailSheet({
                   variant="secondary"
                   size="lg"
                   icon={<MessageCircle className="h-5 w-5" />}
-                  onClick={() => shareOnWhatsApp(entryText(lang, settings, t, line!.balance), phone || undefined)}
+                  onClick={() => shareOnWhatsApp(entryText(savedMsgLang(lang), settings, t, line!.balance), phone || undefined)}
                 >
                   {tr("share")}
                 </Button>
@@ -112,6 +112,9 @@ export function EntryDetailSheet({
               {(t.type === "payment" || t.type === "supplier_payment") && <Item label={tr("paid_by")} value={tr(methodKey)} />}
               {t.receiptNo && <Item label={tr("receipt_no")} value={t.receiptNo} />}
               {!line.info && <Item label={tr("balance_after")} value={balanceText(line.balance, tr)} num />}
+              {t.editedAt && (
+                <Item label={tr("changed_on")} value={`${dayHeader(toLocalDateInput(t.editedAt), tr, lang)} · ${timeOf(t.editedAt, lang)}`} />
+              )}
             </dl>
 
             {!!t.items?.length && (

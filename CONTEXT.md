@@ -40,10 +40,14 @@ Sonner, React Router 7. Tests use Vitest and fake-indexeddb.
   returns already made (`returnedQty`, `checkReturn`), and the khata balance at a
   past time (`balanceAt`). The `return` entry type takes stock back in; with
   `toKhata` it takes money off the customer's khata (SYNC_PROTOCOL 3).
+- `khata.ts`: dues age (`khataStats`, oldest udhar paid first), `markReminded`,
+  `mergeParties` (one Recycle-bin entry undoes it), CSV import plan and
+  `importParties`. `src/lib/partiesFile.ts` reads and writes the people CSV.
 
 **UI (redesign, see docs/REDESIGN.md):**
 - `src/shell/`: AppShell (bottom bar / left rail), `Need` (level gate).
-- `src/screens/`: khata (home, party page, entry sheet, statement, kist),
+- `src/screens/`: khata (home, party page, entry sheet, statement and its picture,
+  kist, `CollectSheet`, `KhataTools`, `MergeSheet`, `messages.ts`: Urdu / Roman / English texts),
   items (Maal), bill (POS, payment, receipt, `BillSheets.tsx`: recent bills,
   returns, held bills, options; `cart.ts`: cart maths, held bills, scale labels), day (Roznamcha), more (settings hub),
   reports (`compute.ts` holds the pure report maths), cheques.

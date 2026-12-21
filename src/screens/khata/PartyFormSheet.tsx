@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { BookUser, ChevronDown, Trash2 } from "lucide-react";
+import { BookUser, ChevronDown, Trash2, GitMerge } from "lucide-react";
 import { Sheet } from "@/ui/Sheet";
 import { Button } from "@/ui/Button";
 import { Field, TextAreaField } from "@/ui/Field";
@@ -29,12 +29,15 @@ export function PartyFormSheet({
   kind,
   party,
   onDelete,
+  onMerge,
 }: {
   open: boolean;
   onClose: () => void;
   kind: PartyKind;
   party?: Customer | Supplier;
   onDelete?: () => void;
+  /** Editing only: join this khata into another one. */
+  onMerge?: () => void;
 }) {
   const tr = useTr();
   const navigate = useNavigate();
@@ -248,6 +251,15 @@ export function PartyFormSheet({
             )}
             <TextAreaField label={tr("notes")} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
+        )}
+        {editing && onMerge && (
+          <button
+            type="button"
+            onClick={onMerge}
+            className="flex w-full items-center gap-3 rounded-xl border border-border px-4 py-3 text-start text-sm font-medium hover:bg-muted"
+          >
+            <GitMerge className="h-5 w-5 text-muted-foreground" /> {tr("merge_with")}
+          </button>
         )}
       </form>
     </Sheet>

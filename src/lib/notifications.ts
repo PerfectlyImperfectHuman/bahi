@@ -1,4 +1,6 @@
-import { getProductsWithStock, isLowStock } from "./db";
+import { db, getCustomerBalance, getProductsWithStock, isLowStock } from "./db";
+import { translate } from "./tr";
+import { formatCurrency, todayLocal } from "./utils";
 
 const ICON = "/icon-192.png";
 
@@ -56,4 +58,39 @@ export function notifyIfNewlyLowStock(productName: string, stock: number, minSto
     tag: `bahi-stock-${productName}`,
     silent: true,
   });
+}
+
+const DUE_KEY = "bahi:duesNotified";
+
+/**
+ * Once a day: the customers who promised to pay today (or earlier) and still
+ * owe. Written in the shop's language.
+ */
+export async function checkAndNotifyDues(): Promise<void> {
+  if (!canNotify()) return;
+  const today = todayLocal();
+  try {
+    if (localStorage.getItem(DUE_KEY) === today) return;
+  } catch {
+    /* private mode: notify anyway */
+  }
+  const promised = await db.customers.filter((c) => !!c.promiseDate && c.promiseDate <= today).toArray();
+  const due: { name: string; balance: number }[] = [];
+  for (const c of promised) {
+    const balance = await getCustomerBalance(c.id);
+    if (balance > 0) due.push({ name: c.name, balance });
+  }
+  try {
+    localStorage.setItem(DUE_KEY, today);
+  } catch {
+    /* ignore */
+  }
+  if (!due.length) return;
+  const lang = (await db.settings.get("default").catch(() => undefined))?.language === "ur" ? "ur" : "en";
+  due.sort((a, b) => b.balance - a.balance);
+  const body = due
+    .slice(0, 4)
+    .map((d) => `• ${d.name}: ${formatCurrency(d.balance)}`)
+    .join("\n") + (due.length > 4 ? `\n+${due.length - 4}` : "");
+  show(translate(lang, "notif_due_title", { n: due.length }), { body, tag: "bahi-dues" });
 }

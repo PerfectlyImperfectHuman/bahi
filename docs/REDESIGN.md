@@ -386,6 +386,65 @@ up to 20).
   mistook their search boxes for the open camera.
 - A USB scan into the focused Bill search box added the item twice.
 
+## Khata upgrade (December 2026)
+
+Data: `src/data/khata.ts` (pure maths and the writes), `src/lib/partiesFile.ts`
+(CSV and the udhar list as text). Screens: `src/screens/khata/` (`CollectSheet`,
+`KhataTools`, `KhataSummary`, `MergeSheet`, `MsgOptions`, `statementImage.ts`,
+`register.ts`). Tests: `src/test/khata.test.ts`.
+
+**How old the dues are:**
+- `khataStats` pays off the oldest udhar first (in paisa), so "owes since" is the
+  date of the oldest entry still unpaid. An advance or an opening balance is
+  counted too. Returns don't count as a payment.
+- Home: an "Owes for N days" badge after 30 days (red after 60), an "Oldest dues"
+  sort, and a "Today: X given · Y received" line. Old balances typed in when a
+  person is added are not counted as today's.
+- Party page: a folding "Khata summary" with totals for all time and this
+  month, owes since, and the last payment.
+
+**Collecting:**
+- "Collect dues" on Home lists everyone who owes, promised and oldest first.
+  It shows a bar of how old the money is (up to 30 / 60 / 90 / over 90 days; tap a
+  box to filter), with "Promised" and "Not reminded today" filters. One tap
+  sends a WhatsApp reminder. "Send to next · n left" goes down the list and skips
+  anyone already reminded today.
+- Reminders can go out in Urdu, Roman Urdu or English (remembered), with an
+  option to add the owed-since date, the last payment and recent entries.
+  Sending marks the person "Reminded today" (`Customer.remindedAt`).
+- Once a day, a phone notification lists the customers who promised to pay today
+  (if the shop allowed notifications).
+
+**Suppliers:** a "pay by" day (`Supplier.promiseDate`), with a badge on Home
+and a "Due" sort.
+
+**Register:** filter chips (All / Udhar / Payments) and search by note, item or
+amount, once there are more than 8 entries. An entry changed after it was
+written shows "Changed" with the time (`Transaction.editedAt`, set only when the
+amount, note, day or method really changed).
+
+**Statement:** a "Pick dates" period, and "Picture": the statement drawn as a
+PNG (English, or Urdu right to left) and sent through the phone's share sheet.
+Phones that can't share files download it instead. Picture rows are capped at
+the last 300.
+
+**Whole khata (Home ⋮ "Khata tools"):** send or print the udhar list (biggest
+first, with the total); save everyone as a CSV; add people from a CSV. The
+import reads English, Urdu and Roman column names ("Customer Name", "Mobile No",
+"Baqaya"), amounts like "1,500" and "(200)", and Excel's `="0300…"` phones. It
+shows a preview and leaves out people already in the khata (same phone, or same
+name when there is no phone). Everyone is added in one step: customers get
+their old balance as an opening entry, suppliers as their opening balance.
+
+**Merge two khatas** (edit person → "Merge with another khata"): every entry,
+kist and cheque moves to the kept khata, missing phone, address and notes are
+filled in, and one Recycle-bin entry undoes it all.
+
+**Not done:** no bulk SMS (WhatsApp opens one chat per person; that is how
+WhatsApp works without a paid business API). Sharing the picture and the daily
+notification were checked in a desktop browser only, not on a real phone or the
+APK.
+
 ## Still to do
 
 - Unchecked here: the camera on a real phone, the Android APK build, printing on a

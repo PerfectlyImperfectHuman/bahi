@@ -8,7 +8,7 @@ import { LanguageProvider } from "./contexts/LanguageContext";
 import { ModeProvider } from "./contexts/ModeContext";
 import type { Settings } from "./types";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { requestNotificationPermission, checkAndNotifyLowStock } from "./lib/notifications";
+import { requestNotificationPermission, checkAndNotifyDues, checkAndNotifyLowStock } from "./lib/notifications";
 import { loadCloud } from "./lib/cloud";
 import { translate } from "./lib/tr";
 import AppShell from "./shell/AppShell";
@@ -102,7 +102,11 @@ export default function App() {
 
   useEffect(() => {
     requestNotificationPermission().then((granted) => {
-      if (granted) setTimeout(() => void checkAndNotifyLowStock(), 3000);
+      if (granted)
+        setTimeout(() => {
+          void checkAndNotifyLowStock();
+          void checkAndNotifyDues().catch(() => {});
+        }, 3000);
     });
   }, []);
 

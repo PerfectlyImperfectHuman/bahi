@@ -151,6 +151,7 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     cnic: str(30),
     email: str(120),
     promiseDate: (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined),
+    remindedAt: optDate,
   },
   suppliers: {
     ...common,
@@ -160,6 +161,7 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     notes: str(1000),
     isActive: bool(true),
     openingBalance: money(),
+    promiseDate: (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined),
   },
   products: {
     ...common,
@@ -192,6 +194,7 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     opening: (v) => (v === true ? true : undefined),
     toKhata: (v, rec) => (v === true && rec.type === "return" ? true : undefined),
     returnOf: optStr(40),
+    editedAt: optDate,
     productId: optStr(80),
     quantity: qtyNum(),
   },

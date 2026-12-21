@@ -10,6 +10,8 @@ export interface Customer {
   email: string;
   /** Day (YYYY-MM-DD) the customer promised to pay back. "" / missing = none. */
   promiseDate?: string;
+  /** When a payment reminder was last sent (ISO). */
+  remindedAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -22,6 +24,8 @@ export interface Supplier {
   notes: string;
   isActive: boolean;
   openingBalance: number;
+  /** Day (YYYY-MM-DD) the shop said it would pay this supplier. "" / missing = none. */
+  promiseDate?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -110,6 +114,8 @@ export interface Transaction {
   /** Legacy single-product fields (pre-v7 data). Still honoured for stock reversal. */
   productId?: string;
   quantity?: number;
+  /** Set when the shop changed the entry after writing it (amount, note, day or method). */
+  editedAt?: string;
   createdAt: string;
   updatedAt?: string;
 }

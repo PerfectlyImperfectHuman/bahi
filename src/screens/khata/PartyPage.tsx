@@ -3,61 +3,39 @@ import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { toast } from "sonner";
 import { errorText } from "@/hooks/useBusy";
-import { CalendarClock, ChevronRight, FileText, MessageCircle, MessageSquare, Pencil, Phone, ReceiptText } from "lucide-react";
-import { db, deleteCustomer, deleteSupplier, updateCustomer } from "@/lib/db";
+import { CalendarClock, ChevronRight, FileText, MessageCircle, MessageSquare, Pencil, Phone, ReceiptText, Search } from "lucide-react";
+import { db, deleteCustomer, deleteSupplier, khataStats, markReminded, updateCustomer, updateSupplier } from "@/lib/db";
 import { useTr } from "@/lib/tr";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useMode } from "@/contexts/ModeContext";
 import { modeIncludes } from "@/lib/modeConfig";
 import { useSettings } from "@/hooks/useData";
 import { useToday } from "@/hooks/useToday";
-import { byDateAsc, cn, formatCurrency, roundMoney, shareOnWhatsApp, toLocalDateInput } from "@/lib/utils";
+import { cn, formatCurrency, shareOnWhatsApp, toLocalDateInput } from "@/lib/utils";
 import { TopBar, IconButton } from "@/ui/TopBar";
 import { Avatar } from "@/ui/Avatar";
 import { Money } from "@/ui/Money";
 import { Button } from "@/ui/Button";
 import { Sheet } from "@/ui/Sheet";
+import { Chips } from "@/ui/Segmented";
+import { inputClass } from "@/ui/Field";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { balanceText, dayHeader, timeOf } from "../shared";
+import { balanceText, dayHeader, relativeDay, timeOf } from "../shared";
 import { PartyFormSheet, type PartyKind } from "./PartyFormSheet";
 import { EntrySheet, type EntryType } from "./EntrySheet";
 import { EntryDetailSheet } from "./EntryDetailSheet";
 import { StatementSheet } from "./StatementSheet";
 import { KistSection } from "./KistSection";
-import { reminderText, smsHref } from "./messages";
+import { reminderText, smsHref, useMsgDetails, useMsgLang } from "./messages";
+import { MsgOptions } from "./MsgOptions";
+import { KhataSummary } from "./KhataSummary";
+import { MergeSheet } from "./MergeSheet";
+import { buildRegister, describe, type RegisterLine } from "./register";
 import type { Customer, Supplier, Transaction } from "@/types";
 
-export interface RegisterLine {
-  t: Transaction;
-  /** Adds to the balance (customer udhar / supplier goods). */
-  plus: number;
-  /** Takes from the balance (payments). */
-  minus: number;
-  /** Shown but does not change the balance (cash bill to a known customer). */
-  info: boolean;
-  balance: number;
-}
+export { buildRegister, type RegisterLine } from "./register";
 
-/** Running balance, oldest first. */
-export function buildRegister(kind: PartyKind, txns: Transaction[], opening: number): RegisterLine[] {
-  let bal = opening;
-  return [...txns].sort(byDateAsc).map((t) => {
-    let plus = 0;
-    let minus = 0;
-    let info = false;
-    if (kind === "c") {
-      if (t.type === "credit") plus = t.amount;
-      else if (t.type === "payment" || (t.type === "return" && t.toKhata)) minus = t.amount;
-      else info = true;
-    } else {
-      if (t.type === "purchase") plus = t.amount;
-      else if (t.type === "supplier_payment") minus = t.amount;
-      else info = true;
-    }
-    bal = roundMoney(bal + plus - minus);
-    return { t, plus, minus, info, balance: bal };
-  });
-}
+type LineFilter = "all" | "plus" | "minus";
 
 export default function PartyPage() {
   const { kind: rawKind, id = "" } = useParams();
@@ -90,22 +68,44 @@ export default function PartyPage() {
   const [kistOpen, setKistOpen] = useState(false);
   const [remind, setRemind] = useState(false);
   const [promiseOpen, setPromiseOpen] = useState(false);
+  const [merging, setMerging] = useState(false);
+  const [filter, setFilter] = useState<LineFilter>("all");
+  const [q, setQ] = useState("");
+  const [msgLang, setMsgLang] = useMsgLang(lang);
+  const [withDetails, setWithDetails] = useMsgDetails();
 
   const party = data?.party ?? null;
   const opening = kind === "s" && party ? Number((party as Supplier).openingBalance) || 0 : 0;
   const lines = useMemo(() => (data && kind ? buildRegister(kind, data.txns, opening) : []), [data, kind, opening]);
   const balance = lines.length ? lines[lines.length - 1].balance : opening;
+  const stats = useMemo(
+    () => (data?.party && kind ? khataStats(kind, data.txns, opening, kind === "s" ? data.party.createdAt : "", today) : null),
+    [data, kind, opening, today],
+  );
+
+  const shown = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    const digits = term.replace(/[^\d]/g, "");
+    return lines.filter((l) => {
+      if (filter === "plus" && !l.plus) return false;
+      if (filter === "minus" && !l.minus) return false;
+      if (!term) return true;
+      if (digits && String(Math.round(l.t.amount)).includes(digits)) return true;
+      const words = [l.t.description, ...(l.t.items?.map((i) => i.name) ?? [])].join(" ").toLowerCase();
+      return words.includes(term);
+    });
+  }, [lines, filter, q]);
 
   const groups = useMemo(() => {
     const out: { day: string; lines: RegisterLine[] }[] = [];
-    for (const l of [...lines].reverse()) {
+    for (const l of [...shown].reverse()) {
       const day = toLocalDateInput(l.t.date);
       const g = out[out.length - 1];
       if (g && g.day === day) g.lines.push(l);
       else out.push({ day, lines: [l] });
     }
     return out;
-  }, [lines]);
+  }, [shown]);
 
   if (!kind) return <Navigate to="/" replace />;
   if (data === undefined) return <PartySkeleton />;
@@ -118,7 +118,9 @@ export default function PartyPage() {
   const plusType: EntryType = isC ? "credit" : "purchase";
   const minusType: EntryType = isC ? "payment" : "supplier_payment";
   const limit = customer?.creditLimit ?? 0;
-  const promise = customer?.promiseDate && balance > 0 ? customer.promiseDate : "";
+  const supplier = isC ? null : (party as Supplier);
+  // A customer's day to pay us, or the day we said we would pay a supplier.
+  const promise = (customer?.promiseDate ?? supplier?.promiseDate ?? "") && balance > 0 ? (customer?.promiseDate ?? supplier?.promiseDate ?? "") : "";
   const overdue = promise && promise < today;
 
   const sentence =
@@ -139,7 +141,32 @@ export default function PartyPage() {
     navigate(backTo, { replace: true });
   }
 
-  const reminder = reminderText(lang, settings, party.name, balance);
+  const reminder = reminderText(
+    msgLang,
+    settings,
+    party.name,
+    balance,
+    withDetails && stats
+      ? {
+          owedSince: stats.owedSince,
+          lastPayment: stats.lastPayment ? { date: stats.lastPayment, amount: stats.lastPaymentAmount } : null,
+          recent: lines
+            .filter((l) => !l.info)
+            .slice(-3)
+            .reverse()
+            .map((l) => ({ date: l.t.date, amount: l.plus - l.minus })),
+        }
+      : undefined,
+  );
+  const sendReminder = (how: "wa" | "sms") => {
+    if (how === "sms") {
+      if (!party.phone) return toast(tr("no_phone"));
+      window.location.href = smsHref(party.phone, reminder);
+    } else shareOnWhatsApp(reminder, party.phone || undefined);
+    void markReminded(id).catch(() => undefined);
+    setRemind(false);
+  };
+  const showTools = lines.length > 8;
 
   return (
     <>
@@ -169,8 +196,8 @@ export default function PartyPage() {
             </div>
           </div>
 
-          {/* promise date */}
-          {isC && balance > 0 && (
+          {/* promise date (customer) / pay-by day (supplier) */}
+          {balance > 0 && (
             <button
               type="button"
               onClick={() => setPromiseOpen(true)}
@@ -183,9 +210,9 @@ export default function PartyPage() {
               <span className="flex-1">
                 {promise
                   ? overdue
-                    ? tr("promise_overdue", { date: dayHeader(promise, tr, lang) })
-                    : tr("promise_on", { date: dayHeader(promise, tr, lang) })
-                  : tr("promise_set")}
+                    ? tr(isC ? "promise_overdue" : "pay_overdue", { date: dayHeader(promise, tr, lang) })
+                    : tr(isC ? "promise_on" : "pay_on", { date: dayHeader(promise, tr, lang) })
+                  : tr(isC ? "promise_set" : "pay_set")}
               </span>
               <ChevronRight className="h-4 w-4 rtl:rotate-180" />
             </button>
@@ -236,12 +263,40 @@ export default function PartyPage() {
           </div>
         </section>
 
+        {stats && lines.length > 0 && <KhataSummary kind={kind} stats={stats} today={today} />}
+
         {/* ── Kist (Pro) ──────────────────────────────────────────── */}
         {showKist && <KistSection customerId={id} customerName={party.name} addOpen={kistOpen} onAddOpenChange={setKistOpen} />}
 
         {/* ── Register ────────────────────────────────────────────── */}
         <section className="mt-5" aria-label={tr("entries")}>
-          {lines.length === 0 ? (
+          {showTools && (
+            <div className="mb-3 space-y-3">
+              <Chips
+                value={filter}
+                onChange={setFilter}
+                options={[
+                  { value: "all", label: tr("filter_all") },
+                  { value: "plus", label: tr(isC ? "tag_udhar" : "goods_taken") },
+                  { value: "minus", label: tr("filter_payments") },
+                ]}
+              />
+              <div className="relative">
+                <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="search"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder={tr("search_entries")}
+                  aria-label={tr("search_entries")}
+                  className={cn(inputClass, "ps-9")}
+                />
+              </div>
+            </div>
+          )}
+          {lines.length > 0 && shown.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-border px-6 py-10 text-center text-muted-foreground">{tr("no_entries_match")}</p>
+          ) : lines.length === 0 ? (
             <p className="rounded-2xl border border-dashed border-border px-6 py-10 text-center text-muted-foreground">
               {tr(isC ? "first_entry_hint" : "first_entry_hint_s")}
             </p>
@@ -294,7 +349,7 @@ export default function PartyPage() {
                   </ul>
                 </div>
               ))}
-              {opening !== 0 && (
+              {opening !== 0 && filter === "all" && !q && (
                 <div className="grid grid-cols-[1fr_5.25rem_5.25rem] gap-1.5 border-t border-border px-3 py-3 text-sm text-muted-foreground sm:grid-cols-[1fr_8rem_8rem]">
                   <span>{tr("opening_balance")}</span>
                   <span className="text-end">{opening > 0 && <Money value={opening} tone="plain" />}</span>
@@ -355,33 +410,31 @@ export default function PartyPage() {
         subtitle={party.name}
         footer={
           <div className="grid grid-cols-2 gap-3">
-            <Button
-              size="lg"
-              variant="secondary"
-              icon={<MessageSquare className="h-5 w-5" />}
-              onClick={() => {
-                if (!party.phone) return toast(tr("no_phone"));
-                window.location.href = smsHref(party.phone, reminder);
-                setRemind(false);
-              }}
-            >
+            <Button size="lg" variant="secondary" icon={<MessageSquare className="h-5 w-5" />} onClick={() => sendReminder("sms")}>
               {tr("sms")}
             </Button>
             <Button
               size="lg"
               variant="got"
               icon={<MessageCircle className="h-5 w-5" />}
-              onClick={() => {
-                shareOnWhatsApp(reminder, party.phone || undefined);
-                setRemind(false);
-              }}
+              onClick={() => sendReminder("wa")}
             >
               {tr("whatsapp")}
             </Button>
           </div>
         }
       >
-        <div className="whitespace-pre-wrap rounded-2xl bg-muted p-4 text-[0.9375rem] leading-relaxed">{reminder}</div>
+        <MsgOptions value={msgLang} onChange={setMsgLang} details={withDetails} onDetails={setWithDetails} />
+        <div
+          className="mt-4 whitespace-pre-wrap rounded-2xl bg-muted p-4 text-[0.9375rem] leading-relaxed"
+          dir={msgLang === "ur" ? "rtl" : "ltr"}
+          lang={msgLang === "ur" ? "ur" : "en"}
+        >
+          {reminder}
+        </div>
+        {customer?.remindedAt && (
+          <p className="mt-2 text-sm text-muted-foreground">{tr("reminded_when", { when: relativeDay(customer.remindedAt, tr, lang) })}</p>
+        )}
         {!settings?.paymentInfo && (
           <button type="button" onClick={() => navigate("/more/shop")} className="mt-3 text-sm font-medium text-primary hover:underline">
             {tr("add_payment_info")}
@@ -389,16 +442,17 @@ export default function PartyPage() {
         )}
       </Sheet>
 
-      {/* Promise date */}
-      {isC && (
-        <PromiseSheet
+      {/* Promise date / pay-by day */}
+      <PromiseSheet
           open={promiseOpen}
           onClose={() => setPromiseOpen(false)}
-          value={customer?.promiseDate ?? ""}
+          title={tr(isC ? "promise_q" : "pay_q")}
+          value={customer?.promiseDate ?? supplier?.promiseDate ?? ""}
           today={today}
           onSave={async (v) => {
             try {
-              await updateCustomer(id, { promiseDate: v });
+              if (isC) await updateCustomer(id, { promiseDate: v });
+              else await updateSupplier(id, { promiseDate: v });
               setPromiseOpen(false);
               toast.success(tr(v ? "promise_saved" : "saved"));
             } catch (e) {
@@ -406,7 +460,6 @@ export default function PartyPage() {
             }
           }}
         />
-      )}
 
       <PartyFormSheet
         open={editing}
@@ -417,7 +470,13 @@ export default function PartyPage() {
           setEditing(false);
           setConfirmDelete(true);
         }}
+        onMerge={() => {
+          setEditing(false);
+          setMerging(true);
+        }}
       />
+
+      <MergeSheet open={merging} onClose={() => setMerging(false)} kind={kind} from={{ id, name: party.name, phone: party.phone }} />
 
       <ConfirmDialog
         open={confirmDelete}
@@ -431,30 +490,6 @@ export default function PartyPage() {
       />
     </>
   );
-}
-
-function describe(l: RegisterLine, tr: ReturnType<typeof useTr>): string {
-  const t = l.t;
-  if (t.items?.length) {
-    const first = t.items[0].name;
-    const what = t.items.length > 1 ? tr("bill_n_items", { name: first, n: t.items.length - 1 }) : first;
-    return t.type === "return" ? `${tr("txn_return")}: ${what}` : what;
-  }
-  if (t.description) return t.description;
-  switch (t.type) {
-    case "credit":
-      return tr("udhar");
-    case "payment":
-      return tr(t.method && t.method !== "cash" ? (t.method === "bank" ? "paid_bank" : t.method === "wallet" ? "paid_wallet" : "paid_cheque") : "payment_cash");
-    case "purchase":
-      return tr("goods_taken");
-    case "supplier_payment":
-      return tr("payment_made");
-    case "return":
-      return tr("txn_return");
-    default:
-      return tr("cash_bill");
-  }
 }
 
 function QuickAction({
@@ -497,9 +532,11 @@ function PromiseSheet({
   value,
   today,
   onSave,
+  title,
 }: {
   open: boolean;
   onClose: () => void;
+  title: string;
   value: string;
   today: string;
   onSave: (v: string) => Promise<void>;
@@ -518,7 +555,7 @@ function PromiseSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      title={tr("promise_q")}
+      title={title}
       footer={
         <div className="grid grid-cols-2 gap-3">
           <Button size="lg" variant="secondary" onClick={() => void onSave("")} disabled={!value}>

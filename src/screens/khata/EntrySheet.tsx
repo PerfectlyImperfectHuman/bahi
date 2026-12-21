@@ -17,7 +17,7 @@ import { Sheet } from "@/ui/Sheet";
 import { Button } from "@/ui/Button";
 import { AmountField } from "@/ui/AmountField";
 import { inputClass } from "@/ui/Field";
-import { entryText } from "./messages";
+import { entryText, savedMsgLang } from "./messages";
 import { balanceText } from "../shared";
 import type { PaymentMethod, Transaction } from "@/types";
 import type { PartyKind } from "./PartyFormSheet";
@@ -157,7 +157,7 @@ export function EntrySheet({
         action: { label: tr("undo"), onClick: () => void deleteTransaction(t.id).then(() => toast(tr("entry_deleted"))) },
         duration: 6000,
       });
-      if (isCustomer && sendWa && phone) shareOnWhatsApp(entryText(lang, settings, t, balanceAfter), phone);
+      if (isCustomer && sendWa && phone) shareOnWhatsApp(entryText(savedMsgLang(lang), settings, t, balanceAfter), phone);
     });
   }
 

@@ -11,7 +11,11 @@ import {
   withComputedStock,
   customerBalanceMap,
   supplierBalanceOf,
+  khataStats,
+  deltaOf,
+  type Kind,
 } from "@/lib/db";
+import { toLocalDateInput } from "@/lib/utils";
 import type { Customer, Product, Supplier, Transaction } from "@/types";
 import { getSyncStatus, subscribeSyncStatus, type SyncStatus } from "@/lib/syncStatus";
 
@@ -27,7 +31,42 @@ export function useProducts(): Product[] | undefined {
   }, []);
 }
 
-export interface CustomerWithBalance extends Customer {
+export interface KhataExtras {
+  /** Oldest unpaid udhar (payments count against the oldest first); null when nothing is owed. */
+  owedSince: string | null;
+  lastPayment: string | null;
+  lastPaymentAmount: number;
+  /** Added to / taken off the khata today. */
+  todayPlus: number;
+  todayMinus: number;
+}
+
+function extrasOf(kind: Kind, list: Transaction[], opening: number, openingDate: string, today: string): KhataExtras {
+  const st = khataStats(kind, list, opening, openingDate, today);
+  let todayPlus = 0;
+  let todayMinus = 0;
+  for (const t of list) {
+    if (toLocalDateInput(t.date) !== today || t.opening) continue;
+    const d = deltaOf(kind, t);
+    if (d > 0) todayPlus += d;
+    else todayMinus -= d;
+  }
+  return { owedSince: st.owedSince, lastPayment: st.lastPayment, lastPaymentAmount: st.lastPaymentAmount, todayPlus, todayMinus };
+}
+
+function groupBy(txns: Transaction[], key: "customerId" | "supplierId"): Map<string, Transaction[]> {
+  const out = new Map<string, Transaction[]>();
+  for (const t of txns) {
+    const id = t[key];
+    if (!id) continue;
+    const list = out.get(id);
+    if (list) list.push(t);
+    else out.set(id, [t]);
+  }
+  return out;
+}
+
+export interface CustomerWithBalance extends Customer, KhataExtras {
   balance: number;
   lastActivity: string | null;
 }
@@ -39,21 +78,23 @@ export function useCustomersWithBalance(): CustomerWithBalance[] | undefined {
   return useMemo(() => {
     if (!customers || !txns) return undefined;
     const balances = customerBalanceMap(txns);
-    const last = new Map<string, string>();
-    for (const t of txns) {
-      if (!t.customerId) continue;
-      const prev = last.get(t.customerId);
-      if (!prev || t.date > prev) last.set(t.customerId, t.date);
-    }
-    return customers.map((c) => ({
-      ...c,
-      balance: balances.get(c.id) ?? 0,
-      lastActivity: last.get(c.id) ?? null,
-    }));
+    const today = toLocalDateInput();
+    const byC = groupBy(txns, "customerId");
+    return customers.map((c) => {
+      const list = byC.get(c.id) ?? [];
+      let last: string | null = null;
+      for (const t of list) if (!last || t.date > last) last = t.date;
+      return {
+        ...c,
+        ...extrasOf("c", list, 0, c.createdAt, today),
+        balance: balances.get(c.id) ?? 0,
+        lastActivity: last,
+      };
+    });
   }, [customers, txns]);
 }
 
-export interface SupplierWithBalance extends Supplier {
+export interface SupplierWithBalance extends Supplier, KhataExtras {
   balance: number;
   lastActivity: string | null;
 }
@@ -63,19 +104,15 @@ export function useSuppliersWithBalance(): SupplierWithBalance[] | undefined {
   const txns = useLiveQuery(() => db.transactions.where("partyType").equals("supplier").toArray(), []);
   return useMemo(() => {
     if (!suppliers || !txns) return undefined;
-    const bySupplier = new Map<string, Transaction[]>();
-    for (const t of txns) {
-      if (!t.supplierId) continue;
-      const list = bySupplier.get(t.supplierId) ?? [];
-      list.push(t);
-      bySupplier.set(t.supplierId, list);
-    }
+    const today = toLocalDateInput();
+    const bySupplier = groupBy(txns, "supplierId");
     return suppliers.map((s) => {
       const list = bySupplier.get(s.id) ?? [];
       let last: string | null = null;
       for (const t of list) if (!last || t.date > last) last = t.date;
       return {
         ...s,
+        ...extrasOf("s", list, s.openingBalance || 0, s.createdAt, today),
         balance: supplierBalanceOf(s.openingBalance || 0, list),
         lastActivity: last,
       };

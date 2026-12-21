@@ -51,3 +51,45 @@ export async function saveTextFile(filename: string, text: string, mime = "appli
 
 /** True when the user ended up with a copy they can reach. */
 export const isKept = (r: SaveResult) => r !== "cancelled";
+
+/**
+ * Send a picture (a statement) to WhatsApp or anywhere through the share
+ * sheet. Phones without file sharing get a download instead.
+ */
+export async function shareImage(blob: Blob, filename: string): Promise<"shared" | "downloaded" | "cancelled"> {
+  if (Capacitor.isNativePlatform()) {
+    const [{ Filesystem, Directory }, { Share }] = await Promise.all([import("@capacitor/filesystem"), import("@capacitor/share")]);
+    const data = await new Promise<string>((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result).replace(/^data:[^,]+,/, ""));
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(blob);
+    });
+    const written = await Filesystem.writeFile({ path: filename, data, directory: Directory.Cache, recursive: true });
+    try {
+      await Share.share({ title: filename, files: [written.uri] });
+      return "shared";
+    } catch (err) {
+      if (/cancel/i.test(String((err as Error)?.message ?? err))) return "cancelled";
+      throw err;
+    }
+  }
+  const file = new File([blob], filename, { type: blob.type });
+  if (typeof navigator !== "undefined" && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return "shared";
+    } catch (err) {
+      if ((err as Error)?.name === "AbortError") return "cancelled";
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return "downloaded";
+}

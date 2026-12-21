@@ -9,7 +9,7 @@ import { roundMoney } from "./utils";
 
 const COLUMNS = ["name", "barcode", "category", "price", "cost", "unit", "stock", "low_alert"] as const;
 
-function cell(v: string | number): string {
+export function cell(v: string | number): string {
   let s = String(v ?? "");
   // A cell starting with = + - @ would run as a formula in Excel: make it text.
   if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;

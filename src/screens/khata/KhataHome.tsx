@@ -1,6 +1,6 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Plus, Search, Users, Truck, X } from "lucide-react";
+import { ChevronRight, HandCoins, MoreVertical, Plus, Search, Users, Truck, X } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useTr } from "@/lib/tr";
 import { byName, cn, sumMoney } from "@/lib/utils";
@@ -12,10 +12,15 @@ import { EmptyState } from "@/ui/List";
 import { Button } from "@/ui/Button";
 import { DataSafetyNudge } from "@/components/DataSafetyNudge";
 import { useToday } from "@/hooks/useToday";
+import { daysSince } from "@/lib/db";
+import { formatCurrency } from "@/lib/utils";
+import { IconButton } from "@/ui/TopBar";
 import { relativeDay } from "../shared";
 import { PartyFormSheet, type PartyKind } from "./PartyFormSheet";
+import { CollectSheet } from "./CollectSheet";
+import { KhataToolsMenu, PeopleImportSheet } from "./KhataTools";
 
-type Sort = "balance" | "name" | "recent" | "due";
+type Sort = "balance" | "name" | "recent" | "due" | "oldest";
 
 interface Person {
   id: string;
@@ -24,8 +29,10 @@ interface Person {
   balance: number;
   lastActivity: string | null;
   overLimit: boolean;
-  /** Promised payback day, only while they still owe. */
+  /** Promised payback day (customer) or our pay-by day (supplier), only while owed. */
   promise: string;
+  /** Days the oldest unpaid udhar has been open (0 when nothing is owed). */
+  age: number;
 }
 
 /**
@@ -43,6 +50,9 @@ export default function KhataHome() {
   const searchText = useDeferredValue(query);
   const [sort, setSort] = useState<Sort>("balance");
   const [adding, setAdding] = useState(false);
+  const [tools, setTools] = useState(false);
+  const [collect, setCollect] = useState(false);
+  const [importing, setImporting] = useState(false);
   const today = useToday();
 
   const customers = useCustomersWithBalance();
@@ -63,6 +73,7 @@ export default function KhataHome() {
             lastActivity: c.lastActivity,
             overLimit: c.creditLimit > 0 && c.balance > c.creditLimit,
             promise: c.balance > 0 ? c.promiseDate ?? "" : "",
+            age: c.balance > 0 ? daysSince(c.owedSince, today) : 0,
           }))
         : (suppliers ?? []).map((s) => ({
             id: s.id,
@@ -71,7 +82,8 @@ export default function KhataHome() {
             balance: s.balance,
             lastActivity: s.lastActivity,
             overLimit: false,
-            promise: "",
+            promise: s.balance > 0 ? s.promiseDate ?? "" : "",
+            age: s.balance > 0 ? daysSince(s.owedSince, today) : 0,
           }));
     const q = searchText.trim().toLowerCase();
     const digits = q.replace(/\D/g, "");
@@ -81,21 +93,31 @@ export default function KhataHome() {
     const sorted = sort === "due" ? filtered.filter((p) => p.promise && p.promise <= today) : [...filtered];
     if (sort === "due") sorted.sort((a, b) => a.promise.localeCompare(b.promise));
     else if (sort === "name") sorted.sort((a, b) => byName(a.name, b.name));
+    else if (sort === "oldest") sorted.sort((a, b) => b.age - a.age || b.balance - a.balance);
     else if (sort === "recent") sorted.sort((a, b) => (b.lastActivity ?? "").localeCompare(a.lastActivity ?? ""));
     else sorted.sort((a, b) => b.balance - a.balance || byName(a.name, b.name));
     return sorted;
   }, [kind, customers, suppliers, searchText, sort, today]);
 
   const dueCount = useMemo(
+    () => ((kind === "c" ? customers : suppliers) ?? []).filter((c) => c.balance > 0 && c.promiseDate && c.promiseDate <= today).length,
+    [kind, customers, suppliers, today],
+  );
+  const owingCount = useMemo(() => (customers ?? []).filter((c) => c.balance > 0).length, [customers]);
+  const promisedToday = useMemo(
     () => (customers ?? []).filter((c) => c.balance > 0 && c.promiseDate && c.promiseDate <= today).length,
     [customers, today],
   );
+  const todayTotals = useMemo(() => {
+    const list = (kind === "c" ? customers : suppliers) ?? [];
+    return { plus: sumMoney(list.map((p) => p.todayPlus)), minus: sumMoney(list.map((p) => p.todayMinus)) };
+  }, [kind, customers, suppliers]);
 
   const total = kind === "c" ? customers?.length ?? 0 : suppliers?.length ?? 0;
   const setKind = (k: PartyKind) => {
     setParams(k === "s" ? { tab: "suppliers" } : {}, { replace: true });
     setQuery("");
-    if (k === "s" && sort === "due") setSort("balance");
+    if (sort === "due" || (k === "s" && sort === "oldest")) setSort("balance");
   };
 
   return (
@@ -107,6 +129,9 @@ export default function KhataHome() {
           <Button size="sm" variant="secondary" className="hidden lg:inline-flex" icon={<Plus className="w-4 h-4" />} onClick={() => setAdding(true)}>
             {tr(kind === "c" ? "new_customer" : "new_supplier")}
           </Button>
+          <IconButton label={tr("khata_tools")} onClick={() => setTools(true)}>
+            <MoreVertical className="h-5 w-5" />
+          </IconButton>
         </div>
       </header>
 
@@ -132,6 +157,34 @@ export default function KhataHome() {
             <Money value={toPay} tone={toPay > 0 ? "plain" : "muted"} className="mt-1 block text-2xl font-bold" />
           </button>
         </div>
+
+        {(todayTotals.plus > 0 || todayTotals.minus > 0) && (
+          <p className="-mt-1 px-1 text-sm text-muted-foreground">
+            {kind === "c"
+              ? tr("today_line_c", { gave: formatCurrency(todayTotals.plus), got: formatCurrency(todayTotals.minus) })
+              : tr("today_line_s", { took: formatCurrency(todayTotals.plus), paid: formatCurrency(todayTotals.minus) })}
+          </p>
+        )}
+
+        {kind === "c" && owingCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setCollect(true)}
+            className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-start transition-colors hover:bg-muted/50 active:bg-muted"
+          >
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-success/10 text-success">
+              <HandCoins className="h-5 w-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">{tr("collect_dues")}</span>
+              <span className="block truncate text-sm text-muted-foreground">
+                {tr("collect_sub", { n: owingCount, amount: formatCurrency(toCollect) })}
+                {promisedToday > 0 && <span className="font-medium text-destructive"> · {tr("collect_promised", { n: promisedToday })}</span>}
+              </span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground rtl:rotate-180" />
+          </button>
+        )}
 
         <Segmented
           value={kind}
@@ -171,7 +224,8 @@ export default function KhataHome() {
                 onChange={setSort}
                 options={[
                   { value: "balance", label: tr("sort_balance") },
-                  ...(kind === "c" && dueCount > 0 ? [{ value: "due" as const, label: `${tr("sort_due")} · ${dueCount}` }] : []),
+                  ...(dueCount > 0 ? [{ value: "due" as const, label: `${tr("sort_due")} · ${dueCount}` }] : []),
+                  ...(kind === "c" ? [{ value: "oldest" as const, label: tr("sort_oldest") }] : []),
                   { value: "recent", label: tr("sort_recent") },
                   { value: "name", label: tr("sort_name") },
                 ]}
@@ -214,6 +268,11 @@ export default function KhataHome() {
                           {p.promise === today ? tr("due_today") : tr("overdue")}
                         </span>
                       )}
+                      {kind === "c" && p.age > 30 && !(p.promise && p.promise <= today) && (
+                        <span className={cn("rounded-full px-2 py-px text-xs font-medium", p.age > 60 ? "bg-destructive/10 text-destructive" : "bg-warning/15 text-warning-foreground")}>
+                          {tr("owes_for_days", { n: p.age })}
+                        </span>
+                      )}
                       {p.overLimit && (
                         <span className="rounded-full bg-destructive/10 px-2 py-px text-xs font-medium text-destructive">
                           {tr("over_limit")}
@@ -240,6 +299,23 @@ export default function KhataHome() {
       )}
 
       <PartyFormSheet open={adding} onClose={() => setAdding(false)} kind={kind} />
+
+      <KhataToolsMenu
+        open={tools}
+        onClose={() => setTools(false)}
+        kind={kind}
+        people={(kind === "c" ? customers : suppliers) ?? []}
+        onCollect={() => {
+          setTools(false);
+          setCollect(true);
+        }}
+        onImport={() => {
+          setTools(false);
+          setImporting(true);
+        }}
+      />
+      <CollectSheet open={collect} onClose={() => setCollect(false)} customers={customers ?? []} today={today} />
+      <PeopleImportSheet open={importing} onClose={() => setImporting(false)} kind={kind} existing={(kind === "c" ? customers : suppliers) ?? []} />
     </>
   );
 }
