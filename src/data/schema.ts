@@ -59,6 +59,15 @@ export interface Snapshot {
   json: string;
 }
 
+/** A saved answer from the product databases, so a barcode is looked up once. */
+export interface LookupCacheRow {
+  code: string;
+  /** When it was fetched (ms). */
+  at: number;
+  /** The merged result, or null when nobody knew the code. */
+  result: unknown;
+}
+
 export type AnyRecord = Record<string, unknown> & { id: string };
 
 class ShopDatabase extends Dexie {
@@ -77,6 +86,7 @@ class ShopDatabase extends Dexie {
   trash!: Table<TrashEntry, string>;
   meta!: Table<MetaRow, string>;
   snapshots!: Table<Snapshot, string>;
+  lookupCache!: Table<LookupCacheRow, string>;
 
   constructor(name = "ShopManagementDB") {
     super(name);
@@ -138,6 +148,10 @@ class ShopDatabase extends Dexie {
     // v9 — the galla's opening and counted cash per day (was device-only localStorage)
     this.version(9).stores({
       dayCash: "id",
+    });
+    // v10 — what product databases said about a barcode (this phone only, never synced)
+    this.version(10).stores({
+      lookupCache: "code, at",
     });
   }
 }

@@ -133,6 +133,14 @@ describe("stock counts are exact values", () => {
     expect(await getProductStock(p.id)).toBe(5);
   });
 
+  it("a sale saved in the same millisecond as the count still comes off", async () => {
+    const p = await product(10);
+    const at = "2026-12-21T10:00:00.000Z";
+    await db.stockAdjustments.add({ id: "count", productId: p.id, delta: -3, setTo: 7, reason: "Stock count", date: at, createdAt: at });
+    await db.transactions.add({ id: "sale", type: "sale", amount: 300, date: at, createdAt: at, updatedAt: at, customerId: "", description: "", items: [{ productId: p.id, name: "Sugar", qty: 2, unitPrice: 150, costPrice: 120 }] } as never);
+    expect(await getProductStock(p.id)).toBe(5);
+  });
+
   it("two phones counting the same shelf don't double the change", async () => {
     const p = await product(10);
     await setProductStock(p.id, 7);

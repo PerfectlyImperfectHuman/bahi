@@ -279,6 +279,52 @@ separate reviewers; what they found is fixed below.
   return stock.
 - Conflicts are decided by each phone's clock.
 
+## Products upgrade (December 2026)
+
+**Scan a barcode and the item fills itself in.** `src/lib/lookup/` asks every
+source at the same time and shows results as they arrive:
+
+| Source | What it gives | Needs internet |
+|---|---|---|
+| Saved answers on this phone (`lookupCache`, Dexie v10) | everything seen before | no |
+| Built-in Pakistan list (2,555 products, 896 barcodes and items sold in Pakistan, from Open Food Facts, ODbL) | name, brand, size, shelf | no (precached) |
+| Shared Bahi catalog (`catalog/{code}/shops/{uid}`) | the name shops use, what shops sell and buy it for | yes |
+| Open Food Facts, Open Beauty Facts, Open Pet Food Facts, Open Products Facts | name, brand, size, category, photo | yes |
+| Open Prices | prices shoppers recorded in rupees | yes |
+
+The barcode itself tells where it was issued (896 = Pakistan) and whether it is a
+shop's own scale label (02, 20–29: never looked up), and a wrong check digit is
+reported before anything is asked.
+
+Merging: two or more shops agreeing on a name beat the databases; prices are the
+middle value with obvious typos (under half or over double) dropped; shop entries
+older than a year are ignored. Empty fields fill themselves (name, shelf, sale
+price, purchase price, photo); anything the shopkeeper typed is never replaced;
+"Clear" undoes the fill.
+
+**Honest limit:** there is no public database of Pakistani shop prices. The sale
+and purchase prices come from Bahi shops that chose to share them (off by default)
+and the few Open Prices records. They grow as shops use the app.
+
+Sharing (Items → ⋮ → Shared product list): names on by default for signed-in shops,
+sale prices and purchase prices are separate opt-ins. Nothing else about the shop
+is sent. Only the barcode or the typed name goes to the open databases.
+
+Also on the Items page:
+- Typing a name suggests products (built-in list first, then online search).
+- Product photos in the list (letter when there is none).
+- Sort: name, least stock, price high/low, newest, best selling (remembered).
+- Add many by scanning: continuous camera or USB scanner; rows fill in two
+  lookups at a time; all saved in one step (`addProducts`, all or nothing).
+- Change prices: by %, or Rs, up or down, for all items or one category, rounding
+  to 1/5/10, with a preview and Undo (`setPrices`, all or nothing).
+- Price list for WhatsApp, grouped by category.
+- Items as a CSV file and back (Excel-safe barcodes, formula-safe names, Urdu
+  headers, `;` and tab files, preview before anything is saved).
+- Editing an item shows market prices and what this shop last paid.
+
+Rebuild the Pakistan list with `python3 scripts/build-pk-seed.py`.
+
 ## Still to do
 
 - Unchecked here: the camera on a real phone and the Android APK build.

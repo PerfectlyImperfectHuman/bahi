@@ -1,10 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ChevronDown, Loader2, PackageCheck, PackageMinus, PackagePlus, ScanLine, Sparkles, Trash2 } from "lucide-react";
-import { addProduct, adjustStock, deleteProduct, setProductStock, updateProduct } from "@/lib/db";
+import { useLiveQuery } from "dexie-react-hooks";
+import { ChevronDown, PackageCheck, PackageMinus, PackagePlus, ScanLine, Trash2 } from "lucide-react";
+import { addProduct, adjustStock, db, deleteProduct, setProductStock, updateProduct } from "@/lib/db";
 import { translate, useTr, type TrKey } from "@/lib/tr";
 import { useBusy } from "@/hooks/useBusy";
-import { lookupBarcode, type LookupResult } from "@/lib/productLookup";
+import { useSettings } from "@/hooks/useData";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { normalizeCode } from "@/lib/lookup";
+import { fillFromLookup, type AutoField } from "@/lib/lookup/fill";
+import { canShare, sharingOf, shareProduct } from "@/lib/lookup/share";
+import { formatDate } from "@/lib/utils";
+import { LookupCard, NameSuggestions, ProductThumb, useLookup, useNameSuggestions } from "./ProductLookup";
 import { cn, formatCurrency, parseNonNegative, roundMoney } from "@/lib/utils";
 import { MoneyInput } from "@/ui/MoneyInput";
 import { Sheet } from "@/ui/Sheet";
@@ -44,7 +51,6 @@ export function isOutOfStock(p: Pick<Product, "stock" | "minStock" | "openingSto
 }
 
 const blank = { name: "", price: "", cost: "", stock: "", unit: "pcs", category: "", minStock: "", sku: "", active: true };
-
 /**
  * Add or edit one item. Adding needs only a name and a price; scanning a
  * barcode fills the name from the internet when the product is known.
@@ -70,12 +76,15 @@ export function ItemSheet({
   onSaved?: (p: Product) => void;
 }) {
   const tr = useTr();
+  const { lang } = useLanguage();
+  const settings = useSettings();
   const [busy, run] = useBusy();
   const [f, setF] = useState(blank);
+  const [auto, setAuto] = useState<Partial<Record<AutoField, string>>>({});
+  const [image, setImage] = useState<string | undefined>();
+  const [nameFocus, setNameFocus] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [scanning, setScanning] = useState(false);
-  const [suggest, setSuggest] = useState<LookupResult | null>(null);
-  const [looking, setLooking] = useState(false);
   const [nameErr, setNameErr] = useState("");
   const [stockMode, setStockMode] = useState<"in" | "out" | "count" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -87,7 +96,7 @@ export function ItemSheet({
   useEffect(() => {
     if (!open) return;
     setNameErr("");
-    setSuggest(null);
+    setAuto({});
     setStockMode(null);
     setZeroOk(false);
     if (product) {
@@ -102,36 +111,66 @@ export function ItemSheet({
         sku: product.sku || "",
         active: product.isActive !== false,
       });
+      setImage(product.imageUrl);
       setShowMore(false);
     } else {
       setF({ ...blank, sku: initialBarcode ?? "", name: initialName ?? "" });
+      setImage(undefined);
       setShowMore(false);
     }
   }, [open, product, initialBarcode, initialName]);
 
-  // Look the barcode up online (new items only).
-  useEffect(() => {
-    if (!open || editing || !f.sku || f.name) return;
-    let cancelled = false;
-    setLooking(true);
-    void lookupBarcode(f.sku).then((r) => {
-      if (cancelled) return;
-      setLooking(false);
-      setSuggest(r);
-    });
-    return () => {
-      cancelled = true;
-      setLooking(false);
-    };
-    // only when the code changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, editing, f.sku]);
-
-  const categories = useMemo(() => {
+  const allCategories = useMemo(() => {
     const set = new Set<string>();
     for (const p of products) if (p.category && p.category !== "General") set.add(p.category);
-    return [...set].sort((a, b) => a.localeCompare(b)).slice(0, 12);
+    return [...set].sort((a, b) => a.localeCompare(b));
   }, [products]);
+  const categories = allCategories.slice(0, 12);
+
+  // Ask every product database about the barcode. New items fill themselves
+  // in; for items already saved only the market prices are shown.
+  const look = useLookup(f.sku, open);
+  const info = look?.info ?? null;
+  useEffect(() => {
+    if (!info) return;
+    if (editing) {
+      if (!image && info.image) setImage(info.image);
+      return;
+    }
+    const r = fillFromLookup(f, auto, info, lang, allCategories);
+    setF(r.f);
+    setAuto(r.auto);
+    if (info.image) setImage(info.image);
+    setNameErr("");
+    // only when a new result arrives
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [info]);
+  const filled = Object.keys(auto).length;
+  function undoFill() {
+    setF((cur) => {
+      const n = { ...cur };
+      for (const [k, v] of Object.entries(auto) as [AutoField, string][]) if (n[k] === v) n[k] = "";
+      return n;
+    });
+    setAuto({});
+    setImage(undefined);
+  }
+
+  const names = useNameSuggestions(f.name, open && !editing && !f.sku && nameFocus && !auto.name);
+
+  // What this shop itself last paid for the item (from purchase entries).
+  const lastBuy = useLiveQuery(async () => {
+    if (!open || !product) return null;
+    const rows = await db.transactions.where("type").equals("purchase").toArray();
+    let best: { price: number; date: string } | null = null;
+    for (const t of rows) {
+      const it = t.items?.find((i) => i.productId === product.id && i.unitPrice > 0);
+      if (it && (!best || t.date > best.date)) best = { price: it.unitPrice, date: t.date };
+    }
+    return best;
+  }, [open, product?.id]);
+
+  const share = sharingOf(settings);
 
   const price = parseNonNegative(f.price) ?? 0;
   const cost = parseNonNegative(f.cost) ?? 0;
@@ -140,7 +179,11 @@ export function ItemSheet({
   const sameName = nameKey ? products.find((p) => p.id !== product?.id && p.name.trim().toLocaleLowerCase() === nameKey) : undefined;
   const skuOwner = f.sku.trim() ? products.find((p) => p.sku === f.sku.trim() && p.id !== product?.id) : undefined;
 
-  const set = <K extends keyof typeof blank>(k: K, v: (typeof blank)[K]) => setF((s) => ({ ...s, [k]: v }));
+  const set = <K extends keyof typeof blank>(k: K, v: (typeof blank)[K]) => {
+    setF((s) => ({ ...s, [k]: v }));
+    // A field the shopkeeper changes is theirs now; a lookup won't overwrite it.
+    if (k in auto) setAuto(({ [k as AutoField]: _gone, ...rest }) => rest);
+  };
 
   async function save(next: boolean) {
     if (!f.name.trim()) {
@@ -167,21 +210,28 @@ export function ItemSheet({
       minStock: parseNonNegative(f.minStock) ?? 0,
       sku: f.sku.trim(),
       isActive: f.active,
+      imageUrl: image,
     };
+    const giveBack = (saved: Pick<Product, "sku" | "name" | "category" | "price" | "costPrice">) =>
+      void shareProduct(saved, settings, { brand: info?.brand, size: info?.size });
     await run(async () => {
       if (product) {
         await updateProduct(product.id, fields);
+        giveBack(fields);
         toast.success(tr("saved"));
         onClose();
         return;
       }
       const created = await addProduct({ ...fields, stock: Number(f.stock) || 0 });
+      giveBack(created);
       toast.success(tr("item_added", { name: created.name }));
       onSaved?.(created);
       if (next) {
         // Keep unit and category: items added in a row are usually alike.
-        setF((s) => ({ ...blank, unit: s.unit, category: s.category }));
-        setSuggest(null);
+        // A category the lookup chose belonged to that product only.
+        setF((s) => ({ ...blank, unit: s.unit, category: auto.category === s.category ? "" : s.category }));
+        setAuto({});
+        setImage(undefined);
         setTimeout(() => nameRef.current?.focus(), 50);
       } else onClose();
     });
@@ -261,26 +311,14 @@ export function ItemSheet({
                 </Button>
               </div>
               {skuOwner && <p className="mt-1 text-sm text-destructive">{tr("barcode_taken", { name: skuOwner.name })}</p>}
-              {looking && (
-                <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
-                  <Loader2 className="h-4 w-4 animate-spin" /> {tr("looking_up")}
-                </p>
-              )}
-              {suggest && !f.name && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    set("name", suggest.name);
-                    setSuggest(null);
-                    setNameErr("");
-                  }}
-                  className="mt-2 flex w-full items-center gap-2 rounded-xl border border-primary/40 bg-accent px-3 py-2.5 text-start text-sm text-accent-foreground"
-                >
-                  <Sparkles className="h-4 w-4 shrink-0" />
-                  <span className="min-w-0 flex-1">
-                    {tr("use_name")} <strong className="font-semibold">{suggest.name}</strong>
-                  </span>
-                </button>
+              {!skuOwner && f.sku && (
+                <LookupCard
+                  code={f.sku}
+                  state={look}
+                  filled={editing ? 0 : filled}
+                  onUndo={undoFill}
+                  willShare={share.names && canShare()}
+                />
               )}
             </div>
           )}
@@ -289,6 +327,8 @@ export function ItemSheet({
             <label htmlFor="item-name" className="mb-1.5 block text-sm font-medium text-muted-foreground">
               {tr("item_name")}
             </label>
+            <div className="flex items-center gap-2">
+            {image && <ProductThumb name={f.name} image={image} />}
             <input
               id="item-name"
               ref={nameRef}
@@ -298,12 +338,29 @@ export function ItemSheet({
                 set("name", e.target.value);
                 setNameErr("");
               }}
+              onFocus={() => setNameFocus(true)}
+              onBlur={() => setTimeout(() => setNameFocus(false), 200)}
               placeholder={tr("item_name_ph")}
               autoComplete="off"
               autoCapitalize="words"
               aria-invalid={!!nameErr}
-              className={cn(inputClass, nameErr && "border-destructive")}
+              className={cn(inputClass, "min-w-0 flex-1", nameErr && "border-destructive")}
             />
+            </div>
+            {nameFocus && (
+              <NameSuggestions
+                items={names.items}
+                loading={names.loading}
+                onPick={(sug) => {
+                  const taken = products.some((p) => p.sku && normalizeCode(p.sku) === normalizeCode(sug.code));
+                  setF((cur) => ({ ...cur, name: sug.name, sku: cur.sku || (taken ? "" : sug.code) }));
+                  setAuto((a) => ({ ...a, name: sug.name }));
+                  if (sug.image) setImage(sug.image);
+                  setNameFocus(false);
+                  setNameErr("");
+                }}
+              />
+            )}
             {nameErr && <p className="mt-1 text-sm text-destructive">{nameErr}</p>}
             {!nameErr && sameName && (
               <p className="mt-1 text-sm text-warning" role="status">
@@ -325,6 +382,11 @@ export function ItemSheet({
             />
             <MoneyInput id="item-cost" label={`${tr("cost_price")} · ${tr("optional")}`} value={f.cost} onChange={(v) => set("cost", v)} />
           </div>
+          {lastBuy && (
+            <p className="-mt-2 text-sm text-muted-foreground">
+              {tr("last_bought_at", { amount: formatCurrency(lastBuy.price), date: formatDate(lastBuy.date) })}
+            </p>
+          )}
           {zeroOk && price === 0 && (
             <p className="-mt-2 text-sm font-medium text-warning" role="alert">
               {tr("price_zero_q")}

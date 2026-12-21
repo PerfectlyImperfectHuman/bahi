@@ -76,6 +76,29 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ── Shared product catalog: catalog/{barcode}/shops/{uid} ───────────────
+    // What one shop calls a barcode, and (only if it chose to share) the price
+    // it sells / buys at. No shop or customer details. Anyone may read, so
+    // shops that never signed in benefit too; a shop writes only its own
+    // entry, with strict types and sizes. The app takes the majority name and
+    // the middle price, so one bad entry can't take over.
+    match /catalog/{code}/shops/{uid} {
+      function optStr(d, k, n) { return !(k in d) || (d[k] is string && d[k].size() <= n); }
+      function optMoney(d, k) { return !(k in d) || ((d[k] is int || d[k] is float) && d[k] > 0 && d[k] < 10000000); }
+      function validEntry() {
+        let d = request.resource.data;
+        return code.matches('^[0-9]{8,14}$')
+          && d.keys().hasOnly(['name', 'brand', 'size', 'category', 'price', 'cost', 'at'])
+          && d.name is string && d.name.size() > 0 && d.name.size() <= 120
+          && optStr(d, 'brand', 60) && optStr(d, 'size', 30) && optStr(d, 'category', 40)
+          && optMoney(d, 'price') && optMoney(d, 'cost')
+          && d.at == request.time;
+      }
+      allow read: if true;
+      allow create, update: if isOwner(uid) && validEntry();
+      allow delete: if isOwner(uid);
+    }
+
     // ── App configuration (minimum supported version etc.) ──────────────────
     // Public read; written only from the Firebase console.
     match /config/{doc} {

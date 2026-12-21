@@ -44,6 +44,8 @@ export interface Product {
   unit: string;
   minStock: number;
   isActive: boolean;
+  /** Product photo from an open product database (https link), when known. */
+  imageUrl?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -153,6 +155,14 @@ export interface Settings {
   paymentInfo?: string;
   /** ISO time a "forgot app-lock PIN" reset was requested (see LOCK_RESET_DELAY_MS). */
   lockResetRequestedAt?: string;
+  /**
+   * Shared product list (signed-in shops only). What this shop calls a
+   * barcode is shared unless turned off; its sale and purchase prices only
+   * if turned on. Nothing else about the shop is shared.
+   */
+  shareNames?: boolean;
+  sharePrices?: boolean;
+  shareCosts?: boolean;
 }
 
 export type KistFrequency = "weekly" | "biweekly" | "monthly";

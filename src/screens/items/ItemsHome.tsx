@@ -1,5 +1,5 @@
 import { useDeferredValue, useMemo, useState } from "react";
-import { Package, Plus, ScanLine, Search, X } from "lucide-react";
+import { ArrowDownUp, MoreVertical, Package, Plus, ScanLine, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { useTr } from "@/lib/tr";
 import { useProducts } from "@/hooks/useData";
@@ -12,9 +12,25 @@ import { Button } from "@/ui/Button";
 import { Money } from "@/ui/Money";
 import { Scanner } from "@/ui/Scanner";
 import { ItemSheet, isOutOfStock, stockText, tracksStock, unitLabel } from "./ItemSheet";
+import { ProductThumb } from "./ProductLookup";
+import { AddManySheet } from "./AddManySheet";
+import { BulkPriceSheet, ImportSheet, PriceListSheet, SharingSheet, ToolsMenu, type Tool } from "./ItemsTools";
+import { useTopSellers } from "@/screens/bill/cart";
 import type { Product } from "@/types";
 
 type Filter = "all" | "low" | "out" | "hidden";
+type Sort = "name" | "low" | "price_high" | "price_low" | "new" | "selling";
+const SORTS: Sort[] = ["name", "low", "price_high", "price_low", "new", "selling"];
+const SORT_KEY = "bahi.items.sort";
+
+function readSort(): Sort {
+  try {
+    const v = localStorage.getItem(SORT_KEY) as Sort | null;
+    return v && SORTS.includes(v) ? v : "name";
+  } catch {
+    return "name";
+  }
+}
 
 /** Maal: every item, its price and how many are left. Scan to find or add. */
 export default function ItemsHome() {
@@ -27,6 +43,17 @@ export default function ItemsHome() {
   const [open, setOpen] = useState<Product | null>(null);
   const [adding, setAdding] = useState<{ sku?: string; name?: string } | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [tool, setTool] = useState<Tool | null>(null);
+  const [sort, setSortState] = useState<Sort>(readSort);
+  const setSort = (v: Sort) => {
+    setSortState(v);
+    try {
+      localStorage.setItem(SORT_KEY, v);
+    } catch {
+      /* private mode */
+    }
+  };
+  const sellers = useTopSellers(500);
 
   const all = products ?? [];
   const active = all.filter((p) => p.isActive !== false);
@@ -52,9 +79,19 @@ export default function ItemsHome() {
     if (filter === "out") src = src.filter(isOut);
     if (cat) src = src.filter((p) => p.category === cat);
     if (q) src = src.filter((p) => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q));
-    return [...src].sort((a, b) => byName(a.name, b.name));
+    const rank = new Map((sellers ?? []).map((id, i) => [id, i]));
+    const cmp: Record<Sort, (a: Product, b: Product) => number> = {
+      name: (a, b) => byName(a.name, b.name),
+      // Counted items running out first; uncounted ones last.
+      low: (a, b) => (tracksStock(b) ? 1 : 0) - (tracksStock(a) ? 1 : 0) || a.stock - (a.minStock || 0) - (b.stock - (b.minStock || 0)) || byName(a.name, b.name),
+      price_high: (a, b) => b.price - a.price || byName(a.name, b.name),
+      price_low: (a, b) => a.price - b.price || byName(a.name, b.name),
+      new: (a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""),
+      selling: (a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9) || byName(a.name, b.name),
+    };
+    return [...src].sort(cmp[sort]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products, searchText, filter, cat]);
+  }, [products, searchText, filter, cat, sort, sellers]);
 
   function onCode(code: string) {
     const c = code.trim();
@@ -66,7 +103,7 @@ export default function ItemsHome() {
       setAdding({ sku: c });
     }
   }
-  useHardwareScanner(onCode, !open && !adding && !scanning);
+  useHardwareScanner(onCode, !open && !adding && !scanning && !tool);
 
   return (
     <>
@@ -77,6 +114,9 @@ export default function ItemsHome() {
           <>
             <IconButton label={tr("scan")} onClick={() => setScanning(true)}>
               <ScanLine className="h-5 w-5" />
+            </IconButton>
+            <IconButton label={tr("more_options")} onClick={() => setTool("menu")}>
+              <MoreVertical className="h-5 w-5" />
             </IconButton>
             <Button size="sm" className="hidden lg:inline-flex" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding({})}>
               {tr("new_item")}
@@ -113,6 +153,8 @@ export default function ItemsHome() {
                 </button>
               )}
             </div>
+            <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
             <Chips
               value={filter}
               onChange={setFilter}
@@ -123,6 +165,24 @@ export default function ItemsHome() {
                 ...(counts.hidden ? [{ value: "hidden" as const, label: `${tr("filter_hidden")} · ${counts.hidden}` }] : []),
               ]}
             />
+            </div>
+            <label className="relative flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-input bg-card ps-3 pe-3 text-sm text-muted-foreground focus-within:ring-2 focus-within:ring-ring/40">
+              <ArrowDownUp className="h-4 w-4" />
+              <span className="max-w-[6.5rem] truncate text-foreground">{tr(`sort_${sort}` as const)}</span>
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value as Sort)}
+                aria-label={tr("sort_by")}
+                className="absolute inset-0 cursor-pointer opacity-0"
+              >
+                {SORTS.map((s) => (
+                  <option key={s} value={s}>
+                    {tr(`sort_${s}` as const)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            </div>
             {categories.length > 1 && (
               <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
                 {["", ...categories].map((c) => (
@@ -153,12 +213,15 @@ export default function ItemsHome() {
               title={tr("empty_items_title")}
               body={tr("empty_items_body")}
               action={
-                <div className="flex flex-col gap-2 sm:flex-row">
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-center">
                   <Button size="lg" icon={<Plus className="h-5 w-5" />} onClick={() => setAdding({})}>
                     {tr("add_first_item")}
                   </Button>
-                  <Button size="lg" variant="secondary" icon={<ScanLine className="h-5 w-5" />} onClick={() => setScanning(true)}>
-                    {tr("scan_barcode")}
+                  <Button size="lg" variant="secondary" icon={<ScanLine className="h-5 w-5" />} onClick={() => setTool("add_many")}>
+                    {tr("tool_add_many")}
+                  </Button>
+                  <Button size="lg" variant="ghost" onClick={() => setTool("import")}>
+                    {tr("tool_import")}
                   </Button>
                 </div>
               }
@@ -185,6 +248,7 @@ export default function ItemsHome() {
                     onClick={() => setOpen(p)}
                     className="flex min-h-[4rem] w-full items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-muted/50 active:bg-muted"
                   >
+                    <ProductThumb name={p.name} image={p.imageUrl} />
                     <span className="min-w-0 flex-1">
                       <span dir="auto" className="block truncate font-medium rtl:text-right">{p.name}</span>
                       <span className="mt-0.5 flex items-center gap-2 text-sm">
@@ -223,6 +287,12 @@ export default function ItemsHome() {
       <ItemSheet open={!!open} onClose={() => setOpen(null)} product={open} products={all} />
       <ItemSheet open={!!adding} onClose={() => setAdding(null)} initialBarcode={adding?.sku} initialName={adding?.name} products={all} />
       <Scanner open={scanning} onClose={() => setScanning(false)} onScan={onCode} title={tr("scan_find_add")} />
+      <ToolsMenu open={tool === "menu"} onClose={() => setTool(null)} onPick={setTool} products={all} />
+      <AddManySheet open={tool === "add_many"} onClose={() => setTool(null)} products={all} />
+      <BulkPriceSheet open={tool === "prices"} onClose={() => setTool(null)} products={all} />
+      <PriceListSheet open={tool === "price_list"} onClose={() => setTool(null)} products={all} />
+      <ImportSheet open={tool === "import"} onClose={() => setTool(null)} products={all} />
+      <SharingSheet open={tool === "sharing"} onClose={() => setTool(null)} />
     </>
   );
 }

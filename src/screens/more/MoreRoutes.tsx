@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Switch } from "@/ui/Switch";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { toast } from "sonner";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -80,20 +81,6 @@ function Icon({ children, tone = "plain" }: { children: React.ReactNode; tone?: 
   );
 }
 
-function Switch({ on, onChange, label }: { on: boolean; onChange: () => void; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      onClick={onChange}
-      className={cn("relative h-7 w-12 shrink-0 rounded-full transition-colors", on ? "bg-primary" : "bg-input")}
-    >
-      <span className={cn("absolute top-0.5 h-6 w-6 rounded-full bg-card shadow transition-all duration-200", on ? "start-[1.375rem]" : "start-0.5")} />
-    </button>
-  );
-}
 
 const ago = (iso: string | undefined, tr: ReturnType<typeof useTr>) => {
   if (!iso) return tr("never");
@@ -653,7 +640,7 @@ function HelpPage() {
       <TopBar title={tr("help")} back="/more" />
       <div className="mx-auto w-full max-w-2xl space-y-5 px-4 pb-10 pt-4 lg:px-6">
         <Group title={tr("how_to")}>
-          {(["howto_udhar", "howto_payment", "howto_remind", "howto_backup"] as const).map((k) => (
+          {(["howto_udhar", "howto_payment", "howto_remind", "howto_backup", "howto_scan_add"] as const).map((k) => (
             <Row key={k} title={<span className="whitespace-normal">{tr(k)}</span>} className="py-3" />
           ))}
         </Group>
@@ -677,6 +664,19 @@ function HelpPage() {
               </Button>
             )}
           </div>
+        </div>
+        <div className="rounded-2xl border border-border bg-card p-4">
+          <p className="font-semibold">{tr("credits_title")}</p>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{tr("share_sources")}</p>
+          <p className="mt-2 text-sm">
+            <a className="text-primary underline" href="https://world.openfoodfacts.org" target="_blank" rel="noreferrer">
+              openfoodfacts.org
+            </a>
+            {" · "}
+            <a className="text-primary underline" href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noreferrer">
+              ODbL
+            </a>
+          </p>
         </div>
       </div>
     </>

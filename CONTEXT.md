@@ -48,7 +48,13 @@ Sonner, React Router 7. Tests use Vitest and fake-indexeddb.
   key is a type error. Outside React use `translate(lang, key)`. `i18n.ts`
   is only used by `LanguageContext`.
 - `src/lib/scan.ts` + `src/ui/Scanner.tsx`: barcode camera (native or ZXing
-  WASM) and hardware-scanner hook. `src/lib/productLookup.ts`: Open Food Facts.
+  WASM) and hardware-scanner hook.
+- `src/lib/lookup/`: barcode → product. `index.ts` asks every source at once
+  (this phone's saved answers in `lookupCache`, the built-in Pakistan list
+  `src/data/seed/pk-products.json`, the shared Bahi catalog, Open Food / Beauty /
+  Pet Food / Products Facts, Open Prices) and merges them; `share.ts` gives a
+  saved item back to the catalog. `src/lib/itemsFile.ts`: CSV, price list,
+  bulk price rules (pure).
 - `src/lib/calc.ts`: `amountOf()` reads amount fields that may hold a sum.
 
 **`src/lib/db.ts`** is a facade that re-exports the data layer. Pages import from `@/lib/db`.
@@ -95,5 +101,8 @@ Sync status for screens is in `src/lib/syncStatus.ts`.
 - `shops/{uid}/private/recovery` and `recoveryLookup/{sha256(phone)}`: PIN recovery.
 - `backups/{uid}/tables/*`: legacy and read-only. It can be merged from Settings.
 - `config/app`: `{ minProtocol, updateMessage? }` — public read, console-only write.
+- `catalog/{barcode}/shops/{uid}`: the shared product list. One shop's name for a
+  barcode, plus its sale/purchase price only if that shop turned sharing of prices
+  on. Anyone reads; a shop writes only its own document; fields are checked.
 - Deletes are flag-only merges (`_deleted: true`); hard deletes are refused.
 - The rules are in `firestore.rules`. They must be deployed (after the app release).

@@ -67,9 +67,11 @@ export function computeStockMap(
   // "After the count" means recorded after it (createdAt), not the date the
   // entry is filed under: a sale typed in later but dated earlier today was
   // still on the shelf when it was counted.
+  // Recorded in the same millisecond as the count: this phone writes one
+  // thing at a time, so it came after the count (the count was saved first).
   const after = (productId: string, recordedAt: string) => {
     const c = lastCount.get(productId);
-    return !c || recordedAt > (c.createdAt || c.date);
+    return !c || recordedAt >= (c.createdAt || c.date);
   };
   for (const t of txns) {
     const sign = stockSign(t.type);
@@ -142,7 +144,13 @@ function cleanProductFields<T extends Partial<Product>>(p: T): T {
     unit: (p.unit ?? "pcs").toString().trim() || "pcs",
     category: (p.category ?? "").toString().trim(),
     sku: (p.sku ?? "").toString().trim(),
+    imageUrl: safeImageUrl(p.imageUrl),
   };
+}
+
+/** Product photos come only from the open product databases' image servers. */
+export function safeImageUrl(v: unknown): string | undefined {
+  return typeof v === "string" && v.length <= 300 && /^https:\/\/images\.open(food|beauty|petfood|products)facts\.org\//.test(v) ? v : undefined;
 }
 
 async function assertSkuFree(sku: string, selfId?: string) {
@@ -171,6 +179,69 @@ export async function addProduct(
   await writeTx(["products"], async () => {
     await assertSkuFree(n.sku);
     await putRecord("products", asRec(n));
+  });
+  return n;
+}
+
+/**
+ * Add many items in ONE step (bulk scan, file import): either all are saved
+ * or none. Barcodes must be free, in the shop and within the list.
+ */
+export async function addProducts(
+  list: Omit<Product, "id" | "createdAt" | "updatedAt" | "openingStock">[],
+): Promise<Product[]> {
+  const now = nowIso();
+  const made: Product[] = list.map((p) => {
+    const opening = roundQty(Number(p.stock) || 0);
+    return {
+      ...cleanProductFields(p),
+      name: requireName(p.name),
+      isActive: p.isActive !== false,
+      openingStock: opening,
+      stock: opening,
+      id: crypto.randomUUID(),
+      createdAt: now,
+      updatedAt: now,
+    };
+  });
+  const seen = new Map<string, string>();
+  for (const p of made) {
+    if (!p.sku) continue;
+    const other = seen.get(p.sku);
+    if (other) throw new ValidationError(`Barcode/SKU "${p.sku}" is used twice`, "err_sku_dup", { sku: p.sku, name: other });
+    seen.set(p.sku, p.name);
+  }
+  if (!made.length) return [];
+  await writeTx(["products"], async () => {
+    for (const p of made) await assertSkuFree(p.sku);
+    for (const p of made) await putRecord("products", asRec(p));
+  });
+  return made;
+}
+
+/**
+ * Change many prices in ONE step (price rise, rounding). Either every price
+ * changes or none does. Prices below zero are refused.
+ */
+export async function setPrices(changes: { id: string; price?: number; costPrice?: number }[]): Promise<number> {
+  const clean = changes.filter((c) => c.price !== undefined || c.costPrice !== undefined);
+  if (!clean.length) return 0;
+  for (const c of clean)
+    for (const v of [c.price, c.costPrice])
+      if (v !== undefined && (!Number.isFinite(v) || v < 0)) throw new ValidationError("Price can't be below zero", "err_price_negative");
+  let n = 0;
+  await writeTx(["products"], async () => {
+    const now = nowIso();
+    for (const c of clean) {
+      const existing = await db.products.get(c.id);
+      if (!existing) continue;
+      const next: Product = { ...existing, updatedAt: now };
+      if (c.price !== undefined) next.price = nonNegative(c.price);
+      if (c.costPrice !== undefined) next.costPrice = nonNegative(c.costPrice);
+      if (next.price === existing.price && next.costPrice === existing.costPrice) continue;
+      await putRecord("products", asRec(next));
+      n++;
+    }
   });
   return n;
 }

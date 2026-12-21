@@ -173,6 +173,7 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     unit: str(20, false, "pcs"),
     minStock: (v) => (finite(v) && Number(v) >= 0 ? Number(v) : 0),
     isActive: bool(true),
+    imageUrl: (v) => (typeof v === "string" && v.length <= 300 && /^https:\/\/images\.open(food|beauty|petfood|products)facts\.org\//.test(v) ? v : undefined),
   },
   transactions: {
     ...common,
