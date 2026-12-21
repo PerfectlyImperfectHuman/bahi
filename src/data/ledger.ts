@@ -9,13 +9,18 @@ import { withComputedStock, isLowStock } from "./inventory";
 
 // ── Balances (single source of truth — every page must use these) ───────────
 
+/** How an entry moves a customer's balance (+ they owe more, − they owe less). */
+export function customerDelta(t: Transaction): number {
+  if (t.type === "credit") return t.amount;
+  if (t.type === "payment") return -t.amount;
+  if (t.type === "return" && t.toKhata) return -t.amount;
+  return 0;
+}
+
 /** Customer balance: positive = customer owes the shop; negative = advance. */
 export function customerBalanceOf(txns: Transaction[]): number {
   let cents = 0;
-  for (const t of txns) {
-    if (t.type === "credit") cents += Math.round(t.amount * 100);
-    else if (t.type === "payment") cents -= Math.round(t.amount * 100);
-  }
+  for (const t of txns) cents += Math.round(customerDelta(t) * 100);
   return cents / 100;
 }
 
@@ -28,7 +33,7 @@ export function customerBalanceMap(txns: Transaction[], customerIds?: Set<string
   for (const t of txns) {
     if (!t.customerId) continue;
     if (customerIds && !customerIds.has(t.customerId)) continue;
-    const delta = t.type === "credit" ? t.amount : t.type === "payment" ? -t.amount : 0;
+    const delta = customerDelta(t);
     if (!delta) continue;
     cents.set(t.customerId, (cents.get(t.customerId) ?? 0) + Math.round(delta * 100));
   }
@@ -49,7 +54,7 @@ export function supplierBalanceOf(opening: number, txns: Transaction[]): number 
 
 /** Does this transaction belong in the customer's udhar ledger? */
 export function affectsCustomerBalance(t: Transaction): boolean {
-  return t.type === "credit" || t.type === "payment";
+  return t.type === "credit" || t.type === "payment" || (t.type === "return" && !!t.toKhata);
 }
 
 
@@ -137,6 +142,11 @@ export function summarizeDay(
     purchases: sum(of("purchase")),
     supplierPayments: sum(of("supplier_payment")),
     nonCashReceived: sum(day.filter((t) => (t.type === "sale" || t.type === "payment") && nonCash(t))),
+    nonCashSales: sum(of("sale").filter(nonCash)),
+    // Refunds paid out of the drawer (khata refunds move no cash).
+    cashReturns: sum(of("return").filter((t) => !t.toKhata && !nonCash(t))),
+    returnsTotal: sum(of("return")),
+    returnCount: of("return").length,
     nonCashPaid: sum(of("supplier_payment").filter(nonCash)),
     expenses: sum(dayExp),
     salesCount: of("sale").length,
@@ -160,6 +170,11 @@ export async function getDailySummary(ymd: string): Promise<DailySummary> {
  * profit cannot be computed exactly.
  */
 export function profitOf(t: Transaction): { revenue: number; cost: number; known: boolean } {
+  // Goods brought back: the sale and its cost are undone (negative).
+  if (t.type === "return") {
+    const cost = t.items?.length ? sumMoney(t.items.map((i) => i.costPrice * i.qty)) : 0;
+    return { revenue: -roundMoney(t.amount), cost: -cost, known: !!t.items?.length && t.items.every((i) => i.costPrice > 0) };
+  }
   // Old dues typed in when a customer was added were sold before Bahi.
   if ((t.type !== "sale" && t.type !== "credit") || t.opening) return { revenue: 0, cost: 0, known: true };
   // Sales tax collected is owed to the government, not shop income.

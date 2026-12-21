@@ -325,9 +325,72 @@ Also on the Items page:
 
 Rebuild the Pakistan list with `python3 scripts/build-pk-seed.py`.
 
+## Bill upgrade (December 2026)
+
+**Paying.** The payment sheet has Cash / Online / Udhar. Online is JazzCash /
+Easypaisa or bank transfer (`method: "wallet" | "bank"`). It shows the shop's
+payment details from Settings › Shop, and those sales don't count as cash in the
+galla (Roznamcha "Cash sales" leaves them out). The money paid now on an udhar
+bill carries the bill's `receiptNo`. Discount can be in rupees or percent
+(`"10%"`; `discountAmount` caps it at the subtotal). Advanced and Pro can tap
+"Show profit" to see the profit on the bill, with a note when some items have no
+purchase price.
+
+**Returns.** A new entry type, `return`. Its stock comes back, its revenue and
+cost count as negative, and the money goes back as cash, online, or off the
+customer's khata (`toKhata`, needs a customer). There are two ways in:
+- Bill ⋮ › Return items: free return mode. The banner says so, and the Charge
+  button turns red ("Refund").
+- Recent bills › a bill › Return items. Pick how many came back. Prices include
+  that bill's discount and tax, and an udhar bill refunds off the khata by
+  default. The entry keeps `returnOf`, and `checkReturn` refuses more than is
+  left on the bill.
+
+Day close shows "Returns paid back". Reports count returns as negative sales, and
+best items subtract them. **`SYNC_PROTOCOL` is now 3**: older apps would drop
+return entries and show wrong balances. After releasing, set `minProtocol: 3` in
+Firestore `config/app`.
+
+**Recent bills** (receipt icon in the bar):
+- Search by receipt no, customer or item.
+- A bill shows its lines, what was already returned, and the payments.
+- Print and WhatsApp the receipt again. It is rebuilt from the saved entries
+  (`receiptFromEntries`), with the khata balance as it was at that time
+  (`balanceAt`).
+- "Same again" loads the items at today's prices.
+- "Undo bill" (`deleteBill`) puts all the bill's entries in the Recycle bin
+  together, so restoring brings back the bill and its payment. It is refused
+  while the bill has returns.
+- The "Bill saved" screen has "Undo & fix", which undoes the bill and puts it
+  back in the cart.
+
+**Hold bills.** The pause button (or F8) puts the bill aside, and "Held (n)"
+opens it again. Opening one while another bill is in progress holds that one
+first, so nothing is lost. Held bills are kept on the phone (`bahi:billHeld`,
+up to 20).
+
+**Faster entry:**
+- "3*code" or "3x sugar" in the search box adds 3. A USB scanner typing into the
+  focused box is handled by the box, so a typed quantity still applies.
+- When a customer is chosen, "Ali usually buys" offers what they buy often.
+- Desktop keys: F2 or / to search, F4 or Ctrl+Enter to pay, F8 to hold, Esc to
+  clear.
+- Weighing-scale stickers (Advanced+, Bill ⋮): EAN-13 codes starting with 2,
+  where the 5-digit value is grams or rupees. Give the loose item the scale's
+  item number as its barcode. In price mode, each sticker is its own line and
+  costs exactly what the sticker says.
+- Setting a line price below the purchase price shows a warning.
+
+**Fixed on the way:**
+- Android Back on the Bill and Items screens did nothing. The back handler
+  mistook their search boxes for the open camera.
+- A USB scan into the focused Bill search box added the item twice.
+
 ## Still to do
 
-- Unchecked here: the camera on a real phone and the Android APK build.
+- Unchecked here: the camera on a real phone, the Android APK build, printing on a
+  real thermal printer, and a real weighing scale's stickers (only the common
+  2-IIIII-VVVVV-C layout is read).
 
 ## Visual direction
 

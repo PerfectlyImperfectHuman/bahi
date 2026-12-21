@@ -6,7 +6,8 @@
  * config/app to the new number: older apps stop syncing (their changes wait
  * safely in the outbox) and show "please update" until they are updated.
  */
-export const SYNC_PROTOCOL = 2;
+// 3: "return" entries (older apps would drop them and show wrong balances/stock).
+export const SYNC_PROTOCOL = 3;
 
 /** Shape of the Firestore doc config/app (publicly readable, admin-written). */
 export interface AppConfig {

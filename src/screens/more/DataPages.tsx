@@ -400,6 +400,7 @@ const TXN_KEY: Record<TransactionType, TrKey> = {
   sale: "txn_sale",
   purchase: "txn_purchase",
   supplier_payment: "txn_supplier_payment",
+  return: "txn_return",
 };
 
 const OTHER_DEVICE = " (deleted on another device)";

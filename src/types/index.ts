@@ -55,7 +55,9 @@ export type TransactionType =
   | "payment"
   | "sale"
   | "purchase"
-  | "supplier_payment";
+  | "supplier_payment"
+  /** Goods a customer brought back: stock returns; money goes back in cash/wallet/bank, or off their khata. */
+  | "return";
 
 /**
  * One product line on a sale / udhar / purchase.
@@ -101,6 +103,10 @@ export interface Transaction {
    * not "udhar given" on the day it was typed in (Roznamcha, reports).
    */
   opening?: boolean;
+  /** Return only: the refund was taken off the customer's khata instead of paid out. */
+  toKhata?: boolean;
+  /** Return only: receipt number of the bill the goods came from. */
+  returnOf?: string;
   /** Legacy single-product fields (pre-v7 data). Still honoured for stock reversal. */
   productId?: string;
   quantity?: number;
@@ -163,6 +169,11 @@ export interface Settings {
   shareNames?: boolean;
   sharePrices?: boolean;
   shareCosts?: boolean;
+  /**
+   * Labels printed by the shop's weighing scale (EAN-13 starting with 2):
+   * the 5-digit value is the weight in grams, or the price in rupees.
+   */
+  scaleLabels?: "off" | "weight" | "price";
 }
 
 export type KistFrequency = "weekly" | "biweekly" | "monthly";
@@ -235,6 +246,13 @@ export interface DailySummary {
   nonCashReceived: number;
   /** Part of supplier payments made by cheque/bank/wallet — never left the drawer. */
   nonCashPaid: number;
+  /** Part of cashSales paid by wallet/bank/cheque (shown apart from cash sales). */
+  nonCashSales: number;
+  /** Refunds for returned goods paid out of the drawer. */
+  cashReturns: number;
+  /** All returns of the day (cash, wallet/bank and taken off khata). */
+  returnsTotal: number;
+  returnCount: number;
   expenses: number;
   salesCount: number;
   creditCount: number;

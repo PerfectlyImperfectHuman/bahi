@@ -86,11 +86,14 @@ export interface Totals {
   purchases: number;
   supplierPaid: number;
   saleCount: number;
+  /** Goods brought back (already taken off revenue and profit). */
+  returns: number;
 }
 
 export function totals(txns: Transaction[], expenses: Expense[], r: Range): Totals {
   const t = txns.filter((x) => inRange(x.date, r));
-  const sales = t.filter((x) => (x.type === "sale" || x.type === "credit") && !x.opening);
+  // Returns count as negative sales, so revenue and profit are what was really sold.
+  const sales = t.filter((x) => (x.type === "sale" || x.type === "credit" || x.type === "return") && !x.opening);
   const p = sales.map((x) => ({ x, ...profitOf(x) }));
   const revenue = sumMoney(p.map((s) => s.revenue));
   const costed = p.filter((s) => s.known);
@@ -111,7 +114,8 @@ export function totals(txns: Transaction[], expenses: Expense[], r: Range): Tota
     recovered: sumType("payment"),
     purchases: sumType("purchase"),
     supplierPaid: sumType("supplier_payment"),
-    saleCount: sales.length,
+    saleCount: sales.filter((x) => x.type !== "return").length,
+    returns: sumType("return"),
   };
 }
 
@@ -137,7 +141,7 @@ export function salesBuckets(txns: Transaction[], r: Range): { unit: "day" | "mo
     }
   }
   for (const t of txns) {
-    if ((t.type !== "sale" && t.type !== "credit") || t.opening || !inRange(t.date, r)) continue;
+    if ((t.type !== "sale" && t.type !== "credit" && t.type !== "return") || t.opening || !inRange(t.date, r)) continue;
     const ymd = toLocalDateInput(t.date);
     const key = unit === "day" ? ymd : ymd.slice(0, 7);
     if (map.has(key)) map.set(key, roundMoney(map.get(key)! + profitOf(t).revenue));
@@ -163,18 +167,19 @@ export interface ItemRow {
 export function topItems(txns: Transaction[], r: Range, limit = 8): ItemRow[] {
   const map = new Map<string, ItemRow>();
   for (const t of txns) {
-    if ((t.type !== "sale" && t.type !== "credit") || !t.items?.length || !inRange(t.date, r)) continue;
+    if ((t.type !== "sale" && t.type !== "credit" && t.type !== "return") || !t.items?.length || !inRange(t.date, r)) continue;
+    const sign = t.type === "return" ? -1 : 1;
     for (const i of t.items) {
       const key = i.productId.startsWith("custom:") ? `n:${i.name.trim().toLowerCase()}` : i.productId;
       const row = map.get(key) ?? { key, name: i.name, unit: i.unit || "pcs", qty: 0, revenue: 0, profit: null };
-      const line = roundMoney(i.qty * i.unitPrice);
-      row.qty = Math.round((row.qty + i.qty) * 1000) / 1000;
+      const line = sign * roundMoney(i.qty * i.unitPrice);
+      row.qty = Math.round((row.qty + sign * i.qty) * 1000) / 1000;
       row.revenue = roundMoney(row.revenue + line);
-      if (i.costPrice > 0) row.profit = roundMoney((row.profit ?? 0) + line - i.qty * i.costPrice);
+      if (i.costPrice > 0) row.profit = roundMoney((row.profit ?? 0) + line - sign * i.qty * i.costPrice);
       map.set(key, row);
     }
   }
-  return [...map.values()].sort((a, b) => b.revenue - a.revenue).slice(0, limit);
+  return [...map.values()].filter((x) => x.qty > 0).sort((a, b) => b.revenue - a.revenue).slice(0, limit);
 }
 
 /** Expenses by category, largest first. */

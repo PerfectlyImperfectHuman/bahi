@@ -15,7 +15,8 @@ export async function installNativeBackButton(): Promise<void> {
   const { App } = await import("@capacitor/app");
   await App.addListener("backButton", ({ canGoBack }) => {
     // The camera scanner sits above everything and closes on Escape.
-    if (document.querySelector("[data-scanner]")) {
+    // (Search boxes marked data-scanner="accept" are not the camera.)
+    if (document.querySelector('[data-scanner]:not([data-scanner="accept"])')) {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
       return;
     }

@@ -2,8 +2,9 @@
  * The printed bill (58 / 80 mm thermal) and the same bill as WhatsApp text.
  * Captured when the bill is saved, so printing later never shows a changed cart.
  */
-import { formatCurrency, roundMoney } from "@/lib/utils";
+import { formatCurrency, roundMoney, sumMoney } from "@/lib/utils";
 import { translate, type TrKey } from "@/lib/tr";
+import type { Settings, Transaction } from "@/types";
 import type { CartLine, Totals } from "./cart";
 
 export interface ReceiptData {
@@ -11,7 +12,15 @@ export interface ReceiptData {
   at: string;
   lines: CartLine[];
   totals: Totals;
-  mode: "cash" | "udhar";
+  /** How it was paid. For a return: how the money went back ("udhar" = off the khata). */
+  mode: "cash" | "online" | "udhar";
+  /** Online: JazzCash/Easypaisa or bank. */
+  method?: "wallet" | "bank";
+  /** Goods brought back (a refund slip, not a bill). */
+  returning?: boolean;
+  /** Receipt number of the bill the goods came from. */
+  returnOf?: string;
+  customerId?: string;
   cashGiven: number;
   change: number;
   paidNow: number;
@@ -62,6 +71,17 @@ export function ReceiptDoc({ r, width, lang = "en" }: { r: ReceiptData; width: "
         </bdi>
         <bdi dir="ltr">{r.receiptNo}</bdi>
       </div>
+      {r.returning && (
+        <div style={{ textAlign: "center", fontWeight: 700, margin: "3px 0" }}>
+          {t("receipt_return")}
+          {r.returnOf && (
+            <span style={{ fontWeight: 400, fontSize: 9 }}>
+              {" "}
+              · <bdi dir="ltr">{r.returnOf}</bdi>
+            </span>
+          )}
+        </div>
+      )}
       {r.customerName && (
         <div style={{ fontSize: 10 }}>
           {t("rc_customer")}: <bdi>{r.customerName}</bdi>
@@ -105,10 +125,12 @@ export function ReceiptDoc({ r, width, lang = "en" }: { r: ReceiptData; width: "
       </div>
       {rule("solid")}
       <div className="receipt-total" style={{ ...row, fontWeight: 700, fontSize: wide ? 15 : 13 }}>
-        <span>{ur ? t("total") : t("total").toUpperCase()}</span>
+        <span>{r.returning ? t("refund_total") : ur ? t("total") : t("total").toUpperCase()}</span>
         {money(r.totals.total)}
       </div>
-      {r.mode === "cash" && r.cashGiven > 0 && (
+      {r.returning && <div style={{ fontSize: 10, marginTop: 3 }}>{payText(r, t)}</div>}
+      {!r.returning && r.mode === "online" && <div style={{ fontSize: 10, marginTop: 3 }}>{payText(r, t)}</div>}
+      {!r.returning && r.mode === "cash" && r.cashGiven > 0 && (
         <div style={{ fontSize: 10, marginTop: 3 }}>
           <div style={row}>
             <span>{t("rc_cash")}</span>
@@ -122,13 +144,13 @@ export function ReceiptDoc({ r, width, lang = "en" }: { r: ReceiptData; width: "
       )}
       {r.mode === "udhar" && (
         <div style={{ fontSize: 10, marginTop: 4 }}>
-          {r.paidNow > 0 && (
+          {!r.returning && r.paidNow > 0 && (
             <div style={row}>
               <span>{t("paid_now")}</span>
               {n(r.paidNow)}
             </div>
           )}
-          <div style={{ textAlign: "center", margin: "4px 0", padding: 3, border: "1px dashed #000", fontWeight: 700 }}>{t("rc_udhar")}</div>
+          {!r.returning && <div style={{ textAlign: "center", margin: "4px 0", padding: 3, border: "1px dashed #000", fontWeight: 700 }}>{t("rc_udhar")}</div>}
           <div style={{ ...row, fontWeight: 700 }}>
             <span>{t("rc_khata_balance")}</span>
             <bdi dir="ltr">{r.balanceAfter < 0 ? `${formatCurrency(-r.balanceAfter)} ${t("advance")}` : formatCurrency(r.balanceAfter)}</bdi>
@@ -136,7 +158,7 @@ export function ReceiptDoc({ r, width, lang = "en" }: { r: ReceiptData; width: "
         </div>
       )}
       {rule("dashed")}
-      {r.paymentInfo && <div style={{ fontSize: 9, whiteSpace: "pre-wrap", textAlign: "center", marginBottom: 4 }}>{r.paymentInfo}</div>}
+      {r.paymentInfo && !r.returning && <div style={{ fontSize: 9, whiteSpace: "pre-wrap", textAlign: "center", marginBottom: 4 }}>{r.paymentInfo}</div>}
       <div style={{ textAlign: "center", fontSize: 9, fontWeight: 700 }}>{r.footer}</div>
     </div>
   );
@@ -149,18 +171,84 @@ export function receiptText(r: ReceiptData, lang: "en" | "ur"): string {
   const out: (string | null)[] = [
     `*${r.shopName || t("app_name")}*`,
     `${t("receipt_no")}: ${r.receiptNo}`,
+    r.returning ? `*${t("receipt_return")}*${r.returnOf ? ` · ${r.returnOf}` : ""}` : null,
     "",
     ...lines,
     "———",
     r.totals.discount > 0 ? `${t("discount")}: −${formatCurrency(r.totals.discount)}` : null,
     r.totals.tax > 0 ? `${t("tax")}: ${formatCurrency(r.totals.tax)}` : null,
-    `*${t("total")}: ${formatCurrency(r.totals.total)}*`,
+    `*${t(r.returning ? "refund_total" : "total")}: ${formatCurrency(r.totals.total)}*`,
   ];
-  if (r.mode === "udhar") {
+  if (r.returning || r.mode === "online") out.push(payText(r, t));
+  if (r.returning) {
+    if (r.mode === "udhar") out.push(t("msg_total_due", { amount: formatCurrency(r.balanceAfter) }));
+  } else if (r.mode === "udhar") {
     if (r.paidNow > 0) out.push(`${t("paid_now")}: ${formatCurrency(r.paidNow)}`);
     out.push(t("msg_total_due", { amount: formatCurrency(r.balanceAfter) }));
     if (r.paymentInfo && r.balanceAfter > 0) out.push("", t("msg_pay_to"), r.paymentInfo);
   }
   if (r.footer) out.push("", r.footer);
   return out.filter((l): l is string => l !== null).join("\n");
+}
+
+type T = (k: TrKey, v?: Record<string, string | number>) => string;
+
+/** One line on how the money moved: paid online, cash back, off the khata. */
+function payText(r: ReceiptData, t: T): string {
+  const via = r.method === "bank" ? t("online_bank") : t("method_wallet");
+  if (r.returning) return r.mode === "udhar" ? t("refunded_to_khata") : r.mode === "online" ? `${t("refund_total")} · ${via}` : t("refunded_cash");
+  return r.mode === "online" ? t("paid_online_via", { method: via }) : "";
+}
+
+/**
+ * Rebuild a receipt from saved entries (a bill from the Recent bills list):
+ * the bill entry with its items, plus the part paid on it.
+ */
+export function receiptFromEntries(
+  entries: Transaction[],
+  opts: { customerName?: string; customerPhone?: string; balanceAfter?: number; settings?: Settings },
+): ReceiptData | null {
+  const bill = entries.find((t) => t.items?.length && (t.type === "sale" || t.type === "credit" || t.type === "return"));
+  if (!bill) return null;
+  const lines: CartLine[] = (bill.items ?? []).map((i, n) => ({
+    key: `${i.productId}#${n}`,
+    productId: i.productId,
+    name: i.name,
+    unit: i.unit ?? "",
+    qty: i.qty,
+    unitPrice: i.unitPrice,
+    costPrice: i.costPrice ?? 0,
+  }));
+  const subtotal = sumMoney(lines.map((l) => roundMoney(l.qty * l.unitPrice)));
+  const discount = bill.discount ?? 0;
+  const tax = bill.tax ?? 0;
+  const base = roundMoney(subtotal - discount);
+  const paidNow = sumMoney(entries.filter((t) => t.type === "payment").map((t) => t.amount));
+  const online = bill.method === "wallet" || bill.method === "bank";
+  const returning = bill.type === "return";
+  const mode: ReceiptData["mode"] = returning ? (bill.toKhata ? "udhar" : online ? "online" : "cash") : bill.type === "credit" ? "udhar" : online ? "online" : "cash";
+  const s = opts.settings;
+  return {
+    receiptNo: bill.receiptNo ?? "",
+    at: bill.date,
+    lines,
+    totals: { subtotal, discount, tax, total: bill.amount, count: lines.length },
+    mode,
+    method: online ? (bill.method as "wallet" | "bank") : undefined,
+    returning: returning || undefined,
+    returnOf: bill.returnOf,
+    customerId: bill.customerId,
+    cashGiven: 0,
+    change: 0,
+    paidNow,
+    customerName: opts.customerName ?? "",
+    customerPhone: opts.customerPhone ?? "",
+    balanceAfter: opts.balanceAfter ?? 0,
+    shopName: s?.shopName ?? "",
+    shopPhone: s?.phone ?? "",
+    shopAddress: s?.address ?? "",
+    footer: s?.receiptFooter ?? "",
+    paymentInfo: s?.paymentInfo ?? "",
+    taxRate: tax > 0 && base > 0 ? Math.round((tax / base) * 10000) / 100 : 0,
+  };
 }

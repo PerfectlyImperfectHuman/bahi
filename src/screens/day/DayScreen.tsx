@@ -68,7 +68,7 @@ export default function DayScreen() {
     const s = summarizeDay(date, data.txns, data.expenses);
     const y = summarizeDay(addDaysLocal(date, -1), data.txns, data.expenses);
     const cashIn = (x: typeof s) => roundMoney(x.cashSales + x.paymentsReceived - x.nonCashReceived);
-    const cashOut = (x: typeof s) => roundMoney(x.expenses + x.supplierPayments - x.nonCashPaid);
+    const cashOut = (x: typeof s) => roundMoney(x.expenses + x.supplierPayments - x.nonCashPaid + x.cashReturns);
     const opening = data.today?.opening ?? 0;
     const y0 = data.yesterday;
     const yesterdayClose =
@@ -98,10 +98,11 @@ export default function DayScreen() {
       dayHeader(date, tr, lang),
       "",
       L("opening_cash", view.opening),
-      L("cash_sales", s.cashSales),
+      L("cash_sales", roundMoney(s.cashSales - s.nonCashSales)),
       L("cash_received", view.cashReceived),
       L("expenses", s.expenses),
       L("supplier_payments", roundMoney(s.supplierPayments - s.nonCashPaid)),
+      ...(s.cashReturns ? [L("returns_paid", s.cashReturns)] : []),
       `*${L("cash_in_galla", view.galla)}*`,
       "",
       L("udhar_given", s.creditGiven),
@@ -173,10 +174,11 @@ export default function DayScreen() {
               </div>
               <dl className="divide-y divide-border border-t border-border text-[0.9375rem]">
                 <Line label={tr("opening_cash")} value={view.opening} onClick={() => setSheet("opening")} hint={view.opening === 0 ? tr("tap_to_set") : undefined} />
-                <Line label={tr("cash_sales")} value={s.cashSales} sign="+" count={s.salesCount} />
+                <Line label={tr("cash_sales")} value={roundMoney(s.cashSales - s.nonCashSales)} sign="+" count={s.salesCount} />
                 <Line label={tr("cash_received")} value={view.cashReceived} sign="+" count={s.paymentCount} />
                 <Line label={tr("expenses")} value={s.expenses} sign="−" count={s.expenseCount} />
                 <Line label={tr("supplier_payments")} value={roundMoney(s.supplierPayments - s.nonCashPaid)} sign="−" count={s.supplierPaymentCount} />
+                {s.returnCount > 0 && <Line label={tr("returns_paid")} value={s.cashReturns} sign="−" count={s.returnCount} />}
               </dl>
               <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-border bg-muted/40 px-5 py-3 text-sm text-muted-foreground">
                 <span>
@@ -379,11 +381,13 @@ function RowView({ r, onOpen }: { r: Row; onOpen: () => void }) {
       payment: tr("payment_received"),
       purchase: tr("goods_taken"),
       supplier_payment: tr("payment_made"),
+      return: tr("txn_return"),
     };
     title = r.who || (t.items?.length ? t.items.map((i) => i.name).join(", ") : t.description) || label[t.type];
     sub = label[t.type] + (t.method && t.method !== "cash" ? ` · ${tr(t.method === "bank" ? "method_bank" : t.method === "wallet" ? "method_wallet" : "method_cheque")}` : "");
-    tone = t.type === "sale" || t.type === "payment" ? "got" : t.type === "credit" ? "gave" : t.type === "supplier_payment" ? "gave" : "plain";
-    if (t.customerId && (t.type === "credit" || t.type === "payment")) to = `/khata/c/${t.customerId}`;
+    if (t.type === "return" && t.toKhata) sub += ` · ${tr("return_to_khata")}`;
+    tone = t.type === "sale" || t.type === "payment" ? "got" : t.type === "credit" || t.type === "supplier_payment" || t.type === "return" ? "gave" : "plain";
+    if (t.customerId && (t.type === "credit" || t.type === "payment" || (t.type === "return" && t.toKhata))) to = `/khata/c/${t.customerId}`;
     else if (t.supplierId) to = `/khata/s/${t.supplierId}`;
   }
   const amount = r.kind === "e" ? r.e.amount : r.t.amount;

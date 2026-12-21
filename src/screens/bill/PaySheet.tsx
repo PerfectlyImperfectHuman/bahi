@@ -1,25 +1,43 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ChevronRight, UserRound } from "lucide-react";
-import { addTransaction, addTransactions, makeReceiptNo } from "@/lib/db";
+import { AlertTriangle, ChevronRight, Eye, UserRound } from "lucide-react";
+import { addTransaction, addTransactions, checkReturn, makeReceiptNo } from "@/lib/db";
 import { notifyIfNewlyLowStock } from "@/lib/notifications";
 import { useTr } from "@/lib/tr";
 import { balanceText } from "@/screens/shared";
 import { useBusy } from "@/hooks/useBusy";
 import type { CustomerWithBalance } from "@/hooks/useData";
 import { useSettings } from "@/hooks/useData";
-import { cn, formatCurrency, parseNonNegative, roundMoney } from "@/lib/utils";
+import { cn, formatCurrency, getDefaultCurrency, parseNonNegative, roundMoney } from "@/lib/utils";
 import { Sheet } from "@/ui/Sheet";
 import { Button } from "@/ui/Button";
-import { Segmented } from "@/ui/Segmented";
+import { Chips, Segmented } from "@/ui/Segmented";
 import { Avatar } from "@/ui/Avatar";
 import { MoneyInput } from "@/ui/MoneyInput";
 import { cashSuggestions, isCustom, toTxnItems, type CartLine, type Totals } from "./cart";
 import type { ReceiptData } from "./Receipt";
 import type { Product } from "@/types";
 
+type Pay = "cash" | "online" | "udhar";
+type Via = "wallet" | "bank";
+
+/** Profit on the lines whose purchase price is known, after the bill discount. */
+export function billProfit(cart: CartLine[], discount: number): { amount: number; complete: boolean } {
+  let p = 0;
+  let complete = true;
+  for (const l of cart) {
+    if (isCustom(l) || !(l.costPrice > 0)) {
+      complete = false;
+      continue;
+    }
+    p += (l.unitPrice - l.costPrice) * l.qty;
+  }
+  return { amount: roundMoney(p - discount), complete };
+}
+
 /**
- * Last step of a bill: how is it paid? Cash (with change to return) or
- * udhar on a customer's khata (optionally part paid now).
+ * Last step of a bill: how is it paid? Cash (with change to return), online
+ * (JazzCash / Easypaisa / bank), or udhar on a customer's khata (optionally
+ * part paid now). In return mode: how the money goes back instead.
  */
 export function PaySheet({
   open,
@@ -33,6 +51,9 @@ export function PaySheet({
   startUdhar,
   products,
   onSaved,
+  returning,
+  returnOf,
+  canSeeProfit,
 }: {
   startUdhar?: boolean;
   open: boolean;
@@ -45,46 +66,72 @@ export function PaySheet({
   onChooseCustomer: () => void;
   products: Product[];
   onSaved: (r: ReceiptData) => void;
+  returning?: boolean;
+  returnOf?: string;
+  canSeeProfit?: boolean;
 }) {
   const tr = useTr();
   const settings = useSettings();
   const [busy, run] = useBusy();
-  const [mode, setMode] = useState<"cash" | "udhar">("cash");
+  const [pay, setPay] = useState<Pay>("cash");
+  const [via, setVia] = useState<Via>("wallet");
   const [given, setGiven] = useState("");
   const [paidNow, setPaidNow] = useState("");
   const [showDiscount, setShowDiscount] = useState(false);
+  const [profitShown, setProfitShown] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    if (startUdhar) setMode("udhar");
+    setPay(startUdhar ? "udhar" : "cash");
     setGiven("");
     setPaidNow("");
     setShowDiscount(!!discount);
+    setProfitShown(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  const pct = discount.trim().endsWith("%");
+  const discountNum = discount.replace(/%/g, "");
   const cash = parseNonNegative(given) ?? 0;
   const change = roundMoney(cash - t.total);
   const paid = Math.min(parseNonNegative(paidNow) ?? 0, t.total);
-  const udharAmount = roundMoney(t.total - paid);
-  const balanceAfter = roundMoney((customer?.balance ?? 0) + udharAmount);
-  const overLimit = mode === "udhar" && customer && customer.creditLimit > 0 && balanceAfter > customer.creditLimit;
+  const udharAmount = returning ? t.total : roundMoney(t.total - paid);
+  const balanceAfter = roundMoney((customer?.balance ?? 0) + (returning ? -t.total : udharAmount));
+  const overLimit = !returning && pay === "udhar" && customer && customer.creditLimit > 0 && balanceAfter > customer.creditLimit;
   const suggestions = useMemo(() => cashSuggestions(t.total), [t.total]);
   const roundOff = t.subtotal >= 100 ? roundMoney(t.subtotal - Math.floor(t.subtotal / 10) * 10) : 0;
+  const profit = useMemo(() => billProfit(cart, t.discount), [cart, t.discount]);
 
-  const canSave = t.total > 0 && (mode === "cash" ? cash === 0 || cash >= t.total : !!customer);
+  const canSave = t.total > 0 && (pay === "udhar" ? !!customer : pay === "online" || returning || cash === 0 || cash >= t.total);
 
   async function save() {
     if (!canSave) return;
     await run(async () => {
       const at = new Date().toISOString();
-      const receiptNo = makeReceiptNo("B");
       const items = toTxnItems(cart);
       const description = cart
         .map((l) => `${l.name} ×${Math.round(l.qty * 1000) / 1000}`)
         .join(", ")
         .slice(0, 200);
-      if (mode === "cash") {
+      const method = pay === "online" ? via : undefined;
+      let receiptNo: string;
+      if (returning) {
+        if (returnOf) await checkReturn(returnOf, items);
+        receiptNo = makeReceiptNo("R");
+        await addTransaction({
+          type: "return",
+          customerId: customer?.id,
+          amount: t.total,
+          items,
+          receiptNo,
+          returnOf,
+          toKhata: pay === "udhar",
+          method,
+          description,
+          date: at,
+        });
+      } else if (pay !== "udhar") {
+        receiptNo = makeReceiptNo("B");
         await addTransaction({
           type: "sale",
           customerId: customer?.id,
@@ -93,10 +140,12 @@ export function PaySheet({
           discount: t.discount || undefined,
           tax: t.tax || undefined,
           receiptNo,
+          method,
           description,
           date: at,
         });
       } else {
+        receiptNo = makeReceiptNo("B");
         await addTransactions([
           {
             type: "credit",
@@ -110,27 +159,32 @@ export function PaySheet({
             date: at,
           },
           ...(paid > 0
-            ? [{ type: "payment" as const, customerId: customer!.id, amount: paid, description: `${tr("paid_on_bill")} ${receiptNo}`, date: at }]
+            ? [{ type: "payment" as const, customerId: customer!.id, amount: paid, receiptNo, description: `${tr("paid_on_bill")} ${receiptNo}`, date: at }]
             : []),
         ]);
       }
-      for (const l of cart) {
-        if (isCustom(l)) continue;
-        const p = products.find((x) => x.id === l.productId);
-        if (p) notifyIfNewlyLowStock(p.name, roundMoney(p.stock - l.qty), p.minStock, p.unit);
-      }
+      if (!returning)
+        for (const l of cart) {
+          if (isCustom(l)) continue;
+          const p = products.find((x) => x.id === l.productId);
+          if (p) notifyIfNewlyLowStock(p.name, roundMoney(p.stock - l.qty), p.minStock, p.unit);
+        }
       onSaved({
         receiptNo,
         at,
         lines: cart.map((l) => ({ ...l })),
         totals: t,
-        mode,
-        cashGiven: mode === "cash" ? cash : 0,
-        change: mode === "cash" ? Math.max(0, change) : 0,
-        paidNow: mode === "udhar" ? paid : 0,
+        mode: pay,
+        method,
+        returning: returning || undefined,
+        returnOf: returning ? returnOf : undefined,
+        customerId: customer?.id,
+        cashGiven: !returning && pay === "cash" ? cash : 0,
+        change: !returning && pay === "cash" ? Math.max(0, change) : 0,
+        paidNow: !returning && pay === "udhar" ? paid : 0,
         customerName: customer?.name ?? "",
         customerPhone: customer?.phone ?? "",
-        balanceAfter: mode === "udhar" ? balanceAfter : customer?.balance ?? 0,
+        balanceAfter: pay === "udhar" ? balanceAfter : customer?.balance ?? 0,
         shopName: settings?.shopName ?? "",
         shopPhone: settings?.phone ?? "",
         shopAddress: settings?.address ?? "",
@@ -141,23 +195,42 @@ export function PaySheet({
     });
   }
 
+  const saveLabel = returning
+    ? tr("save_refund", { amount: formatCurrency(t.total) })
+    : pay === "cash"
+      ? tr("save_bill", { amount: formatCurrency(t.total) })
+      : pay === "online"
+        ? tr("save_online_bill", { amount: formatCurrency(t.total) })
+        : tr("save_udhar_bill", { amount: formatCurrency(udharAmount) });
+
+  const viaChips = (
+    <Chips
+      value={via}
+      onChange={setVia}
+      options={[
+        { value: "wallet", label: tr("method_wallet") },
+        { value: "bank", label: tr("online_bank") },
+      ]}
+    />
+  );
+
   return (
     <Sheet
       open={open}
       onClose={onClose}
-      title={tr("payment")}
+      title={returning ? tr("refund_total") : tr("payment")}
       focusField={false}
       footer={
-        <Button size="lg" block loading={busy} disabled={!canSave} variant={mode === "udhar" ? "gave" : "primary"} onClick={save}>
-          {mode === "cash" ? tr("save_bill", { amount: formatCurrency(t.total) }) : tr("save_udhar_bill", { amount: formatCurrency(udharAmount) })}
+        <Button size="lg" block loading={busy} disabled={!canSave} variant={returning || pay === "udhar" ? "gave" : "primary"} onClick={save}>
+          {saveLabel}
         </Button>
       }
     >
       <div className="space-y-5">
         {/* Total */}
         <div className="rounded-2xl bg-muted/60 p-4">
-          <div className="flex items-baseline justify-between">
-            <span className="text-sm text-muted-foreground">{tr("total")}</span>
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-sm text-muted-foreground">{returning ? tr("refund_total") : tr("total")}</span>
             <span className="num text-4xl font-bold" dir="ltr">
               {formatCurrency(t.total)}
             </span>
@@ -169,37 +242,95 @@ export function PaySheet({
               {t.tax > 0 && ` + ${tr("tax")} ${formatCurrency(t.tax)}`}
             </p>
           )}
-          {!showDiscount ? (
-            <div className="mt-2 flex flex-wrap gap-2">
-              <button type="button" onClick={() => setShowDiscount(true)} className="text-sm font-medium text-primary hover:underline">
-                {tr("add_discount")}
-              </button>
-              {roundOff > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDiscount(String(roundOff));
-                    setShowDiscount(true);
-                  }}
-                  className="text-sm font-medium text-primary hover:underline"
-                >
-                  · {tr("round_off", { amount: formatCurrency(roundOff) })}
+          {!returning &&
+            (!showDiscount ? (
+              <div className="mt-2 flex flex-wrap gap-x-2 gap-y-1">
+                <button type="button" onClick={() => setShowDiscount(true)} className="text-sm font-medium text-primary hover:underline">
+                  {tr("add_discount")}
                 </button>
+                {roundOff > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDiscount(String(roundOff));
+                      setShowDiscount(true);
+                    }}
+                    className="text-sm font-medium text-primary hover:underline"
+                  >
+                    · {tr("round_off", { amount: formatCurrency(roundOff) })}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="mt-3">
+                <label htmlFor="bill-discount" className="mb-1.5 block text-sm font-medium text-muted-foreground">
+                  {tr("discount")}
+                </label>
+                <div className="flex gap-2">
+                  <div dir="ltr" className="flex h-12 min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-input bg-background px-3 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30">
+                    {!pct && <span className="text-sm text-muted-foreground">{getDefaultCurrency()}</span>}
+                    <input
+                      id="bill-discount"
+                      inputMode="decimal"
+                      value={discountNum}
+                      onChange={(e) => {
+                        const v = e.target.value.replace(/[^\d.]/g, "").slice(0, 10);
+                        setDiscount(pct && v ? v + "%" : v);
+                      }}
+                      placeholder="0"
+                      className="num h-full min-w-0 flex-1 bg-transparent text-lg font-semibold outline-none"
+                    />
+                    {pct && <span className="text-sm text-muted-foreground">%</span>}
+                  </div>
+                  <div role="group" aria-label={tr("discount")} className="flex shrink-0 rounded-xl bg-secondary p-1" dir="ltr">
+                    {(["rs", "pct"] as const).map((k) => {
+                      const on = k === "pct" ? pct : !pct;
+                      return (
+                        <button
+                          key={k}
+                          type="button"
+                          aria-pressed={on}
+                          aria-label={k === "pct" ? tr("discount_pct") : getDefaultCurrency()}
+                          onClick={() => setDiscount(k === "pct" ? (discountNum ? discountNum + "%" : "%") : discountNum)}
+                          className={cn("h-10 min-w-[2.75rem] rounded-lg px-2 text-sm font-semibold", on ? "bg-card text-foreground shadow-sm" : "text-muted-foreground")}
+                        >
+                          {k === "pct" ? "%" : getDefaultCurrency()}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            ))}
+          {!returning && canSeeProfit && cart.length > 0 && (
+            <div className="mt-3 border-t border-border/70 pt-2 text-sm">
+              {!profitShown ? (
+                <button type="button" onClick={() => setProfitShown(true)} className="inline-flex items-center gap-1.5 font-medium text-muted-foreground hover:text-foreground">
+                  <Eye className="h-4 w-4" /> {tr("show_profit")}
+                </button>
+              ) : (
+                <div>
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-muted-foreground">{tr("bill_profit")}</span>
+                    <span className={cn("num font-semibold", profit.amount < 0 ? "text-destructive" : "text-success")} dir="ltr">
+                      {formatCurrency(profit.amount)}
+                    </span>
+                  </div>
+                  {!profit.complete && <p className="mt-0.5 text-xs text-muted-foreground">{tr("profit_partial")}</p>}
+                </div>
               )}
-            </div>
-          ) : (
-            <div className="mt-3">
-              <MoneyInput id="bill-discount" label={tr("discount")} value={discount} onChange={setDiscount} />
             </div>
           )}
         </div>
 
+        {returning && <p className="-mb-2 text-sm font-medium text-muted-foreground">{tr("refund_how")}</p>}
         <Segmented
-          value={mode}
-          onChange={setMode}
+          value={pay}
+          onChange={setPay}
           options={[
-            { value: "cash", label: tr("pay_cash") },
-            { value: "udhar", label: tr("pay_udhar") },
+            { value: "cash", label: returning ? tr("refund_cash") : tr("pay_cash") },
+            { value: "online", label: tr("pay_online") },
+            { value: "udhar", label: returning ? tr("refund_khata") : tr("tag_udhar") },
           ]}
         />
 
@@ -209,12 +340,12 @@ export function PaySheet({
           onClick={onChooseCustomer}
           className={cn(
             "flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-start",
-            mode === "udhar" && !customer ? "border-destructive/50 bg-destructive/5" : "border-input bg-card hover:bg-muted",
+            pay === "udhar" && !customer ? "border-destructive/50 bg-destructive/5" : "border-input bg-card hover:bg-muted",
           )}
         >
           {customer ? <Avatar name={customer.name} size="sm" /> : <UserRound className="h-6 w-6 text-muted-foreground" />}
           <span className="min-w-0 flex-1">
-            <span className="block truncate font-medium">{customer ? customer.name : mode === "udhar" ? tr("choose_customer_req") : tr("choose_customer_opt")}</span>
+            <span className="block truncate font-medium">{customer ? customer.name : pay === "udhar" ? tr("choose_customer_req") : tr("choose_customer_opt")}</span>
             {customer && customer.balance !== 0 && (
               <span className="text-sm text-muted-foreground">
                 {tr("current_balance")} <bdi className="num">{balanceText(customer.balance, tr)}</bdi>
@@ -224,7 +355,25 @@ export function PaySheet({
           <ChevronRight className="h-5 w-5 text-muted-foreground rtl:rotate-180" />
         </button>
 
-        {mode === "cash" ? (
+        {pay === "online" && (
+          <div className="space-y-3">
+            {viaChips}
+            {!returning &&
+              (settings?.paymentInfo ? (
+                <div className="rounded-xl border border-border bg-card px-4 py-3">
+                  <p className="text-xs font-medium text-muted-foreground">{tr("online_pay_to")}</p>
+                  <p dir="auto" className="num mt-1 whitespace-pre-wrap text-base font-semibold">
+                    {settings.paymentInfo}
+                  </p>
+                </div>
+              ) : (
+                <p className="rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">{tr("online_no_info")}</p>
+              ))}
+            {!returning && <p className="text-sm text-muted-foreground">{tr("online_check")}</p>}
+          </div>
+        )}
+
+        {pay === "cash" && !returning && (
           <div>
             <MoneyInput id="bill-given" label={tr("cash_given")} value={given} onChange={setGiven} strong />
             <div className="mt-2 flex flex-wrap gap-2">
@@ -259,7 +408,7 @@ export function PaySheet({
                   <button
                     type="button"
                     onClick={() => {
-                      setMode("udhar");
+                      setPay("udhar");
                       setPaidNow(String(cash));
                       if (!customer) onChooseCustomer();
                     }}
@@ -270,22 +419,25 @@ export function PaySheet({
                 </div>
               ))}
           </div>
-        ) : (
+        )}
+
+        {pay === "udhar" && (
           <div className="space-y-3">
-            <MoneyInput id="bill-paid" label={`${tr("paid_now")} · ${tr("optional")}`} value={paidNow} onChange={setPaidNow} />
+            {!returning && <MoneyInput id="bill-paid" label={`${tr("paid_now")} · ${tr("optional")}`} value={paidNow} onChange={setPaidNow} />}
+            {returning && customer && <p className="text-sm text-muted-foreground">{tr("refund_khata_help", { name: customer.name })}</p>}
             {customer && (
               <div className="rounded-xl bg-muted px-4 py-3 text-sm">
-                <div className="flex justify-between">
-                  <span>{tr("goes_on_khata")}</span>
-                  <span className="num font-semibold text-destructive" dir="ltr">
-                    {formatCurrency(udharAmount)}
-                  </span>
-                </div>
-                <div className="mt-1 flex justify-between">
+                {!returning && (
+                  <div className="flex justify-between">
+                    <span>{tr("goes_on_khata")}</span>
+                    <span className="num font-semibold text-destructive" dir="ltr">
+                      {formatCurrency(udharAmount)}
+                    </span>
+                  </div>
+                )}
+                <div className={cn("flex justify-between", !returning && "mt-1")}>
                   <span>{tr("new_balance")}</span>
-                  <span className="num font-semibold" dir="ltr">
-                    {formatCurrency(balanceAfter)}
-                  </span>
+                  <bdi className="num font-semibold">{balanceText(balanceAfter, tr)}</bdi>
                 </div>
               </div>
             )}

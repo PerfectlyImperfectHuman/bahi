@@ -177,7 +177,7 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
   },
   transactions: {
     ...common,
-    type: oneOf(["credit", "payment", "sale", "purchase", "supplier_payment"] as const, true),
+    type: oneOf(["credit", "payment", "sale", "purchase", "supplier_payment", "return"] as const, true),
     amount: money({ required: true, min: 0 }),
     date: date(true),
     customerId: str(80),
@@ -190,6 +190,8 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     receiptNo: optStr(40),
     method: oneOf(["cash", "cheque", "bank", "wallet"] as const),
     opening: (v) => (v === true ? true : undefined),
+    toKhata: (v, rec) => (v === true && rec.type === "return" ? true : undefined),
+    returnOf: optStr(40),
     productId: optStr(80),
     quantity: qtyNum(),
   },
@@ -306,6 +308,7 @@ export function sanitizeImportedSettings(raw: unknown): Partial<Settings> {
   if (s.language === "en" || s.language === "ur") out.language = s.language;
   if (s.printerWidth === "58mm" || s.printerWidth === "80mm") out.printerWidth = s.printerWidth;
   if (typeof s.autoBackup === "boolean") out.autoBackup = s.autoBackup;
+  if (s.scaleLabels === "off" || s.scaleLabels === "weight" || s.scaleLabels === "price") out.scaleLabels = s.scaleLabels;
   if (["simple", "advanced", "pro", "kiryana"].includes(s.shopType as string)) {
     out.shopType = s.shopType as Settings["shopType"];
     if (typeof s.modeScheme === "number") out.modeScheme = s.modeScheme;

@@ -47,7 +47,7 @@ export function buildRegister(kind: PartyKind, txns: Transaction[], opening: num
     let info = false;
     if (kind === "c") {
       if (t.type === "credit") plus = t.amount;
-      else if (t.type === "payment") minus = t.amount;
+      else if (t.type === "payment" || (t.type === "return" && t.toKhata)) minus = t.amount;
       else info = true;
     } else {
       if (t.type === "purchase") plus = t.amount;
@@ -437,7 +437,8 @@ function describe(l: RegisterLine, tr: ReturnType<typeof useTr>): string {
   const t = l.t;
   if (t.items?.length) {
     const first = t.items[0].name;
-    return t.items.length > 1 ? tr("bill_n_items", { name: first, n: t.items.length - 1 }) : first;
+    const what = t.items.length > 1 ? tr("bill_n_items", { name: first, n: t.items.length - 1 }) : first;
+    return t.type === "return" ? `${tr("txn_return")}: ${what}` : what;
   }
   if (t.description) return t.description;
   switch (t.type) {
@@ -449,6 +450,8 @@ function describe(l: RegisterLine, tr: ReturnType<typeof useTr>): string {
       return tr("goods_taken");
     case "supplier_payment":
       return tr("payment_made");
+    case "return":
+      return tr("txn_return");
     default:
       return tr("cash_bill");
   }

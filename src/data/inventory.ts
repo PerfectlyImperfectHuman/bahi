@@ -38,7 +38,7 @@ export function openingStockOf(p: Product): number {
 /** Stock direction of a transaction type: -1 goods out, +1 goods in, 0 none. */
 export function stockSign(type: Transaction["type"]): -1 | 0 | 1 {
   if (type === "sale" || type === "credit") return -1;
-  if (type === "purchase") return 1;
+  if (type === "purchase" || type === "return") return 1;
   return 0;
 }
 

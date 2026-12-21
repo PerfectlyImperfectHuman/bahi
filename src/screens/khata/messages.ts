@@ -30,7 +30,7 @@ export function entryText(
   t: Pick<Transaction, "type" | "amount" | "date">,
   balanceAfter: number,
 ): string {
-  const key: TrKey = t.type === "credit" ? "msg_entry_udhar" : "msg_entry_payment";
+  const key: TrKey = t.type === "credit" ? "msg_entry_udhar" : t.type === "return" ? "msg_entry_return" : "msg_entry_payment";
   const date = new Date(t.date).toLocaleDateString(lang === "ur" ? "ur-PK" : "en-PK", { day: "numeric", month: "short" });
   const bal =
     balanceAfter > 0

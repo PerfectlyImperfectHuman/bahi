@@ -25,7 +25,7 @@ import {
 } from "./core";
 import { recomputeKistProgress } from "./kists";
 
-const CUSTOMER_TYPES: TransactionType[] = ["credit", "payment", "sale"];
+const CUSTOMER_TYPES: TransactionType[] = ["credit", "payment", "sale", "return"];
 const SUPPLIER_TYPES: TransactionType[] = ["purchase", "supplier_payment"];
 
 export const TRANSACTION_LABELS: Record<TransactionType, string> = {
@@ -34,6 +34,7 @@ export const TRANSACTION_LABELS: Record<TransactionType, string> = {
   sale: "Cash sale",
   purchase: "Purchase",
   supplier_payment: "Supplier payment",
+  return: "Return",
 };
 
 export interface NewTransactionInput {
@@ -50,6 +51,10 @@ export interface NewTransactionInput {
   method?: PaymentMethod;
   /** Old dues brought in when the customer was added (credit only). */
   opening?: boolean;
+  /** Return only: refund taken off the customer's khata. */
+  toKhata?: boolean;
+  /** Return only: receipt number of the original bill. */
+  returnOf?: string;
   /** Legacy single-product form (kept for compatibility). */
   productId?: string;
   quantity?: number;
@@ -82,6 +87,8 @@ export function buildTransaction(input: NewTransactionInput): Transaction {
   const supplierId = isSupplier ? (input.supplierId ?? "").trim() : undefined;
   if ((type === "credit" || type === "payment") && !customerId)
     throw new ValidationError("Please select a customer", "err_pick_party");
+  if (type === "return" && input.toKhata && !customerId)
+    throw new ValidationError("Please select a customer", "err_pick_party");
   if (isSupplier && !supplierId) throw new ValidationError("Please select a supplier", "err_pick_party");
 
   let items = cleanItems(input.items);
@@ -112,6 +119,8 @@ export function buildTransaction(input: NewTransactionInput): Transaction {
     receiptNo: input.receiptNo,
     method: input.method && input.method !== "cash" ? input.method : undefined,
     opening: type === "credit" && input.opening ? true : undefined,
+    toKhata: type === "return" && input.toKhata ? true : undefined,
+    returnOf: type === "return" && input.returnOf ? String(input.returnOf).slice(0, 40) : undefined,
     createdAt: now,
     updatedAt: now,
   } as Transaction);

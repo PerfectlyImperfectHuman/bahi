@@ -56,9 +56,19 @@ export interface Totals {
   count: number;
 }
 
-export function totals(cart: CartLine[], discountRaw: number, taxRatePct: number): Totals {
+/** A bill discount typed as rupees ("50") or as a percent of the subtotal ("10%"). */
+export function discountAmount(raw: string, subtotal: number): number {
+  const s = (raw || "").trim();
+  const pct = /%$/.test(s);
+  const n = Number(s.replace(/[^\d.]/g, ""));
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return roundMoney(Math.min(subtotal, pct ? (subtotal * Math.min(n, 100)) / 100 : n));
+}
+
+export function totals(cart: CartLine[], discountRaw: number | string, taxRatePct: number): Totals {
   const subtotal = sumMoney(cart.map((l) => roundMoney(l.qty * l.unitPrice)));
-  const discount = roundMoney(Math.min(Math.max(0, discountRaw || 0), subtotal));
+  const asked = typeof discountRaw === "string" ? discountAmount(discountRaw, subtotal) : discountRaw;
+  const discount = roundMoney(Math.min(Math.max(0, asked || 0), subtotal));
   const base = roundMoney(subtotal - discount);
   const rate = Math.min(100, Math.max(0, taxRatePct || 0));
   const tax = rate > 0 ? roundMoney(base * (rate / 100)) : 0;
@@ -90,19 +100,61 @@ export function cashSuggestions(total: number): number[] {
 // ── draft (a bill in progress survives closing the app) ─────────────────────
 
 const DRAFT = "bahi:billDraft";
+const HELD = "bahi:billHeld";
 export interface Draft {
   cart: CartLine[];
   customerId: string;
   discount: string;
+  /** Goods coming back instead of going out. */
+  returning?: boolean;
+  /** Receipt number of the bill being returned against. */
+  returnOf?: string;
+}
+export interface HeldBill extends Draft {
+  id: string;
+  at: string;
+}
+
+function cleanDraft(d: Partial<Draft> | null | undefined): Draft | null {
+  if (!d || !Array.isArray(d.cart)) return null;
+  const cart = d.cart.filter(
+    (l) => l && typeof l.key === "string" && typeof l.name === "string" && Number(l.qty) > 0 && Number.isFinite(Number(l.unitPrice)),
+  );
+  return {
+    cart,
+    customerId: typeof d.customerId === "string" ? d.customerId : "",
+    discount: typeof d.discount === "string" ? d.discount : "",
+    returning: d.returning === true || undefined,
+    returnOf: typeof d.returnOf === "string" ? d.returnOf : undefined,
+  };
+}
+
+/** Bills put aside while another customer is served (kept on this phone). */
+export function loadHeld(): HeldBill[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(HELD) ?? "[]") as HeldBill[];
+    if (!Array.isArray(list)) return [];
+    return list
+      .map((h) => {
+        const d = cleanDraft(h);
+        return d && d.cart.length ? { ...d, id: String(h.id || crypto.randomUUID()), at: String(h.at || new Date().toISOString()) } : null;
+      })
+      .filter((h): h is HeldBill => !!h);
+  } catch {
+    return [];
+  }
+}
+export function saveHeld(list: HeldBill[]) {
+  try {
+    if (!list.length) localStorage.removeItem(HELD);
+    else localStorage.setItem(HELD, JSON.stringify(list.slice(0, 20)));
+  } catch {
+    /* storage full */
+  }
 }
 export function loadDraft(): Draft | null {
   try {
-    const d = JSON.parse(localStorage.getItem(DRAFT) ?? "null") as Draft | null;
-    if (!d || !Array.isArray(d.cart)) return null;
-    const cart = d.cart.filter(
-      (l) => l && typeof l.key === "string" && typeof l.name === "string" && Number(l.qty) > 0 && Number.isFinite(Number(l.unitPrice)),
-    );
-    return { cart, customerId: typeof d.customerId === "string" ? d.customerId : "", discount: typeof d.discount === "string" ? d.discount : "" };
+    return cleanDraft(JSON.parse(localStorage.getItem(DRAFT) ?? "null") as Draft | null);
   } catch {
     return null;
   }
@@ -139,4 +191,64 @@ export function useTopSellers(limit = 12): string[] | undefined {
       .slice(0, limit)
       .map(([id]) => id);
   }, [limit]);
+}
+
+// ── typing and scanning shortcuts ────────────────────────────────────────────
+
+/** "3*8961…", "3x sugar", "2.5 × 8961…": a quantity before the code or name. */
+export function splitQty(input: string): { qty: number; rest: string } {
+  const m = /^\s*(\d+(?:\.\d+)?)\s*[*x×]\s*(.+)$/i.exec(input);
+  if (!m) return { qty: 1, rest: input.trim() };
+  const qty = Number(m[1]);
+  return qty > 0 && qty <= 100000 ? { qty: roundQty(qty), rest: m[2].trim() } : { qty: 1, rest: input.trim() };
+}
+
+export type ScaleMode = "off" | "weight" | "price";
+
+/**
+ * Labels printed by a shop's weighing scale: EAN-13 "2F IIIII VVVVV C" with a
+ * 5-digit item code (I) and a 5-digit value (V) that is the weight in grams
+ * or the price in rupees. Returns the item code and quantity/price read.
+ */
+export function readScaleLabel(code: string, mode: ScaleMode): { itemCode: string; value: number } | null {
+  if (mode === "off" || !/^2\d{12}$/.test(code)) return null;
+  const itemCode = code.slice(2, 7).replace(/^0+/, "");
+  const value = Number(code.slice(7, 12));
+  if (!itemCode || !(value > 0)) return null;
+  return { itemCode, value };
+}
+
+/** The item a scale label is for: its barcode field holds the scale's item code. */
+export function scaleProduct<T extends { sku: string }>(products: T[], itemCode: string): T | undefined {
+  return products.find((p) => p.sku && /^\d{1,6}$/.test(p.sku) && p.sku.replace(/^0+/, "") === itemCode);
+}
+
+/** Quantity on a scale label: grams → the item's unit, or price ÷ price per unit. */
+export function scaleQty(value: number, mode: ScaleMode, p: { unit: string; price: number }): number {
+  if (mode === "price") return p.price > 0 ? roundQty(value / p.price) : 0;
+  const grams = value;
+  if (p.unit === "g") return grams;
+  return roundQty(grams / 1000);
+}
+
+/** What a customer buys most often (last 120 days), for one-tap adding. */
+export function useCustomerUsual(customerId: string, limit = 8): string[] | undefined {
+  return useLiveQuery(async () => {
+    if (!customerId) return [];
+    const since = new Date(Date.now() - 120 * 864e5).toISOString();
+    const txns = await db.transactions.where("customerId").equals(customerId).toArray();
+    const score = new Map<string, number>();
+    for (const t of txns) {
+      if ((t.type !== "sale" && t.type !== "credit") || !t.items || t.date < since) continue;
+      for (const it of t.items) {
+        if (it.productId.startsWith("custom:")) continue;
+        score.set(it.productId, (score.get(it.productId) ?? 0) + 1);
+      }
+    }
+    return [...score.entries()]
+      .filter(([, n]) => n >= 2)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, limit)
+      .map(([id]) => id);
+  }, [customerId, limit]);
 }

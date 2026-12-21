@@ -52,7 +52,9 @@ export function EntryDetailSheet({
           ? tr("goods_taken")
           : t.type === "supplier_payment"
             ? tr("payment_made")
-            : tr("cash_bill");
+            : t.type === "return"
+              ? tr("txn_return")
+              : tr("cash_bill");
   const tone = !line ? "plain" : line.plus ? (isC ? "gave" : "plain") : line.minus ? "got" : "muted";
   const methodKey = t?.method === "bank" ? "method_bank" : t?.method === "wallet" ? "method_wallet" : t?.method === "cheque" ? "method_cheque" : "method_cash";
 
