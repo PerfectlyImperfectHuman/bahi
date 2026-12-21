@@ -165,6 +165,11 @@
     justify-content: center !important;
     background: white !important;
   }
+  /* The A4 report (Reports → Print): only it shows, on as many pages as it needs. */
+  html.printing-report body > *:not(.report-print-area) { display: none !important; }
+  html.printing-report .report-print-area { display: block !important; position: static !important; }
+  html.printing-report .report-print-area,
+  html.printing-report .report-print-area * { visibility: visible !important; }
   .print-area, .print-area * { visibility: visible; }
   .print-area { position: absolute; left: 0; top: 0; width: 100%; }
   .no-print { display: none !important; }

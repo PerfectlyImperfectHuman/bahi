@@ -51,7 +51,8 @@ export default function KhataHome() {
   const [sort, setSort] = useState<Sort>("balance");
   const [adding, setAdding] = useState(false);
   const [tools, setTools] = useState(false);
-  const [collect, setCollect] = useState(false);
+  // Reports links here with ?collect=1 to open the collection list.
+  const [collect, setCollect] = useState(() => params.get("collect") === "1");
   const [importing, setImporting] = useState(false);
   const today = useToday();
 
@@ -314,7 +315,16 @@ export default function KhataHome() {
           setImporting(true);
         }}
       />
-      <CollectSheet open={collect} onClose={() => setCollect(false)} customers={customers ?? []} today={today} />
+      <CollectSheet
+        open={collect}
+        onClose={() => {
+          setCollect(false);
+          if (params.has("collect")) {
+            const p = new URLSearchParams(params);
+            p.delete("collect");
+            setParams(p, { replace: true });
+          }
+        }} customers={customers ?? []} today={today} />
       <PeopleImportSheet open={importing} onClose={() => setImporting(false)} kind={kind} existing={(kind === "c" ? customers : suppliers) ?? []} />
     </>
   );

@@ -56,7 +56,7 @@ Sonner, React Router 7. Tests use Vitest and fake-indexeddb.
   kist, `CollectSheet`, `KhataTools`, `MergeSheet`, `messages.ts`: Urdu / Roman / English texts),
   items (Maal), bill (POS, payment, receipt, `BillSheets.tsx`: recent bills,
   returns, held bills, options; `cart.ts`: cart maths, held bills, scale labels), day (Roznamcha; `DaySheets.tsx`: cash sale / expense, in / out, opening, count by notes, past days, entry detail), more (settings hub),
-  reports (`compute.ts` holds the pure report maths), cheques.
+  reports (`compute.ts`: the pure report maths; `reportFile.ts`: CSV files; `ReportTabs.tsx`: the five tabs; `ReportPrint.tsx`: A4 print), cheques.
 - `src/ui/`: small kit (Sheet, Button, Field, AmountField, Segmented/Chips,
   List, TopBar, Money, Avatar, Scanner).
 - `src/lib/tr.ts`: strings as `[English, Urdu]` pairs, `useTr()`. A missing

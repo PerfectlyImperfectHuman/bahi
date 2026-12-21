@@ -1,4 +1,5 @@
 import { useDeferredValue, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { ArrowDownUp, MoreVertical, Package, Plus, ScanLine, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { useTr } from "@/lib/tr";
@@ -36,9 +37,14 @@ function readSort(): Sort {
 export default function ItemsHome() {
   const tr = useTr();
   const products = useProducts();
-  const [query, setQuery] = useState("");
+  // Reports links here with ?q=<item name> or ?filter=low|out.
+  const [params] = useSearchParams();
+  const [query, setQuery] = useState(() => params.get("q") ?? "");
   const searchText = useDeferredValue(query);
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<Filter>(() => {
+    const f = params.get("filter");
+    return f === "low" || f === "out" ? f : "all";
+  });
   const [cat, setCat] = useState("");
   const [open, setOpen] = useState<Product | null>(null);
   const [adding, setAdding] = useState<{ sku?: string; name?: string } | null>(null);

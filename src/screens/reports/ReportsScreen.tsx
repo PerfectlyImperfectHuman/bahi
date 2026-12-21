@@ -1,89 +1,203 @@
-import { unitLabel } from "@/screens/items/ItemSheet";
-import { useMemo, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
-import { ChartColumn, ChevronRight, Share2, TrendingDown, TrendingUp } from "lucide-react";
+import { ChartColumn, FileSpreadsheet, Package, Printer, ReceiptText, Share2, Wallet } from "lucide-react";
+import { toast } from "sonner";
 import { db } from "@/lib/db";
-import { useCustomersWithBalance, useSettings } from "@/hooks/useData";
+import { useCustomersWithBalance, useProducts, useSettings, useSuppliersWithBalance } from "@/hooks/useData";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useTr, type TrKey } from "@/lib/tr";
 import { cn, formatCurrency, parseLocalDate, shareOnWhatsApp, sumMoney } from "@/lib/utils";
+import { isKept, saveTextFile } from "@/lib/fileShare";
 import { useToday } from "@/hooks/useToday";
 import { TopBar, Page, IconButton } from "@/ui/TopBar";
 import { Chips } from "@/ui/Segmented";
-import { Money } from "@/ui/Money";
-import { EmptyState } from "@/ui/List";
+import { EmptyState, Row } from "@/ui/List";
+import { Sheet } from "@/ui/Sheet";
+import { Button } from "@/ui/Button";
 import { expenseLabel } from "../shared";
 import {
+  SALE_WAYS,
+  biggestExpenses,
+  categorySales,
+  daysBetween,
+  deadStock,
   earliestDay,
   expenseBreakdown,
+  expenseByMethod,
+  gallaCounts,
+  itemStats,
+  moneyFlow,
+  monthPace,
   periodRanges,
+  runningOut,
   salesBuckets,
+  salesByHour,
+  salesByWeekday,
   slowPayers,
-  topItems,
+  stockWorth,
+  supplierTotals,
+  topCustomers,
   totals,
-  type Bucket,
+  udharAges,
   type Period,
-  type Totals,
+  type Range,
 } from "./compute";
+import { expensesCsv, itemsCsv, salesCsv } from "./reportFile";
+import { ExpensesTab, ItemsTab, KhataTab, SalesTab, SummaryTab, WAY_KEY, type ReportData } from "./ReportTabs";
+import { ReportPrint, printReport } from "./ReportPrint";
 
+const PERIODS: Period[] = ["today", "week", "month", "lastmonth", "year", "all", "custom"];
 const PERIOD_KEY: Record<Period, TrKey> = {
+  today: "today",
+  week: "rp_week",
   month: "this_month",
   lastmonth: "last_month",
   year: "this_year",
   all: "all_time",
+  custom: "period_pick",
 };
 const PREV_KEY: Partial<Record<Period, TrKey>> = {
+  week: "rp_prev_week",
   month: "rp_prev_month",
   lastmonth: "rp_prev_lastmonth",
   year: "rp_prev_year",
+  custom: "rp_prev_custom",
 };
+type Tab = "summary" | "sales" | "items" | "khata" | "expenses";
+const TABS: Tab[] = ["summary", "sales", "items", "khata", "expenses"];
+const TAB_KEY: Record<Tab, TrKey> = {
+  summary: "rp_tab_summary",
+  sales: "rp_sales",
+  items: "rp_tab_items",
+  khata: "rp_tab_khata",
+  expenses: "expenses",
+};
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * Reports: the questions a shopkeeper asks at month end, top to bottom —
- * how much did I earn, how much did I sell, who still owes me, what sells,
- * where did the money go. One screen, one period switch.
+ * Reports: the questions a shopkeeper asks at month end, one tab each. The
+ * period, the picked dates and the tab live in the address, so going into a
+ * customer and coming back lands on the same report.
  */
 export default function ReportsScreen() {
   const tr = useTr();
   const { lang } = useLanguage();
   const today = useToday();
   const settings = useSettings();
-  const [period, setPeriod] = useState<Period>("month");
+  const [params, setParams] = useSearchParams();
+  const rawPeriod = params.get("p") as Period | null;
+  const from = params.get("from") ?? "";
+  const to = params.get("to") ?? "";
+  const custom: Range | undefined = YMD.test(from) && YMD.test(to) ? { start: from, end: to > today ? today : to } : undefined;
+  const period: Period = rawPeriod && PERIODS.includes(rawPeriod) && (rawPeriod !== "custom" || custom) ? rawPeriod : "month";
+  const rawTab = params.get("tab") as Tab | null;
+  const tab: Tab = rawTab && TABS.includes(rawTab) ? rawTab : "summary";
+  const [picking, setPicking] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+
+  const set = (next: Record<string, string | null>) => {
+    const p = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(next)) {
+      if (v === null) p.delete(k);
+      else p.set(k, v);
+    }
+    setParams(p, { replace: true });
+  };
 
   const txns = useLiveQuery(() => db.transactions.toArray(), []);
   const expenses = useLiveQuery(() => db.expenses.toArray(), []);
+  const dayCash = useLiveQuery(() => db.dayCash.toArray(), []);
   const customers = useCustomersWithBalance();
+  const suppliers = useSuppliersWithBalance();
+  const products = useProducts();
 
-  const r = useMemo(() => {
-    if (!txns || !expenses || !customers) return null;
-    const { cur, prev } = periodRanges(period, today, earliestDay(txns, expenses));
+  const d: ReportData | null = useMemo(() => {
+    if (!txns || !expenses || !customers || !suppliers || !products || !dayCash) return null;
+    const { cur, prev } = periodRanges(period, today, earliestDay(txns, expenses), custom);
+    const days = daysBetween(cur.start, cur.end) + 1;
+    const c = totals(txns, expenses, cur);
+    const items = itemStats(txns, cur);
+    const custNames = new Map(customers.map((x) => [x.id, x.name]));
+    const prevKey = PREV_KEY[period];
     return {
-      cur: totals(txns, expenses, cur),
+      range: cur,
+      prevName: prevKey ? tr(prevKey, { n: days }) : "",
+      cur: c,
       prev: prev ? totals(txns, expenses, prev) : null,
       chart: salesBuckets(txns, cur),
-      items: topItems(txns, cur),
+      hours: salesByHour(txns, cur),
+      weekdays: salesByWeekday(txns, cur),
+      flow: moneyFlow(txns, expenses, cur),
+      pace: period === "month" ? monthPace(c.revenue, today) : null,
+      galla: gallaCounts(dayCash, cur),
+      items,
+      cats: categorySales(items, products),
+      stock: stockWorth(products),
+      running: runningOut(products, txns, today),
+      stuck: deadStock(products, txns, today),
+      ages: udharAges(customers, txns, today),
+      slow: slowPayers(customers.filter((x) => x.isActive !== false), txns, today),
+      outstanding: sumMoney(customers.filter((x) => x.balance > 0).map((x) => x.balance)),
+      toPay: sumMoney(suppliers.filter((x) => x.balance > 0).map((x) => x.balance)),
+      customers: topCustomers(txns, cur, custNames),
+      suppliers: supplierTotals(txns, cur, new Map(suppliers.map((x) => [x.id, x.name]))),
       exp: expenseBreakdown(expenses, cur),
-      slow: slowPayers(customers.filter((c) => c.isActive !== false), txns, today),
-      outstanding: sumMoney(customers.filter((c) => c.balance > 0).map((c) => c.balance)),
+      prevExp: prev ? expenseBreakdown(expenses, prev) : null,
+      expMethod: expenseByMethod(expenses, cur),
+      bigExp: biggestExpenses(expenses, cur),
+      days,
     };
-  }, [txns, expenses, customers, period, today]);
+    // `custom` is rebuilt from from/to each render; its parts are the real inputs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [txns, expenses, dayCash, customers, suppliers, products, period, today, from, to, tr]);
 
-  const periodName = tr(PERIOD_KEY[period]);
+  const locale = lang === "ur" ? "ur-PK" : "en-PK";
+  const day = (ymd: string, year = false) => parseLocalDate(ymd).toLocaleDateString(locale, { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}) });
+  const rangeText = d ? (d.range.start === d.range.end ? day(d.range.start, true) : `${day(d.range.start)} – ${day(d.range.end, true)}`) : "";
+  const periodName = period === "custom" ? rangeText : tr(PERIOD_KEY[period]);
+  const shop = settings?.shopName || tr("app_name");
 
   function share() {
-    if (!r) return;
-    const c = r.cur;
-    const lines = [
-      `${settings?.shopName || tr("app_name")} — ${periodName}`,
-      `${tr("rp_sales")}: ${formatCurrency(c.revenue)} (${tr("rp_cash")} ${formatCurrency(c.cashSales)}, ${tr("rp_on_udhar")} ${formatCurrency(c.udharSales)})`,
-      `${tr("expenses")}: ${formatCurrency(c.expenses)}`,
-    ];
-    if (c.costedRevenue > 0) lines.push(`${tr(c.profit >= 0 ? "rp_profit" : "rp_loss")}: ${formatCurrency(c.profit)}`);
-    lines.push(`${tr("udhar_given")}: ${formatCurrency(c.udharGiven)} · ${tr("rp_got_back")}: ${formatCurrency(c.recovered)}`);
-    lines.push(`${tr("rp_to_collect_now")}: ${formatCurrency(r.outstanding)}`);
+    if (!d) return;
+    const c = d.cur;
+    const lines = [`*${shop} — ${tr("reports")}*`, `${periodName}${period === "custom" ? "" : ` (${rangeText})`}`, ""];
+    lines.push(`${tr("rp_sales")}: ${formatCurrency(c.revenue)} · ${tr("rp_bills")}: ${c.saleCount}`);
+    for (const w of SALE_WAYS) if (c.byMethod[w] > 0) lines.push(`  ${tr(WAY_KEY[w])}: ${formatCurrency(c.byMethod[w])}`);
+    if (c.returns) lines.push(`${tr("rp_returns")}: ${formatCurrency(c.returns)}`);
+    lines.push(`${tr("expenses")}: ${formatCurrency(c.expenses)}`);
+    if (c.costedRevenue > 0) lines.push(`*${tr(c.profit >= 0 ? "rp_profit" : "rp_loss")}: ${formatCurrency(c.profit)}*`);
+    lines.push("", `${tr("udhar_given")}: ${formatCurrency(c.udharGiven)} · ${tr("rp_got_back")}: ${formatCurrency(c.recovered)}`);
+    lines.push(`${tr("rp_to_collect_now")}: ${formatCurrency(d.outstanding)}`);
+    if (d.items.length) {
+      lines.push("", `${tr("rp_best_items")}:`);
+      d.items.slice(0, 5).forEach((i, n) => lines.push(`${n + 1}. ${i.name} — ${formatCurrency(i.revenue)}`));
+    }
+    if (d.exp.length) {
+      lines.push("", `${tr("expenses")}:`);
+      d.exp.slice(0, 5).forEach((e) => lines.push(`• ${expenseLabel(e.category, tr)}: ${formatCurrency(e.amount)}`));
+    }
     shareOnWhatsApp(lines.join("\n"));
   }
+
+  async function download(kind: "sales" | "items" | "expenses") {
+    if (!d || !txns || !expenses || !customers) return;
+    const r = d.range;
+    const text =
+      kind === "sales"
+        ? salesCsv(txns, r, new Map(customers.map((x) => [x.id, x.name])))
+        : kind === "items"
+          ? itemsCsv(d.items)
+          : expensesCsv(expenses, r);
+    try {
+      const res = await saveTextFile(`bahi-${kind}-${r.start}-to-${r.end}.csv`, text, "text/csv");
+      if (isKept(res)) toast.success(tr("rp_file_saved"));
+    } catch {
+      toast.error(tr("error_generic"));
+    }
+  }
+
+  const nothing = d && d.cur.revenue === 0 && d.cur.expenses === 0 && d.cur.udharGiven === 0 && d.cur.recovered === 0 && d.cur.purchases === 0;
 
   return (
     <>
@@ -91,312 +205,139 @@ export default function ReportsScreen() {
         title={tr("reports")}
         back="/more"
         actions={
-          r && (
-            <IconButton label={tr("rp_share")} onClick={share}>
-              <Share2 className="h-5 w-5" />
-            </IconButton>
+          d && (
+            <>
+              <IconButton label={tr("rp_print")} onClick={printReport}>
+                <Printer className="h-5 w-5" />
+              </IconButton>
+              <IconButton label={tr("rp_download")} onClick={() => setDownloading(true)}>
+                <FileSpreadsheet className="h-5 w-5" />
+              </IconButton>
+              <IconButton label={tr("rp_share")} onClick={share}>
+                <Share2 className="h-5 w-5" />
+              </IconButton>
+            </>
           )
         }
       />
       <Page className="space-y-4 pb-24 lg:pb-8">
-        <Chips
-          value={period}
-          onChange={setPeriod}
-          options={(Object.keys(PERIOD_KEY) as Period[]).map((p) => ({ value: p, label: tr(PERIOD_KEY[p]) }))}
-        />
+        <div className="space-y-2">
+          <Chips
+            value={period}
+            onChange={(p) => (p === "custom" ? setPicking(true) : set({ p, from: null, to: null }))}
+            options={PERIODS.map((p) => ({ value: p, label: p === "custom" && period === "custom" ? rangeText : tr(PERIOD_KEY[p]) }))}
+          />
+          {d && period !== "custom" && <p className="px-1 text-sm text-muted-foreground">{rangeText}</p>}
+        </div>
 
-        {!r ? (
+        <div
+          role="tablist"
+          aria-label={tr("rp_tabs")}
+          className="no-scrollbar sticky top-14 z-10 -mx-4 flex overflow-x-auto border-b border-border bg-background/95 px-2 backdrop-blur lg:-mx-6 lg:px-4"
+        >
+          {TABS.map((t) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={tab === t}
+              onClick={(e) => {
+                set({ tab: t === "summary" ? null : t });
+                e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+              }}
+              className={cn(
+                "relative h-11 shrink-0 whitespace-nowrap px-3 text-sm font-medium transition-colors sm:flex-1",
+                tab === t ? "text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {tr(TAB_KEY[t])}
+            </button>
+          ))}
+        </div>
+
+        {!d ? (
           <ReportSkeleton />
-        ) : r.cur.revenue === 0 && r.cur.expenses === 0 && r.cur.udharGiven === 0 && r.cur.recovered === 0 && r.outstanding === 0 ? (
+        ) : nothing && d.outstanding === 0 && (tab === "summary" || tab === "sales" || tab === "expenses") ? (
           <div className="rounded-2xl border border-dashed border-border">
             <EmptyState icon={<ChartColumn className="h-6 w-6" />} title={tr("rp_empty_title")} body={tr("rp_empty_body")} />
           </div>
         ) : (
-          <>
-            <ProfitCard c={r.cur} prev={r.prev} prevName={PREV_KEY[period] ? tr(PREV_KEY[period]!) : ""} />
-
-            {r.cur.revenue > 0 && (
-              <Card title={tr(r.chart.unit === "day" ? "rp_sales_by_day" : "rp_sales_by_month")}>
-                <SalesChart unit={r.chart.unit} buckets={r.chart.buckets} lang={lang} />
-                <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                  <span>
-                    {tr("rp_cash")} <Money value={r.cur.cashSales} className="font-medium text-foreground" />
-                  </span>
-                  <span>
-                    {tr("rp_on_udhar")} <Money value={r.cur.udharSales} className="font-medium text-foreground" />
-                  </span>
-                </div>
-              </Card>
-            )}
-
-            <Card title={tr("udhar")}>
-              <div className="grid grid-cols-2 gap-3">
-                <Figure label={tr("udhar_given")} value={r.cur.udharGiven} tone="gave" />
-                <Figure label={tr("rp_got_back")} value={r.cur.recovered} tone="got" />
-              </div>
-              <Link
-                to="/"
-                className="-mx-4 mt-4 flex items-center justify-between gap-3 border-t border-border px-4 pt-3 hover:text-foreground"
-              >
-                <span className="text-sm text-muted-foreground">{tr("rp_to_collect_now")}</span>
-                <span className="flex items-center gap-1">
-                  <Money value={r.outstanding} tone={r.outstanding > 0 ? "gave" : "muted"} className="font-semibold" />
-                  <ChevronRight className="h-4 w-4 text-muted-foreground rtl:rotate-180" />
-                </span>
-              </Link>
-              {r.outstanding > 0 && (
-                <div className="mt-4">
-                  <p className="mb-1 text-sm font-medium">{tr("rp_slow")}</p>
-                  {r.slow.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">{tr("rp_all_paying")}</p>
-                  ) : (
-                    <ul className="-mx-4 divide-y divide-border">
-                      {r.slow.slice(0, 5).map((s) => (
-                        <li key={s.id}>
-                          <Link to={`/khata/c/${s.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/50">
-                            <span className="min-w-0 flex-1">
-                              <span dir="auto" className="block truncate font-medium rtl:text-right">
-                                {s.name}
-                              </span>
-                              <span className="block text-xs text-muted-foreground">
-                                {tr(s.neverPaid ? "rp_never_paid" : "rp_slow_days", { n: s.days })}
-                              </span>
-                            </span>
-                            <Money value={s.balance} tone="gave" className="font-semibold" />
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {r.slow.length > 5 && <p className="mt-1 text-sm text-muted-foreground">{tr("rp_n_more", { n: r.slow.length - 5 })}</p>}
-                </div>
-              )}
-            </Card>
-
-            <Card title={tr("rp_best_items")}>
-              {r.items.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{tr("rp_no_items")}</p>
-              ) : (
-                <BarList
-                  rows={r.items.map((i) => ({
-                    key: i.key,
-                    name: i.name,
-                    value: i.revenue,
-                    sub: [
-                      tr("rp_sold_qty", { qty: `${i.qty.toLocaleString("en-PK")} ${unitLabel(i.unit)}` }),
-                      i.profit !== null ? tr("rp_item_profit", { amount: formatCurrency(i.profit) }) : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" · "),
-                  }))}
-                />
-              )}
-            </Card>
-
-            {r.exp.length > 0 && (
-              <Card title={tr("expenses")} right={<Money value={r.cur.expenses} className="font-semibold" />}>
-                <BarList rows={r.exp.map((e) => ({ key: e.category, name: expenseLabel(e.category, tr), value: e.amount }))} />
-              </Card>
-            )}
-
-            {(r.cur.purchases > 0 || r.cur.supplierPaid > 0) && (
-              <Card title={tr("suppliers")}>
-                <div className="grid grid-cols-2 gap-3">
-                  <Figure label={tr("rp_bought")} value={r.cur.purchases} tone="plain" />
-                  <Figure label={tr("col_paid")} value={r.cur.supplierPaid} tone="plain" />
-                </div>
-              </Card>
-            )}
-          </>
+          <div role="tabpanel" aria-label={tr(TAB_KEY[tab])} className="space-y-4">
+            {tab === "summary" && <SummaryTab d={d} onKhata={() => set({ tab: "khata" })} />}
+            {tab === "sales" && <SalesTab d={d} lang={lang} />}
+            {tab === "items" && <ItemsTab d={d} />}
+            {tab === "khata" && <KhataTab d={d} />}
+            {tab === "expenses" && <ExpensesTab d={d} lang={lang} />}
+          </div>
         )}
       </Page>
+
+      <PickDatesSheet
+        open={picking}
+        onClose={() => setPicking(false)}
+        today={today}
+        initial={custom ?? (d ? d.range : { start: today, end: today })}
+        onPick={(r) => {
+          setPicking(false);
+          set({ p: "custom", from: r.start, to: r.end });
+        }}
+      />
+
+      <Sheet open={downloading} onClose={() => setDownloading(false)} title={tr("rp_download")} subtitle={`${rangeText} · ${tr("rp_dl_sub")}`} focusField={false}>
+        <div className="-mx-5 divide-y divide-border">
+          <Row icon={<DlIcon><ReceiptText className="h-5 w-5" /></DlIcon>} title={tr("rp_dl_sales")} subtitle={tr("rp_dl_sales_sub")} onClick={() => download("sales")} />
+          <Row icon={<DlIcon><Package className="h-5 w-5" /></DlIcon>} title={tr("rp_dl_items")} subtitle={tr("rp_dl_items_sub")} onClick={() => download("items")} />
+          <Row icon={<DlIcon><Wallet className="h-5 w-5" /></DlIcon>} title={tr("expenses")} subtitle={tr("rp_dl_exp_sub")} onClick={() => download("expenses")} />
+        </div>
+      </Sheet>
+
+      {d && <ReportPrint d={d} shop={shop} period={periodName} lang={lang} />}
     </>
   );
 }
 
-function Card({ title, right, children }: { title: ReactNode; right?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="rounded-2xl border border-border bg-card p-4">
-      <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h2 className="font-semibold">{title}</h2>
-        {right}
-      </div>
-      {children}
-    </section>
-  );
+function DlIcon({ children }: { children: React.ReactNode }) {
+  return <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">{children}</span>;
 }
 
-function Figure({ label, value, tone }: { label: string; value: number; tone: "gave" | "got" | "plain" }) {
-  return (
-    <div className="min-w-0">
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <Money value={value} tone={value ? tone : "muted"} className="mt-0.5 block text-xl font-bold" />
-    </div>
-  );
-}
-
-/**
- * The hero: profit (or sales, when no item has a cost price yet) and the plain
- * sum that produces it, so the number can be trusted.
- */
-function ProfitCard({ c, prev, prevName }: { c: Totals; prev: Totals | null; prevName: string }) {
+function PickDatesSheet({ open, onClose, today, initial, onPick }: { open: boolean; onClose: () => void; today: string; initial: Range; onPick: (r: Range) => void }) {
   const tr = useTr();
-  const hasCost = c.costedRevenue > 0;
-  const big = hasCost ? c.profit : c.revenue;
-  const before = prev ? (hasCost ? (prev.costedRevenue > 0 ? prev.profit : null) : prev.revenue) : null;
-  const delta = before === null ? null : big - before;
-
+  const [from, setFrom] = useState(initial.start);
+  const [to, setTo] = useState(initial.end);
+  const [seen, setSeen] = useState(open);
+  // Start from the period on screen each time the sheet opens.
+  if (open !== seen) {
+    setSeen(open);
+    if (open) {
+      setFrom(initial.start);
+      setTo(initial.end);
+    }
+  }
+  const ok = YMD.test(from) && YMD.test(to);
+  const input = "mt-1 h-12 w-full min-w-0 rounded-xl border border-input bg-card px-3 text-base text-foreground";
   return (
-    <section className="rounded-2xl border border-border bg-card p-4">
-      <p className="text-sm text-muted-foreground">{tr(hasCost ? (c.profit >= 0 ? "rp_profit" : "rp_loss") : "rp_sales")}</p>
-      <Money
-        value={big}
-        tone={hasCost ? (c.profit >= 0 ? "got" : "gave") : "plain"}
-        className="mt-0.5 block text-4xl font-bold tracking-tight"
-      />
-      {delta !== null && delta !== 0 && prevName && (
-        <p className={cn("mt-1 flex items-center gap-1.5 text-sm", delta > 0 ? "text-success" : "text-muted-foreground")}>
-          {delta > 0 ? <TrendingUp className="h-4 w-4" aria-hidden /> : <TrendingDown className="h-4 w-4" aria-hidden />}
-          {tr(delta > 0 ? "rp_more_than" : "rp_less_than", { amount: formatCurrency(delta), prev: prevName })}
-        </p>
-      )}
-
-      <dl className="mt-4 space-y-2 border-t border-border pt-3 text-sm">
-        <Line label={tr("rp_sales")} value={c.revenue} />
-        {hasCost && c.uncosted > 0 && <Line label={tr("rp_no_cost")} value={c.uncosted} minus muted />}
-        {hasCost && <Line label={tr("rp_cogs")} value={c.cogs} minus />}
-        <Line label={tr("expenses")} value={c.expenses} minus />
-        {hasCost && (
-          <div className="flex items-center justify-between gap-3 border-t border-border pt-2 font-semibold">
-            <dt>= {tr(c.profit >= 0 ? "rp_profit" : "rp_loss")}</dt>
-            <dd>
-              <Money value={c.profit} tone={c.profit >= 0 ? "got" : "gave"} />
-            </dd>
-          </div>
-        )}
-      </dl>
-
-      {(!hasCost || c.uncosted > 0) && c.revenue > 0 && (
-        <div className="mt-3 rounded-xl bg-muted/60 p-3 text-sm">
-          <p className="text-muted-foreground">{tr("rp_no_cost_note")}</p>
-          <Link to="/items" className="mt-1 inline-flex items-center gap-1 font-medium text-primary">
-            {tr("rp_no_cost_cta")}
-            <ChevronRight className="h-4 w-4 rtl:rotate-180" />
-          </Link>
-        </div>
-      )}
-    </section>
-  );
-}
-
-function Line({ label, value, minus, muted }: { label: string; value: number; minus?: boolean; muted?: boolean }) {
-  return (
-    <div className={cn("flex items-center justify-between gap-3", muted && "text-muted-foreground")}>
-      <dt className="min-w-0">
-        {minus ? "− " : ""}
-        {label}
-      </dt>
-      <dd>
-        <Money value={value} />
-      </dd>
-    </div>
-  );
-}
-
-/**
- * Sales columns: one series in the brand colour, so no legend. Tap a column to
- * read its day; the caption otherwise names the best one. Time runs left to
- * right in both languages, as on every calendar.
- */
-function SalesChart({ unit, buckets, lang }: { unit: "day" | "month"; buckets: Bucket[]; lang: "en" | "ur" }) {
-  const tr = useTr();
-  const [sel, setSel] = useState<string | null>(null);
-  const max = Math.max(...buckets.map((b) => b.value), 0);
-  const best = buckets.reduce<Bucket | null>((a, b) => (b.value > (a?.value ?? 0) ? b : a), null);
-  const locale = lang === "ur" ? "ur-PK" : "en-PK";
-  const name = (key: string, long = false) => {
-    const d = parseLocalDate(unit === "day" ? key : `${key}-01`);
-    return unit === "day"
-      ? d.toLocaleDateString(locale, long ? { weekday: "short", day: "numeric", month: "short" } : { day: "numeric", month: "short" })
-      : d.toLocaleDateString(locale, long ? { month: "long", year: "numeric" } : { month: "short" });
-  };
-  const shown = buckets.find((b) => b.key === sel) ?? null;
-  const ticks = buckets.length > 2 ? [buckets[0], buckets[Math.floor((buckets.length - 1) / 2)], buckets[buckets.length - 1]] : buckets;
-
-  return (
-    <div>
-      <p className="mb-2 min-h-5 text-sm text-muted-foreground" aria-live="polite">
-        {shown ? (
-          <>
-            {name(shown.key, true)} · <Money value={shown.value} className="font-semibold text-foreground" />
-          </>
-        ) : best ? (
-          <>
-            {tr(unit === "day" ? "rp_best_day" : "rp_best_month", { date: name(best.key, true) })} ·{" "}
-            <Money value={best.value} className="font-semibold text-foreground" />
-          </>
-        ) : null}
-      </p>
-      <div dir="ltr">
-        <p className="num mb-0.5 text-right text-[0.6875rem] text-muted-foreground" aria-hidden>
-          {formatCurrency(max)}
-        </p>
-        <div className="relative flex h-36 items-end gap-0.5 border-b border-border" onMouseLeave={() => setSel(null)}>
-          <span className="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-border" aria-hidden />
-          {buckets.map((b) => {
-            const h = max > 0 ? Math.max((b.value / max) * 100, b.value > 0 ? 3 : 0) : 0;
-            const active = sel === b.key;
-            return (
-              <button
-                key={b.key}
-                type="button"
-                onClick={() => setSel(active ? null : b.key)}
-                onMouseEnter={() => setSel(b.key)}
-                aria-label={`${name(b.key, true)}: ${formatCurrency(b.value)}`}
-                aria-pressed={active}
-                className="flex h-full min-w-0 flex-1 items-end justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-              >
-                <span
-                  className={cn(
-                    "block w-full max-w-6 rounded-t transition-colors",
-                    b.value === 0 ? "h-0.5 bg-border" : sel && !active ? "bg-primary/35" : "bg-primary",
-                  )}
-                  style={b.value === 0 ? undefined : { height: `${h}%` }}
-                />
-              </button>
-            );
-          })}
-        </div>
-        <div className="mt-1.5 flex justify-between text-[0.6875rem] text-muted-foreground">
-          {ticks.map((b) => (
-            <span key={b.key}>{name(b.key)}</span>
-          ))}
-        </div>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={tr("period_pick")}
+      focusField={false}
+      footer={
+        <Button size="lg" block disabled={!ok} onClick={() => onPick(from <= to ? { start: from, end: to } : { start: to, end: from })}>
+          {tr("rp_show")}
+        </Button>
+      }
+    >
+      <div className="grid grid-cols-2 gap-3">
+        <label className="min-w-0 text-sm text-muted-foreground">
+          {tr("date_from")}
+          <input id="rp-from" type="date" value={from} max={today} onChange={(e) => setFrom(e.target.value)} className={input} />
+        </label>
+        <label className="min-w-0 text-sm text-muted-foreground">
+          {tr("date_to")}
+          <input id="rp-to" type="date" value={to} max={today} onChange={(e) => setTo(e.target.value)} className={input} />
+        </label>
       </div>
-    </div>
-  );
-}
-
-/** Ranked rows with a thin bar for size; the number is always written out. */
-function BarList({ rows }: { rows: { key: string; name: string; value: number; sub?: string }[] }) {
-  const max = Math.max(...rows.map((r) => r.value), 0);
-  return (
-    <ul className="space-y-3">
-      {rows.map((r) => (
-        <li key={r.key}>
-          <div className="flex items-baseline justify-between gap-3">
-            <span dir="auto" className="min-w-0 truncate font-medium rtl:text-right">
-              {r.name}
-            </span>
-            <Money value={r.value} className="font-semibold" />
-          </div>
-          {r.sub && <p className="text-xs text-muted-foreground">{r.sub}</p>}
-          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
-            <div className="h-full rounded-full bg-primary" style={{ width: `${max > 0 ? Math.max(2, (r.value / max) * 100) : 0}%` }} />
-          </div>
-        </li>
-      ))}
-    </ul>
+    </Sheet>
   );
 }
 

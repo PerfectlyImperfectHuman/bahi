@@ -106,7 +106,7 @@ sheet: Cash (cash given → give back / short by, note chips, "put the rest on
 udhar") or Udhar (pick or add a customer, paid now, new balance, limit warning).
 Discount and round-off. Saved → receipt to print (58/80 mm) or WhatsApp.
 
-**Reports (Pro).** One screen, one period switch (this month · last month ·
+**Reports (Pro).** (Now in five tabs: see "Reports upgrade" below.) One screen, one period switch (this month · last month ·
 this year · all). Top to bottom it answers the month-end questions:
 *How much did I earn?* — profit with the plain sum under it (sales − cost of
 goods − expenses), compared with the same days last month; sales without a cost
@@ -504,6 +504,67 @@ top (one-line titles were too short for Nastaliq).
 
 **Not done:** checked in a desktop browser at phone and desktop sizes only, not
 on a real phone or the APK; printing not checked on a real thermal printer.
+
+## Reports upgrade (December 2026)
+
+Maths: `src/screens/reports/compute.ts` (pure functions), spreadsheets:
+`reportFile.ts`. Screen: `ReportsScreen.tsx` (periods, tabs, actions),
+`ReportTabs.tsx` (the five tabs), `ReportKit.tsx` (cards, bars, column charts),
+`ReportPrint.tsx` (A4). Tests: `src/test/reports.test.ts`.
+
+**Periods:** Today, This week (from Monday), This month, Last month, This year,
+All, and "Pick dates". Each is compared with a fair earlier period: this week
+against last week up to the same weekday, picked dates against the same number
+of days just before. Today is not compared (half a day against a whole one only
+discourages). The period, the dates and the tab are kept in the address, so
+opening a customer and coming back lands on the same report.
+
+**Five tabs:**
+- *Summary:* profit with the plain sum under it, the margin on goods with a cost
+  price, and "at this pace, sales this month" (from the 3rd of the month). Then
+  bills, average bill, udhar given and received, "Money in and out" (all
+  money that moved, marked as not profit), galla short / extra from the
+  Roznamcha counts, and what is still to collect.
+- *Sales:* sales each day (or month), average a day, how customers paid (cash,
+  JazzCash / Easypaisa, bank, cheque, udhar, with %), bills, average and biggest
+  bill, goods brought back, discount given, sales tax collected. *Busy hours*
+  (only from bills written at the time of sale; back-dated entries have no real
+  time) and *average sales on each day of the week*.
+- *Items:* best-selling by money, profit or quantity (show all). *Sold below
+  cost price* in red, with how much below. Sales by category. Then, right now:
+  stock on the shelf at cost and at sale price, low / finished (tap to open Maal
+  filtered); *will run out soon* (at the last 30 days' pace); *not sold for 2
+  months* with the money stuck in it. Tapping an item opens Maal searched to it.
+  Only items whose stock is counted can be "finished" or "running out", the
+  same rule Maal uses, so shops that never count stock don't see every item as
+  finished.
+- *Khata:* udhar given and received back, how much udhar went up or down, the
+  % got back. Still to collect, split by how old the dues are (oldest udhar paid
+  first), with a button that opens Collect dues. People who have not paid for a
+  month. Best customers. Suppliers: bought, paid, still to pay now, per supplier.
+- *Expenses:* total, % of sales, against the earlier period; by category with
+  each category's change; paid from galla / JazzCash / bank; the biggest ones.
+
+**Print or save as PDF:** the report on A4 (shop, period, summary, how paid,
+money in and out, khata, top 30 items, expenses, best customers, stock).
+Only this print uses A4; receipts still print at 58 / 80 mm.
+
+**Download for Excel:** three CSV files for the accountant: every sale (date,
+time, bill no, type, customer, how paid, amount, discount, tax, cost, profit,
+items), items sold, and expenses. Returns are negative so the amount column
+adds up to the period's sales. Columns are English; names and notes stay as
+written.
+
+**Share:** the period on WhatsApp with sales by method, profit, udhar, the top 5
+items and expenses.
+
+**Fixed on the way:** a loss on an item showed as "profit Rs. 20" (money is
+written without a minus sign), now "loss Rs. 20". "1 people" / "1 bills" now
+read "1 person" / "1 bill", in Collect dues too.
+
+**Not done:** the A4 print was checked through the browser's print call, not on
+paper or a phone's print dialog; CSV files were checked as text, not opened in
+Excel.
 
 ## Still to do
 

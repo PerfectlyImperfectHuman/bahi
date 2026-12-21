@@ -118,7 +118,7 @@ export function CollectSheet({ open, onClose, customers, today }: { open: boolea
                     <span className="truncate">{tr(`age_${b}` as "age_0")}</span>
                   </span>
                   <Money value={buckets.amt[b]} tone={b >= 2 && buckets.amt[b] > 0 ? "gave" : "plain"} className="mt-0.5 block text-sm font-semibold" />
-                  <span className="text-xs text-muted-foreground">{tr("n_people", { n: buckets.n[b] })}</span>
+                  <span className="text-xs text-muted-foreground">{buckets.n[b] === 1 ? tr("one_person") : tr("n_people", { n: buckets.n[b] })}</span>
                 </button>
               ))}
             </div>
