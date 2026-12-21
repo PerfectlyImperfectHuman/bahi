@@ -126,6 +126,8 @@ export interface Expense {
   category: string;
   amount: number;
   note: string;
+  /** How it was paid. Missing = cash from the galla; wallet/bank never touch the galla. */
+  method?: "cash" | "bank" | "wallet";
   createdAt: string;
   updatedAt?: string;
 }
@@ -266,12 +268,14 @@ export interface DailySummary {
   purchaseCount: number;
   supplierPaymentCount: number;
   expenseCount: number;
+  /** Part of expenses paid by wallet/bank (not from the galla). */
+  nonCashExpenses: number;
 }
 
 /** A deleted item kept in the Recycle Bin so it can be restored. */
 export interface TrashEntry {
   id: string;
-  kind: "customer" | "supplier" | "product" | "transaction" | "expense" | "cheque" | "kist";
+  kind: "customer" | "supplier" | "product" | "transaction" | "expense" | "cheque" | "kist" | "cash";
   label: string;
   deletedAt: string;
   /** Every record removed by the delete, so restore puts all of them back. */
@@ -286,6 +290,25 @@ export interface DayCash {
   id: string;
   opening?: number;
   counted?: number;
+  /** What the galla should have held when it was counted (so later entries don't change the short/over). */
+  countedExpected?: number;
+  countedAt?: string;
+  /** The notes counted, e.g. "5000x2,1000x3,coins=120". */
+  countNotes?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+/**
+ * Cash put into or taken out of the galla that is not a sale or an expense:
+ * taken home, deposited in the bank, change brought from home.
+ */
+export interface CashMove {
+  id: string;
+  date: string;
+  direction: "in" | "out";
+  amount: number;
+  note: string;
   createdAt: string;
   updatedAt?: string;
 }

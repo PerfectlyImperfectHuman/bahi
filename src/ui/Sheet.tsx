@@ -147,7 +147,7 @@ export function Sheet({ open, onClose, title, subtitle, children, footer, wide, 
         <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-border sm:hidden" aria-hidden />
         <div className="flex items-start gap-3 px-5 pb-3 pt-3">
           <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="truncate text-lg font-semibold leading-snug">
+            <h2 id={titleId} className="ur-title truncate text-lg font-semibold leading-snug">
               {title}
             </h2>
             {subtitle && <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p>}

@@ -38,7 +38,7 @@ export function TopBar({
           </button>
         )}
         <div className="min-w-0 flex-1 px-1">
-          <h1 className="truncate text-[1.0625rem] font-semibold leading-tight">{title}</h1>
+          <h1 className="ur-title truncate text-[1.0625rem] font-semibold leading-tight">{title}</h1>
           {subtitle && <p className="truncate text-xs text-muted-foreground">{subtitle}</p>}
         </div>
         {actions && <div className="-me-1.5 flex items-center">{actions}</div>}

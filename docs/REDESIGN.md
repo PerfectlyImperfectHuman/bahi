@@ -445,6 +445,66 @@ WhatsApp works without a paid business API). Sharing the picture and the daily
 notification were checked in a desktop browser only, not on a real phone or the
 APK.
 
+## Roznamcha upgrade (December 2026)
+
+Data: `src/data/galla.ts` (pure maths and the writes), the new `cashMoves` table
+(Dexie version 11, synced, in backups and the Recycle bin). Screens:
+`src/screens/day/DayScreen.tsx` and `DaySheets.tsx`. Tests:
+`src/test/galla.test.ts`.
+
+**The galla card adds up.** Opening cash, then + cash sales, + udhar received in
+cash, + cash put in, − expenses, − paid to suppliers, − returns, − cash taken
+out. Only cash is counted: JazzCash / Easypaisa, bank and cheque money is listed
+under "Not in the galla" (in and out per method). Opening balances typed in for a
+new person are not counted as today's money.
+
+**The opening carries over.** If a day has no opening typed in, it starts with
+the day before's closing cash ("from yesterday"). It carries only once the shop
+has typed an opening or counted on some day before, up to 62 days back, so a shop
+that never uses the galla still sees 0. A typed opening always wins; clearing
+it goes back to the carried amount. *This is a change:* before, a day without an
+opening started at 0.
+
+**Cash in / out.** "In / out" records money taken out of the galla (took home,
+put in bank, given to the owner) or put in (from home, change). Each has an
+amount and a reason chip. They show in the day's list, can be edited or
+deleted with undo, and go to the Recycle bin.
+
+**Counting.** Count by notes (5000 … 10 with − / + steppers and coins) or type
+the total. It shows short / over against the expected cash as you type. "Taking
+some home now?" records a cash-out at the same time and shows "Tomorrow starts
+with X". The note breakdown and the time are saved. Once counted, the card shows
+the counted cash as "Cash in galla" and adds a "Short in count" / "Extra in
+count" line so the lines still add up. A count can be cleared.
+
+**Expenses** say where the money came from (galla, JazzCash / Easypaisa, bank):
+only galla expenses come out of the galla. "Often" chips fill in an expense
+the shop has written two or more times in the last 45 days.
+
+**Day list.** Filter chips (All, Sales, Khata, Expenses, Suppliers, Galla)
+once there are more than 5 entries, search once there are more than 10. Swipe
+left / right to change the day (mirrored in Urdu). Tap an entry to see it,
+edit it or delete it with undo.
+
+**Past days** (calendar button): the last 30 days with activity, with sales,
+expenses and short / over for each day, and totals. Tap a day to open it.
+
+**Share and print:** the day as WhatsApp text, or on the 58 mm printer: the
+galla lines, counted cash, udhar given, money outside the galla, and profit on
+goods sold (advanced and up).
+
+**Profit on goods sold** (advanced and up): today's sales minus their purchase
+price, with a note when some items have no purchase price.
+
+**Also fixed app-wide:** Urdu titles of sheets and top bars were cut off at the
+top (one-line titles were too short for Nastaliq).
+
+**Sync:** `SYNC_PROTOCOL` is now 4. Deploy the Firestore rules (they now allow
+`cashMoves`) and set `minProtocol` to 4 in `config/app` once this version is out.
+
+**Not done:** checked in a desktop browser at phone and desktop sizes only, not
+on a real phone or the APK; printing not checked on a real thermal printer.
+
 ## Still to do
 
 - Unchecked here: the camera on a real phone, the Android APK build, printing on a

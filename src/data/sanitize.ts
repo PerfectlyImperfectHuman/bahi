@@ -204,6 +204,7 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     date: date(),
     category: str(60, false, "Other"),
     note: str(500),
+    method: oneOf(["cash", "bank", "wallet"] as const),
   },
   kists: {
     ...common,
@@ -251,6 +252,16 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     },
     opening: optMoney,
     counted: optMoney,
+    countedExpected: (v) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v * 100) / 100 : undefined),
+    countedAt: optDate,
+    countNotes: optStr(200),
+  },
+  cashMoves: {
+    ...common,
+    date: date(),
+    direction: oneOf(["in", "out"] as const, true),
+    amount: money({ required: true, positive: true }),
+    note: str(300),
   },
   stockAdjustments: {
     ...common,

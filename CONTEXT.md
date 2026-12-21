@@ -36,6 +36,12 @@ Sonner, React Router 7. Tests use Vitest and fake-indexeddb.
 - `backup.ts`: export, import (merge or replace), safety snapshots and delete-all.
 - `remote.ts`: applying cloud changes and account linking. It has no Firebase imports, so it can be tested.
 - `daycash.ts`: Roznamcha opening / counted cash per day (`dayCash` table, id = YYYY-MM-DD).
+- `galla.ts`: the Roznamcha galla. `dayFlows` (cash only), `methodTotals`
+  (wallet / bank / cheque), `gallaBook` (opening carried from the day before once
+  a day is anchored by a typed opening or a count), `loadGalla`, `setDayCount`
+  (counted cash, note breakdown, time), cash in / out (`cashMoves` table, Recycle
+  bin kind "cash"), `frequentExpenses`. `Expense.method` says where an expense was
+  paid from (SYNC_PROTOCOL 4).
 - `bills.ts`: a bill as a whole: its entries (`billEntries`), undo (`deleteBill`),
   returns already made (`returnedQty`, `checkReturn`), and the khata balance at a
   past time (`balanceAt`). The `return` entry type takes stock back in; with
@@ -49,7 +55,7 @@ Sonner, React Router 7. Tests use Vitest and fake-indexeddb.
 - `src/screens/`: khata (home, party page, entry sheet, statement and its picture,
   kist, `CollectSheet`, `KhataTools`, `MergeSheet`, `messages.ts`: Urdu / Roman / English texts),
   items (Maal), bill (POS, payment, receipt, `BillSheets.tsx`: recent bills,
-  returns, held bills, options; `cart.ts`: cart maths, held bills, scale labels), day (Roznamcha), more (settings hub),
+  returns, held bills, options; `cart.ts`: cart maths, held bills, scale labels), day (Roznamcha; `DaySheets.tsx`: cash sale / expense, in / out, opening, count by notes, past days, entry detail), more (settings hub),
   reports (`compute.ts` holds the pure report maths), cheques.
 - `src/ui/`: small kit (Sheet, Button, Field, AmountField, Segmented/Chips,
   List, TopBar, Money, Avatar, Scanner).

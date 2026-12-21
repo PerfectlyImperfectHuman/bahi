@@ -36,4 +36,5 @@ export * from "@/data/backup";
 export * from "@/data/daycash";
 export * from "@/data/bills";
 export * from "@/data/khata";
+export * from "@/data/galla";
 export * from "@/data/remote";

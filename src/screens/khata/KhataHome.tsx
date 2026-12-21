@@ -125,7 +125,7 @@ export default function KhataHome() {
       <header className="sticky top-0 z-20 border-b border-border/70 bg-background/95 supports-[backdrop-filter]:bg-background/85 supports-[backdrop-filter]:backdrop-blur">
         <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-4 lg:px-6">
           <img src="/favicon.svg" alt="" className="w-7 h-7 rounded-lg lg:hidden" />
-          <h1 className="min-w-0 flex-1 truncate text-[1.0625rem] font-semibold">{settings?.shopName || tr("app_name")}</h1>
+          <h1 className="ur-title min-w-0 flex-1 truncate text-[1.0625rem] font-semibold">{settings?.shopName || tr("app_name")}</h1>
           <Button size="sm" variant="secondary" className="hidden lg:inline-flex" icon={<Plus className="w-4 h-4" />} onClick={() => setAdding(true)}>
             {tr(kind === "c" ? "new_customer" : "new_supplier")}
           </Button>

@@ -392,6 +392,7 @@ const KIND_KEY: Record<TrashEntry["kind"], TrKey> = {
   expense: "kind_expense",
   cheque: "kind_cheque",
   kist: "kind_kist",
+  cash: "kind_cash",
 };
 
 const TXN_KEY: Record<TransactionType, TrKey> = {
@@ -422,6 +423,11 @@ function describe(e: TrashEntry, tr: Tr): { title: string; amount?: number; extr
       return { title: `${tr("kind_expense")} · ${expenseLabel(str("category"), tr)}`, amount: num("amount") };
     case "cheque":
       return { title: `${tr("kind_cheque")} · ${str("partyName") || plain}`, amount: num("amount") };
+    case "cash":
+      return {
+        title: `${tr(str("direction") === "in" ? "cash_added" : "cash_taken_out")}${str("note") ? ` · ${str("note")}` : ""}`,
+        amount: num("amount"),
+      };
     default: {
       const entries = e.records.length - 1;
       return {

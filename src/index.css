@@ -106,6 +106,10 @@
   html.lang-ur .ur-tight {
     line-height: 1.7;
   }
+  /* Titles cut to one line clip Nastaliq's tall letters unless the line is tall enough. */
+  html.lang-ur .ur-title {
+    line-height: 2;
+  }
 
   /* Urdu Nastaliq typography */
   html.lang-ur body {

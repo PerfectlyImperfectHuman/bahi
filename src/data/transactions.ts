@@ -291,17 +291,19 @@ export async function addExpense(e: Omit<Expense, "id" | "createdAt" | "updatedA
     category: (e.category ?? "Other").trim() || "Other",
     amount: requireAmount(e.amount),
     note: (e.note ?? "").trim().slice(0, 300),
+    method: e.method === "bank" || e.method === "wallet" ? e.method : undefined,
     id: crypto.randomUUID(),
     createdAt: now,
     updatedAt: now,
   };
+  if (!n.method) delete n.method;
   await writeTx(["expenses"], () => putRecord("expenses", asRec(n)));
   return n;
 }
 
 export async function updateExpense(
   id: string,
-  updates: { amount?: number; note?: string; category?: string },
+  updates: { amount?: number; note?: string; category?: string; method?: Expense["method"] },
 ): Promise<void> {
   await writeTx(["expenses"], async () => {
     const e = await db.expenses.get(id);
@@ -313,6 +315,10 @@ export async function updateExpense(
       category: updates.category !== undefined ? updates.category.trim() || "Other" : e.category,
       updatedAt: nowIso(),
     };
+    if (updates.method !== undefined) {
+      if (updates.method === "bank" || updates.method === "wallet") next.method = updates.method;
+      else delete next.method;
+    }
     await putRecord("expenses", asRec(next));
   });
 }

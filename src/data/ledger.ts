@@ -149,6 +149,7 @@ export function summarizeDay(
     returnCount: of("return").length,
     nonCashPaid: sum(of("supplier_payment").filter(nonCash)),
     expenses: sum(dayExp),
+    nonCashExpenses: sum(dayExp.filter((e) => e.method !== undefined && e.method !== "cash")),
     salesCount: of("sale").length,
     creditCount: of("credit").length,
     paymentCount: of("payment").length,

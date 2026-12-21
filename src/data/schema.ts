@@ -18,6 +18,7 @@ import type {
   TrashEntry,
   StockAdjustment,
   DayCash,
+  CashMove,
 } from "@/types";
 
 /** Tables whose records are synced to the cloud and included in backups. */
@@ -32,6 +33,7 @@ export const SYNC_TABLES = [
   "cheques",
   "stockAdjustments",
   "dayCash",
+  "cashMoves",
 ] as const;
 
 export type SyncableTable = (typeof SYNC_TABLES)[number];
@@ -82,6 +84,7 @@ class ShopDatabase extends Dexie {
   cheques!: Table<Cheque, string>;
   stockAdjustments!: Table<StockAdjustment, string>;
   dayCash!: Table<DayCash, string>;
+  cashMoves!: Table<CashMove, string>;
   syncQueue!: Table<SyncQueueItem, string>;
   trash!: Table<TrashEntry, string>;
   meta!: Table<MetaRow, string>;
@@ -152,6 +155,10 @@ class ShopDatabase extends Dexie {
     // v10 — what product databases said about a barcode (this phone only, never synced)
     this.version(10).stores({
       lookupCache: "code, at",
+    });
+    // v11 — cash put into / taken out of the galla (home, bank)
+    this.version(11).stores({
+      cashMoves: "id, date, createdAt",
     });
   }
 }

@@ -7,7 +7,8 @@
  * safely in the outbox) and show "please update" until they are updated.
  */
 // 3: "return" entries (older apps would drop them and show wrong balances/stock).
-export const SYNC_PROTOCOL = 3;
+// 4: galla cash moves and the carried-over galla (older apps would show a different galla).
+export const SYNC_PROTOCOL = 4;
 
 /** Shape of the Firestore doc config/app (publicly readable, admin-written). */
 export interface AppConfig {
