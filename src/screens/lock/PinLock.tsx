@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Clock, Delete, KeyRound, ShieldCheck } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, Clock, Delete, Fingerprint, KeyRound, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { useTr } from "@/lib/tr";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/hooks/useData";
 import { initSettings, requestLockReset, cancelLockReset, lockResetRemainingMs, removeAppLock, setActor, staffByPin, OWNER } from "@/lib/db";
 import { isValidSignInPin, loadCloud } from "@/lib/cloud";
+import { deviceUnlockOn, unlockWithDevice } from "@/lib/deviceUnlock";
 import { Button } from "@/ui/Button";
 import { inputClass } from "@/ui/Field";
 
@@ -115,9 +116,41 @@ export default function PinLock({ expectedPin, onSuccess, staffMode }: { expecte
     return () => window.clearInterval(id);
   }, [lockedUntil]);
 
+  // ── Fingerprint / phone lock ──────────────────────────────────────────────
+  // Not in staff mode: staff may know the phone's own lock, and it would open
+  // the shop as the owner.
+  const deviceOk = !staffMode && deviceUnlockOn();
+  const [deviceBusy, setDeviceBusy] = useState(false);
+  const succeed = useRef(onSuccess);
+  succeed.current = onSuccess;
+  const askDevice = useCallback(async () => {
+    if (!deviceOk || deviceBusy) return;
+    setDeviceBusy(true);
+    try {
+      const r = await unlockWithDevice({ title: tr("unlock_prompt_title"), subtitle: tr("unlock_prompt_sub") });
+      if (r === "ok") {
+        setActor(OWNER);
+        writeAttempts({ fails: 0, lockedUntil: 0 });
+        void cancelLockReset();
+        succeed.current();
+      } else if (r === "failed") toast.error(tr("lock_device_fail"));
+    } finally {
+      setDeviceBusy(false);
+    }
+  }, [deviceOk, deviceBusy, tr]);
+  // Ask once on opening, so most days nothing needs typing. Cancelling just
+  // leaves the PIN pad (and the button to try again).
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current || !deviceOk) return;
+    asked.current = true;
+    void askDevice();
+  }, [deviceOk, askDevice]);
+
   // ── Forgot PIN ────────────────────────────────────────────────────────────
   const [forgot, setForgot] = useState(false);
   const [accountPhone, setAccountPhone] = useState<string | null>(null);
+  const [googleEmail, setGoogleEmail] = useState<string | null>(null);
   const [resetRemaining, setResetRemaining] = useState<number | null>(null);
   const [accountPin, setAccountPin] = useState("");
   const [checking, setChecking] = useState(false);
@@ -127,7 +160,9 @@ export default function PinLock({ expectedPin, onSuccess, staffMode }: { expecte
     // Firebase is loaded only now, when the shopkeeper has forgotten the PIN.
     void loadCloud().then(async (m) => {
       await m.waitForAuthReady();
-      if (alive) setAccountPhone(m.currentAccountPhone());
+      if (!alive) return;
+      setAccountPhone(m.currentAccountPhone());
+      setGoogleEmail(m.googleEmailOf(m.getCurrentUser()));
     });
     void initSettings().then((s) => alive && setResetRemaining(lockResetRemainingMs(s)));
     return () => {
@@ -165,6 +200,31 @@ export default function PinLock({ expectedPin, onSuccess, staffMode }: { expecte
       const code = (err as { code?: string })?.code ?? "";
       toast.error(
         tr(code === "auth/network-request-failed" ? "lock_net" : code === "auth/too-many-requests" ? "lock_too_many" : "lock_check_fail"),
+      );
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const handleGoogleUnlock = async () => {
+    if (checking) return;
+    setChecking(true);
+    try {
+      if (await (await loadCloud()).confirmWithGoogle()) await unlockAfterRemoval();
+      else toast.error(tr("google_err_wrong"), { duration: 8000 });
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code ?? "";
+      if (["auth/popup-closed-by-user", "auth/cancelled-popup-request", "auth/user-cancelled"].includes(code)) return;
+      toast.error(
+        tr(
+          code === "auth/network-request-failed"
+            ? "lock_net"
+            : code === "auth/too-many-requests"
+              ? "lock_too_many"
+              : code === "auth/popup-blocked"
+                ? "google_err_popup"
+                : "lock_check_fail",
+        ),
       );
     } finally {
       setChecking(false);
@@ -251,10 +311,16 @@ export default function PinLock({ expectedPin, onSuccess, staffMode }: { expecte
             <PinNumpad disabled={waitSecs > 0} onDigit={onDigit} onBackspace={onBackspace} />
           </div>
 
+          {deviceOk && (
+            <Button className="mt-6" variant="secondary" loading={deviceBusy} icon={<Fingerprint className="h-5 w-5" />} onClick={() => void askDevice()}>
+              {tr("unlock_device")}
+            </Button>
+          )}
+
           <button
             type="button"
             onClick={() => setForgot(true)}
-            className="mt-6 h-11 rounded-xl px-4 text-sm font-medium text-primary hover:bg-accent"
+            className={cn("h-11 rounded-xl px-4 text-sm font-medium text-primary hover:bg-accent", deviceOk ? "mt-2" : "mt-6")}
           >
             {tr("lock_forgot")}
           </button>
@@ -277,6 +343,23 @@ export default function PinLock({ expectedPin, onSuccess, staffMode }: { expecte
           </p>
 
           <div className="mt-6 space-y-4">
+            {googleEmail && (
+              <section className="rounded-2xl border border-primary/40 bg-card p-4">
+                <h2 className="flex items-center gap-2 font-semibold">
+                  <ShieldCheck className="h-5 w-5 text-primary" aria-hidden />
+                  {tr("lock_google_title")}
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {tr("lock_google_body")}{" "}
+                  <bdi dir="ltr" className="break-all font-medium text-foreground">
+                    {googleEmail}
+                  </bdi>
+                </p>
+                <Button className="mt-3" block loading={checking} onClick={() => void handleGoogleUnlock()}>
+                  {tr("lock_google_btn")}
+                </Button>
+              </section>
+            )}
             {accountPhone && (
               <section className="rounded-2xl border border-border bg-card p-4">
                 <h2 className="flex items-center gap-2 font-semibold">

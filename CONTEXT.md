@@ -103,6 +103,18 @@ Sonner, React Router 7. Tests use Vitest and fake-indexeddb.
 `authService`/`syncService` statically from anything the first screen loads.
 Sync status for screens is in `src/lib/syncStatus.ts`.
 
+**Sign-in** (`src/lib/authService.ts`) has two kinds of account:
+- Google (`signInWithGoogle`, `linkGoogle`, `confirmWithGoogle`).
+- Phone + PIN, where the email is `{phone}@bahi.app`.
+
+Never read the phone number from `user.email` directly. Use
+`phoneOfUser` / `currentAccountPhone` (null for Google accounts) and
+`accountLabel` for display. On Android, Google goes through the native
+`BahiAuth` plugin.
+
+**Fingerprint / phone lock** is in `src/lib/deviceUnlock.ts`. It is free of
+Firebase and is set per phone in localStorage. See `docs/LOGIN_SETUP.md`.
+
 **`src/lib/syncService.ts`** is the Firestore sync engine:
 - It flushes the outbox to Firestore.
 - It runs incremental listeners.

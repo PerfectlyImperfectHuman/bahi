@@ -28,7 +28,14 @@
 import {
   createUserWithEmailAndPassword,
   EmailAuthProvider,
+  GoogleAuthProvider,
+  linkWithCredential,
+  linkWithPopup,
   reauthenticateWithCredential,
+  reauthenticateWithPopup,
+  signInWithCredential,
+  signInWithPopup,
+  type AuthCredential,
   signInWithEmailAndPassword,
   updatePassword,
   signOut as fbSignOut,
@@ -37,6 +44,7 @@ import {
 } from "firebase/auth";
 import { doc, setDoc, getDoc, updateDoc, deleteField } from "firebase/firestore";
 import { auth, firestore } from "./firebase";
+import { BahiAuth, isNativeApp, withSystemPrompt } from "./deviceUnlock";
 
 // ── Phone helpers ─────────────────────────────────────────────────────────────
 
@@ -407,7 +415,7 @@ export async function signInWithPhonePin(
  */
 export async function verifyAccountPin(pin: string): Promise<boolean> {
   const user = auth.currentUser;
-  const phone = user?.email?.split("@")[0];
+  const phone = phoneOfUser(user);
   if (!user || !phone) throw bahiError("bahi/not-signed-in", "Not signed in");
   if (!isValidSignInPin(pin)) return false;
   try {
@@ -433,7 +441,7 @@ export async function changeAccountPin(
   newPin: string,
 ): Promise<{ newRecoveryCode: string }> {
   const user = auth.currentUser;
-  const phone = user?.email?.split("@")[0];
+  const phone = phoneOfUser(user);
   if (!user || !phone) throw bahiError("bahi/not-signed-in", "Not signed in");
   if (!isValidNewPin(newPin)) throw bahiError("bahi/bad-pin", `PIN must be ${NEW_PIN_LENGTH} digits`);
   if (!(await verifyAccountPin(currentPin))) throw bahiError("bahi/wrong-pin", "Wrong PIN");
@@ -452,7 +460,7 @@ export async function changeAccountPin(
  */
 export async function regenerateRecoveryCode(pin: string): Promise<{ newRecoveryCode: string }> {
   const user = auth.currentUser;
-  const phone = user?.email?.split("@")[0];
+  const phone = phoneOfUser(user);
   if (!user || !phone) throw bahiError("bahi/not-signed-in", "Not signed in");
   if (!(await verifyAccountPin(pin))) throw bahiError("bahi/wrong-pin", "Wrong PIN");
   const rc = generateRecoveryCode();
@@ -469,9 +477,116 @@ export async function waitForAuthReady(): Promise<void> {
   }
 }
 
-/** The phone number (digits) of the signed-in account, if any. */
+/** The phone number (digits) of an account made with phone + PIN, if any. */
+export function phoneOfUser(user: Pick<User, "email"> | null | undefined): string | null {
+  const m = /^(\d{11})@bahi\.app$/.exec(user?.email ?? "");
+  return m ? m[1] : null;
+}
+
+/** The phone number (digits) of the signed-in account, if it was made with phone + PIN. */
 export function currentAccountPhone(): string | null {
-  return auth.currentUser?.email?.split("@")[0] ?? null;
+  return phoneOfUser(auth.currentUser);
+}
+
+// ── Google ────────────────────────────────────────────────────────────────────
+// "Continue with Google": free (Firebase Auth), nothing to remember, and the
+// Google account itself is the way back in on a new phone. Website: Firebase's
+// popup. Android app: Google blocks sign-in inside app web views, so the
+// phone's own account picker (Credential Manager, BahiAuth plugin) gives an
+// ID token that Firebase accepts. Same Firebase user either way.
+
+/**
+ * The project's Google "Web client" ID (public, not a secret). Android needs
+ * it to ask Google for a token Firebase accepts. Override with
+ * VITE_GOOGLE_WEB_CLIENT_ID when the project changes.
+ */
+export const GOOGLE_WEB_CLIENT_ID: string =
+  (import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID as string | undefined) ||
+  "186107264085-8qa476fvbd1u3int2gg6bleggd1hq87l.apps.googleusercontent.com";
+
+function googleProvider(): GoogleAuthProvider {
+  const p = new GoogleAuthProvider();
+  // Always show the account list, so a shop phone with two Google accounts
+  // never silently picks the wrong one.
+  p.setCustomParameters({ prompt: "select_account" });
+  return p;
+}
+
+/** Plugin errors into the same shape as Firebase's (code on the error). */
+function nativeGoogleError(err: unknown): Error {
+  const code = (err as { code?: string })?.code ?? "";
+  if (code === "cancelled") return bahiError("auth/popup-closed-by-user", "Cancelled");
+  if (code === "no_account") return bahiError("bahi/no-google-account", "No Google account on this phone");
+  if (code === "not_configured") return bahiError("bahi/google-not-set-up", "Google sign-in is not set up");
+  return bahiError("bahi/google-failed", (err as Error)?.message || "Google sign-in failed");
+}
+
+async function nativeGoogleCredential(): Promise<AuthCredential> {
+  try {
+    const r = await withSystemPrompt(() => BahiAuth.googleSignIn({ clientId: GOOGLE_WEB_CLIENT_ID }));
+    return GoogleAuthProvider.credential(r.idToken);
+  } catch (err) {
+    throw nativeGoogleError(err);
+  }
+}
+
+/** The Google email linked to this user, if any. */
+export function googleEmailOf(user: Pick<User, "providerData"> | null | undefined): string | null {
+  return user?.providerData.find((p) => p.providerId === "google.com")?.email ?? null;
+}
+
+/** What to show as "who is signed in": the Google email, else the phone number. */
+export function accountLabel(user: Pick<User, "email" | "providerData"> | null | undefined): string {
+  const g = googleEmailOf(user);
+  if (g) return g;
+  const phone = phoneOfUser(user);
+  if (phone) return formatPakistaniPhone(phone);
+  return user?.email ?? "";
+}
+
+/** Sign in (or make a new account) with Google. */
+export async function signInWithGoogle(): Promise<User> {
+  const cred = isNativeApp()
+    ? await signInWithCredential(auth, await nativeGoogleCredential())
+    : await withSystemPrompt(() => signInWithPopup(auth, googleProvider()));
+  void accountMaintenance();
+  return cred.user;
+}
+
+/**
+ * Add Google to the signed-in phone + PIN account. The account (and every
+ * record) stays the same; from now on either way signs in. Fails with
+ * auth/credential-already-in-use when that Google account already has its own
+ * Bahi account — nothing is merged or lost in that case.
+ */
+export async function linkGoogle(): Promise<User> {
+  const user = auth.currentUser;
+  if (!user) throw bahiError("bahi/not-signed-in", "Not signed in");
+  if (googleEmailOf(user)) return user;
+  const r = isNativeApp()
+    ? await linkWithCredential(user, await nativeGoogleCredential())
+    : await withSystemPrompt(() => linkWithPopup(user, googleProvider()));
+  await r.user.reload().catch(() => {});
+  return auth.currentUser ?? r.user;
+}
+
+/**
+ * Prove it is the owner by signing in to Google again (used when the app-lock
+ * PIN is forgotten). True only for the SAME account that owns this shop;
+ * false when another Google account was picked.
+ */
+export async function confirmWithGoogle(): Promise<boolean> {
+  const user = auth.currentUser;
+  if (!user || !googleEmailOf(user)) throw bahiError("bahi/not-signed-in", "Not signed in with Google");
+  try {
+    if (isNativeApp()) await reauthenticateWithCredential(user, await nativeGoogleCredential());
+    else await withSystemPrompt(() => reauthenticateWithPopup(user, googleProvider()));
+    return true;
+  } catch (err) {
+    const code = (err as { code?: string })?.code ?? "";
+    if (code === "auth/user-mismatch") return false;
+    throw err;
+  }
 }
 
 /**
@@ -530,6 +645,8 @@ export async function resetPinWithRecoveryCode(
 /** Sign out. Optionally removes phone from this device's account list. */
 export async function signOutAccount(phone?: string): Promise<void> {
   if (phone) removeLocalAccount(phone);
+  // Let the next Google sign-in show the account list again (Android).
+  if (isNativeApp()) await BahiAuth.googleSignOut().catch(() => {});
   await fbSignOut(auth);
 }
 

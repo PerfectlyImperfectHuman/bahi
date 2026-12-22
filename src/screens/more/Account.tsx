@@ -1,7 +1,9 @@
 /**
- * Account.tsx — connecting the shop to a cloud account (phone number + account
- * PIN), the one-time recovery code, PIN reset with that code, and the account
- * safety panel shown once signed in. All logic lives in authService; this file
+ * Account.tsx — connecting the shop to a cloud account. "Continue with Google"
+ * comes first (nothing to remember); phone number + account PIN with its
+ * one-time recovery code is the fallback for shops without a Google account.
+ * Also: PIN reset with the code, adding Google to a phone account, and the
+ * account safety panel shown once signed in. All logic lives in authService; this file
  * only walks the person through it in their language.
  */
 import { useEffect, useState } from "react";
@@ -9,10 +11,15 @@ import { toast } from "sonner";
 import { CheckCircle2, Copy, Eye, EyeOff, KeyRound, Phone, RefreshCw, RotateCcw, ShieldAlert, ShieldCheck, UserPlus } from "lucide-react";
 import type { User } from "firebase/auth";
 import {
+  accountLabel,
   accountPinLength,
   changeAccountPin,
   currentAccountPhone,
   formatPakistaniPhone,
+  getCurrentUser,
+  googleEmailOf,
+  linkGoogle,
+  signInWithGoogle,
   getRecoveryVersion,
   hasLocalAccount,
   isValidNewPin,
@@ -37,7 +44,7 @@ import { inputClass } from "@/ui/Field";
 
 type Tr = ReturnType<typeof useTr>;
 type LegacyInfo = { backedUpAt: string; shopName: string } | null;
-type Step = "phone" | "choose" | "signin" | "signup" | "code" | "reset" | "done";
+type Step = "start" | "phone" | "choose" | "signin" | "signup" | "code" | "reset" | "done";
 
 const errCode = (err: unknown) => (err as { code?: string })?.code ?? "";
 
@@ -52,7 +59,57 @@ function authError(err: unknown, tr: Tr): string {
   if (code === "bahi/wrong-rc") return tr("acc_err_code");
   if (code === "bahi/wrong-pin") return tr("sec_wrong_current");
   if (code === "bahi/bad-pin") return tr("acc_pin_len", { n: NEW_PIN_LENGTH });
+  if (code === "auth/credential-already-in-use" || code === "auth/account-exists-with-different-credential") return tr("google_err_taken");
+  if (code === "auth/popup-blocked") return tr("google_err_popup");
+  if (code === "auth/user-mismatch") return tr("google_err_wrong");
+  if (code === "bahi/no-google-account") return tr("google_err_none");
+  if (code === "bahi/google-failed" || code === "auth/internal-error") return tr("google_err_failed");
+  if (code === "auth/unauthorized-domain" || code === "auth/operation-not-allowed" || code === "bahi/google-not-set-up") return tr("google_err_setup");
   return tr("acc_err_generic", { code: code || "?" });
+}
+
+/** The person closed the Google window: not an error worth a message. */
+export const googleCancelled = (err: unknown) => ["auth/popup-closed-by-user", "auth/cancelled-popup-request", "auth/user-cancelled"].includes(errCode(err));
+
+/** Google's "G", as Google's sign-in button guidelines ask. */
+export function GoogleMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 48 48" aria-hidden className={className}>
+      <path
+        fill="#EA4335"
+        d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+      />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path
+        fill="#FBBC05"
+        d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+      />
+      <path
+        fill="#34A853"
+        d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+      />
+    </svg>
+  );
+}
+
+/** The white "Continue with Google" button. */
+export function GoogleButton({ label, loading, disabled, onClick }: { label: string; loading?: boolean; disabled?: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      className="flex h-14 w-full items-center justify-center gap-3 rounded-2xl border border-border bg-white px-4 text-base font-semibold text-[#1f1f1f] shadow-sm transition-colors hover:bg-[#f8f9fa] active:bg-[#f1f3f4] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 dark:border-[#8e918f]"
+    >
+      {loading ? (
+        <span className="h-5 w-5 animate-spin rounded-full border-2 border-[#1f1f1f]/20 border-t-[#1f1f1f]" />
+      ) : (
+        <GoogleMark className="h-5 w-5 shrink-0" />
+      )}
+      <span className="truncate">{label}</span>
+    </button>
+  );
 }
 
 /** A PIN box: digits only, hidden by default, with a show/hide eye. */
@@ -139,17 +196,9 @@ function CodeCard({ code, saved, onSaved, extra }: { code: string; saved: boolea
 
 // ── Connect sheet ────────────────────────────────────────────────────────────
 
-export function AccountSheet({
-  open,
-  onClose,
-  onSuccess,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onSuccess: (user: User, legacy: LegacyInfo) => void;
-}) {
+export function AccountSheet({ open, onClose, onSuccess }: { open: boolean; onClose: () => void; onSuccess: (user: User, legacy: LegacyInfo) => void }) {
   const tr = useTr();
-  const [step, setStep] = useState<Step>("phone");
+  const [step, setStep] = useState<Step>("start");
   const [phone, setPhone] = useState("");
   const [pin, setPin] = useState("");
   const [pin2, setPin2] = useState("");
@@ -162,7 +211,7 @@ export function AccountSheet({
 
   useEffect(() => {
     if (!open) return;
-    setStep("phone");
+    setStep("start");
     setPin("");
     setPin2("");
     setCode("");
@@ -182,8 +231,11 @@ export function AccountSheet({
     } catch (err) {
       if (err instanceof AccountMismatchError) {
         await signOutAccount().catch(() => {});
-        toast.error(tr("acc_err_mismatch"), { id: "account-mismatch", duration: 10_000 });
-        go("phone");
+        toast.error(tr("acc_err_mismatch"), {
+          id: "account-mismatch",
+          duration: 10_000,
+        });
+        go("start");
         return false;
       }
       // Offline and the like: sign-in worked, sync retries by itself.
@@ -193,10 +245,20 @@ export function AccountSheet({
 
   async function finish(u: User) {
     if (!(await link(u))) return;
+    setUser(u);
     const info = await getLegacyBackupInfo().catch(() => null);
     setStep("done");
     setTimeout(() => onSuccess(u, info), 900);
   }
+
+  const google = () =>
+    run(async () => {
+      try {
+        await finish(await signInWithGoogle());
+      } catch (err) {
+        if (!googleCancelled(err)) toast.error(authError(err, tr), { duration: 8000 });
+      }
+    });
 
   const next = () => {
     if (!phoneOk) return void toast.error(tr("acc_phone_bad"));
@@ -254,6 +316,7 @@ export function AccountSheet({
     });
 
   const title: Record<Step, string> = {
+    start: tr("acc_start_title"),
     phone: tr("acc_phone_title"),
     choose: tr("acc_choose_title"),
     signin: tr("acc_signin_title"),
@@ -264,6 +327,7 @@ export function AccountSheet({
   };
   const shownPhone = <bdi dir="ltr">{phone}</bdi>;
   const subtitle: Partial<Record<Step, React.ReactNode>> = {
+    start: tr("acc_start_body"),
     phone: tr("acc_phone_body"),
     choose: shownPhone,
     signin: shownPhone,
@@ -303,8 +367,27 @@ export function AccountSheet({
       title={title[step]}
       subtitle={subtitle[step]}
       footer={footer}
-      focusField={step !== "choose" && step !== "code"}
+      focusField={step !== "start" && step !== "choose" && step !== "code"}
     >
+      {step === "start" && (
+        <div className="space-y-3 pb-1">
+          <GoogleButton label={tr("google_continue")} loading={busy} onClick={google} />
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-success" />
+            {tr("google_no_remember")}
+          </p>
+          <div className="flex items-center gap-3 pt-2 text-xs text-muted-foreground" aria-hidden>
+            <span className="h-px flex-1 bg-border" />
+            {tr("acc_or")}
+            <span className="h-px flex-1 bg-border" />
+          </div>
+          <button type="button" disabled={busy} className={textLink} onClick={() => go("phone")}>
+            <Phone className="me-2 h-4 w-4" />
+            {tr("acc_use_phone")}
+          </button>
+        </div>
+      )}
+
       {step === "phone" && (
         <div className="space-y-4">
           <div className="relative">
@@ -328,6 +411,10 @@ export function AccountSheet({
             <ShieldCheck className="h-4 w-4 shrink-0 text-success" />
             {tr("acc_trust")}
           </p>
+          <button type="button" className={textLink} onClick={() => go("start")}>
+            <GoogleMark className="me-2 h-4 w-4" />
+            {tr("acc_use_google")}
+          </button>
         </div>
       )}
 
@@ -412,7 +499,9 @@ export function AccountSheet({
           <span className="grid h-16 w-16 place-items-center rounded-2xl bg-success/10 text-success">
             <CheckCircle2 className="h-8 w-8" />
           </span>
-          <p className="mt-3 font-semibold">{shownPhone}</p>
+          <p className="mt-3 max-w-full truncate font-semibold" dir="ltr">
+            {user ? accountLabel(user) : phone}
+          </p>
           <p className="mt-1 text-sm text-muted-foreground">{tr("acc_done_body")}</p>
         </div>
       )}
@@ -425,6 +514,9 @@ export function AccountSheet({
 export function AccountSafety() {
   const tr = useTr();
   const phone = currentAccountPhone();
+  // Read on every render: adding Google changes the same user object.
+  const gmail = googleEmailOf(getCurrentUser());
+  const [, bump] = useState(0);
   const [pinLen, setPinLen] = useState<number | null>(() => (phone ? accountPinLength(phone) : null));
   const [rcVersion, setRcVersion] = useState<number | null>(null);
   const [mode, setMode] = useState<null | "pin" | "code">(null);
@@ -447,7 +539,18 @@ export function AccountSafety() {
     };
   }, [newCode]);
 
-  if (!phone) return null;
+  if (!phone && !gmail) return null;
+
+  const addGoogle = () =>
+    run(async () => {
+      try {
+        await linkGoogle();
+        bump((n) => n + 1);
+        toast.success(tr("google_linked_ok"), { duration: 8000 });
+      } catch (err) {
+        if (!googleCancelled(err)) toast.error(authError(err, tr), { duration: 8000 });
+      }
+    });
 
   const close = () => {
     setMode(null);
@@ -480,7 +583,28 @@ export function AccountSafety() {
   return (
     <section className="space-y-3">
       <h2 className="px-1 text-sm font-semibold text-muted-foreground">{tr("sec_title")}</h2>
-      {(weakPin || oldCode) && (
+      {gmail ? (
+        <div className="flex gap-3 rounded-2xl border border-success/30 bg-success/5 p-4">
+          <GoogleMark className="mt-0.5 h-5 w-5 shrink-0" />
+          <div className="min-w-0">
+            <p className="font-semibold">{tr("google_linked_title")}</p>
+            <p className="truncate text-sm text-muted-foreground" dir="ltr">
+              {gmail}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">{tr("google_linked_body")}</p>
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4">
+          <p className="font-semibold">{tr("google_link_title")}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{tr("google_link_body")}</p>
+          <div className="mt-3">
+            <GoogleButton label={tr("google_link")} loading={busy && !mode} onClick={addGoogle} />
+          </div>
+        </div>
+      )}
+      {phone && gmail && <h3 className="px-1 pt-1 text-xs font-semibold text-muted-foreground">{tr("acc_phone_also")}</h3>}
+      {phone && !gmail && (weakPin || oldCode) && (
         <div className="flex gap-3 rounded-2xl border border-warning/40 bg-warning/10 p-4 text-sm">
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
           <div className="space-y-1">
@@ -489,14 +613,16 @@ export function AccountSafety() {
           </div>
         </div>
       )}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <Button variant="secondary" icon={<KeyRound className="h-4 w-4" />} onClick={() => setMode("pin")}>
-          {tr("sec_change_pin")}
-        </Button>
-        <Button variant="secondary" icon={<RefreshCw className="h-4 w-4" />} onClick={() => setMode("code")}>
-          {tr("sec_new_code")}
-        </Button>
-      </div>
+      {phone && (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <Button variant="secondary" icon={<KeyRound className="h-4 w-4" />} onClick={() => setMode("pin")}>
+            {tr("sec_change_pin")}
+          </Button>
+          <Button variant="secondary" icon={<RefreshCw className="h-4 w-4" />} onClick={() => setMode("code")}>
+            {tr("sec_new_code")}
+          </Button>
+        </div>
+      )}
 
       <Sheet
         open={!!mode}

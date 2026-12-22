@@ -20,6 +20,7 @@ import { Need } from "./shell/Need";
 import KhataHome from "./screens/khata/KhataHome";
 import PartyPage from "./screens/khata/PartyPage";
 import DayScreen from "./screens/day/DayScreen";
+import { systemPromptActive } from "@/lib/deviceUnlock";
 
 // Screens beyond Simple are loaded on demand so Simple phones start faster
 // (the scanner, charts and settings pages are not in the first download).
@@ -210,7 +211,9 @@ export default function App() {
       }
       const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
       hiddenAt = null;
-      if (away < RELOCK_AFTER_MS || !latest) return;
+      // Coming back from the phone's own lock screen or the Google account
+      // picker is not "being away".
+      if (away < RELOCK_AFTER_MS || !latest || systemPromptActive()) return;
       setSettings(latest);
       if (hasValidPin(latest)) setRelocked(true);
     };

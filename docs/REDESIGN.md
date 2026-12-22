@@ -738,6 +738,34 @@ Android debug APK builds.
   ABC item classes, shortage tracking, and a beep when a USB scanner is used
   while a sheet is open. Each is a feature of its own; listed for a next round.
 
+## Sign-in with nothing to remember (December 2026)
+
+All free. Details and console steps are in `docs/LOGIN_SETUP.md`.
+
+- **Continue with Google** is the main way to save the khata to the cloud.
+  On the website it uses Firebase's popup. In the Android app it uses Android's
+  own account sheet (Credential Manager, new native `BahiAuth` plugin), and the
+  Google ID token goes to Firebase. Phone number + PIN stays as a small link.
+- Phone + PIN accounts can **add Google** (same uid, same records).
+- **Fingerprint / phone lock** opens the app. It is native BiometricPrompt or
+  the phone's lock screen in the app, and WebAuthn with user verification on
+  the website. The PIN is the fallback. It is off in staff mode.
+- **Forgot the app PIN:** "Open with Google" unlocks at once for the same
+  Google account.
+- Fixed along the way:
+  - Turning the app lock on asked for the same PIN again straight away.
+  - Every place that read the phone number from the account's email is now
+    safe for Google accounts.
+  - The website's `Permissions-Policy` blocked the microphone, so voice entry
+    could not work on the website. It now allows it for Bahi itself.
+- Checked here: 19 unit tests; a browser run at 360 px with a virtual
+  fingerprint reader (turn on, open with it, wrong finger falls back to the
+  PIN, turn off); "Continue with Google" reaching Google's real sign-in page; the
+  APK builds with the plugin.
+- **Not checked here:** a full Google sign-in (it needs a real Google account),
+  and the Android sheet and fingerprint on a real phone. The Android sheet
+  also needs the SHA-1 step.
+
 ## Still to do
 
 - Unchecked here: the camera on a real phone (and a real medicine DataMatrix),
@@ -745,6 +773,9 @@ Android debug APK builds.
   price or price with paisa), real Bluetooth printers,
   Urdu speech on a real Android phone, FBR's sandbox with a real POS ID and
   token, two phones at two branches through the cloud.
+- Login on real devices: Continue with Google on the website and on the APK
+  (after adding the SHA-1), Add Google to a phone account, fingerprint unlock on
+  Android 7, 10 and 11+, and "Open with Google" on the forgot-PIN screen.
 
 ## Visual direction
 

@@ -4,7 +4,7 @@ import { hasFeature } from "@/lib/modeConfig";
 import { useBranchId, useBranchNames } from "@/hooks/useBranch";
 import { useEffect, useState } from "react";
 import { Switch } from "@/ui/Switch";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
@@ -19,6 +19,7 @@ import {
   Layers,
   LifeBuoy,
   Lock,
+  Fingerprint,
   LogOut,
   Moon,
   Printer,
@@ -46,7 +47,7 @@ import { useFeature, useMode } from "@/contexts/ModeContext";
 import { MODE_INFO, modeIncludes, type AppMode } from "@/lib/modeConfig";
 import { useSettings, useSyncStatus } from "@/hooks/useData";
 import { cn, daysAgo, endOfLocalDay, shareOnWhatsApp, todayLocal } from "@/lib/utils";
-import { signOutAccount, onAuthChange, getCurrentUser, formatPakistaniPhone } from "@/lib/authService";
+import { signOutAccount, onAuthChange, getCurrentUser, accountLabel, phoneOfUser } from "@/lib/authService";
 import { getLegacyBackupInfo, mergeLegacyCloudBackup } from "@/lib/cloudBackup";
 import { flushOutbox, retryStuckItems, waitForOutboxEmpty, stopSync, isFullySynced } from "@/lib/syncService";
 import { saveTextFile, isKept } from "@/lib/fileShare";
@@ -68,6 +69,7 @@ import { useActor } from "@/hooks/useActor";
 import { can } from "@/data/actor";
 import { PinNumpad, PinDots } from "@/screens/lock/PinLock";
 import type { Settings } from "@/types";
+import { deviceUnlockAvailable, deviceUnlockOn, turnOffDeviceUnlock, turnOnDeviceUnlock, unlockWithDevice } from "@/lib/deviceUnlock";
 
 export default function MoreRoutes() {
   return (
@@ -538,7 +540,12 @@ function AccountPage() {
   const [user, setUser] = useState<User | null>(getCurrentUser());
   const [legacy, setLegacy] = useState<{ backedUpAt: string; shopName: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [modal, setModal] = useState(false);
+  // From the first screen's "Sign in to get my khata back": open sign-in at once.
+  const [params, setParams] = useSearchParams();
+  const [modal, setModal] = useState(() => params.get("connect") === "1" && !getCurrentUser());
+  useEffect(() => {
+    if (params.has("connect")) setParams({}, { replace: true });
+  }, [params, setParams]);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
 
@@ -572,7 +579,7 @@ function AccountPage() {
         return;
       }
       await markExported();
-      const phone = user?.email?.replace("@bahi.app", "") ?? "";
+      const phone = phoneOfUser(user) ?? undefined;
       stopSync();
       await signOutAccount(phone);
       await clearDeviceData();
@@ -622,7 +629,7 @@ function AccountPage() {
             <Group>
               <Row
                 icon={<Icon tone="ok"><Cloud className="h-5 w-5" /></Icon>}
-                title={<span dir="ltr">{formatPakistaniPhone((user.email ?? "").replace("@bahi.app", ""))}</span>}
+                title={<bdi dir="ltr" className="block truncate">{accountLabel(user)}</bdi>}
                 subtitle={status}
               />
               {sync.stuck > 0 && <Row title={<span className="text-destructive">{tr("sync_stuck", { n: sync.stuck })}</span>} />}
@@ -722,8 +729,12 @@ function LockPage() {
   const [pair, setPair] = useState({ a: "", b: "" });
   const [verified, setVerified] = useState(false);
   const [verify, setVerify] = useState("");
+  const [deviceOn, setDeviceOn] = useState(() => deviceUnlockOn());
+  const [deviceCan, setDeviceCan] = useState<boolean | null>(null);
+  const [deviceBusy, setDeviceBusy] = useState(false);
   useEffect(() => {
     void initSettings().then(setS);
+    void deviceUnlockAvailable().then(setDeviceCan);
   }, []);
 
   useEffect(() => {
@@ -750,6 +761,27 @@ function LockPage() {
   const active = s.pinEnabled && /^\d{4}$/.test(s.pinCode);
   const unlocked = !active || verified;
 
+  const staffOnNow = !!s.staffMode;
+  async function toggleDevice() {
+    if (deviceBusy || !s) return;
+    if (deviceOn) {
+      turnOffDeviceUnlock();
+      setDeviceOn(false);
+      return;
+    }
+    setDeviceBusy(true);
+    try {
+      const r = await turnOnDeviceUnlock({ title: tr("lock_device_row"), subtitle: tr("unlock_prompt_sub"), shop: s.shopName || "Bahi" });
+      if (r === "ok") {
+        setDeviceOn(true);
+        toast.success(tr("lock_device_on"));
+      } else if (r === "unavailable") toast.error(tr("lock_device_none"), { duration: 8000 });
+      else if (r === "failed") toast.error(tr("lock_device_fail"));
+    } finally {
+      setDeviceBusy(false);
+    }
+  }
+
   async function toggle() {
     if (!s) return;
     const next = !s.pinEnabled;
@@ -758,7 +790,8 @@ function LockPage() {
     try {
       await updateSettings({ pinEnabled: next });
       setS({ ...s, pinEnabled: next });
-      if (!next) setVerified(false);
+      // Just turned on with the PIN set here: no need to type it again at once.
+      setVerified(next);
     } catch {
       toast.error(tr("error_generic"));
     }
@@ -783,11 +816,46 @@ function LockPage() {
               }}
               onBackspace={() => setVerify((v) => v.slice(0, -1))}
             />
+            {deviceOn && !staffOnNow && (
+              <Button
+                block
+                variant="secondary"
+                loading={deviceBusy}
+                icon={<Fingerprint className="h-5 w-5" />}
+                onClick={async () => {
+                  setDeviceBusy(true);
+                  try {
+                    const r = await unlockWithDevice({ title: tr("app_lock"), subtitle: tr("unlock_prompt_sub") });
+                    if (r === "ok") setVerified(true);
+                    else if (r === "failed") toast.error(tr("lock_device_fail"));
+                  } finally {
+                    setDeviceBusy(false);
+                  }
+                }}
+              >
+                {tr("unlock_device")}
+              </Button>
+            )}
           </div>
         ) : (
           <>
             <Group>
               <Row title={tr("lock_require")} subtitle={/^\d{4}$/.test(s.pinCode) ? undefined : tr("lock_require_hint")} right={<Switch on={s.pinEnabled} onChange={() => void toggle()} label={tr("lock_require")} />} />
+              {active && deviceCan !== null && (
+                <Row
+                  icon={<Icon><Fingerprint className="h-5 w-5" /></Icon>}
+                  title={<span className="whitespace-normal">{tr("lock_device_row")}</span>}
+                  subtitle={<span className="whitespace-normal">{staffOnNow ? tr("lock_device_staff") : !deviceCan ? tr("lock_device_none") : tr("lock_device_hint")}</span>}
+                  right={
+                    <Switch
+                      on={deviceOn && !staffOnNow}
+                      onChange={() => void toggleDevice()}
+                      label={tr("lock_device_row")}
+                      disabled={staffOnNow || deviceBusy || (!deviceCan && !deviceOn)}
+                    />
+                  }
+                />
+              )}
             </Group>
             <div className="rounded-2xl border border-border bg-card p-5">
               <p className="mb-1 text-sm font-medium text-muted-foreground">{tr("pin_create")}</p>

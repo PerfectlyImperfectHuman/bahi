@@ -421,7 +421,13 @@ smoke test served with the production CSP (no violations, no console errors).
    branches signed into one account; a staff PIN on a shared phone. Set
    `VITE_PUBLIC_URL` if balance links should use another domain than the one the
    app runs on.
-7. **Crash reporting:** the local error log exists; for fleet-wide visibility
+7. **Google sign-in on the Android app:** add the SHA-1 of every signing key
+   (debug, release, Play App Signing) to the Firebase Android app
+   `com.bahi.digitalkhata`. The steps are in `docs/LOGIN_SETUP.md`. Then test,
+   on real phones: Continue with Google; Add Google to a phone + PIN account;
+   fingerprint and phone-lock unlock (Android 7–9, 10, 11+); and "Open with
+   Google" on the forgot-PIN screen.
+8. **Crash reporting:** the local error log exists; for fleet-wide visibility
    add Crashlytics or Sentry without personal data.
 
 ### Should do (quality)

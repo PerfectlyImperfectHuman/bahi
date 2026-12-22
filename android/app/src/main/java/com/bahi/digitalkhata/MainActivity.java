@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
         // Our own plugins must be registered before the bridge starts.
         registerPlugin(BahiPrinterPlugin.class);
         registerPlugin(BahiSpeechPlugin.class);
+        registerPlugin(BahiAuthPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

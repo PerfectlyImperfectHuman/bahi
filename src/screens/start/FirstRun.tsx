@@ -199,7 +199,7 @@ export default function FirstRun({ onComplete }: { onComplete: () => void }) {
             <button
               type="button"
               disabled={saving}
-              onClick={() => void start("/more/account")}
+              onClick={() => void start("/more/account?connect=1")}
               className="flex h-11 w-full items-center gap-2 rounded-xl px-3 text-start text-sm font-medium text-primary hover:bg-muted/60"
             >
               <Cloud className="h-4 w-4 shrink-0" aria-hidden />
