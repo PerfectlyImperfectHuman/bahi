@@ -357,3 +357,28 @@ describe("report spreadsheets", () => {
     expect(e).toContain("2026-12-03,Bijli,Bank,300,Dec");
   });
 });
+
+describe("profit with old bills that had no purchase price", () => {
+  it("borrows today's purchase price, labelled as an estimate", async () => {
+    const { costFillFrom, itemStats } = await import("@/screens/reports/compute");
+    const r = { start: "2026-12-01", end: "2026-12-31" };
+    const tx = (items: { productId: string; qty: number; unitPrice: number; costPrice: number; pack?: string; perPack?: number }[]) =>
+      ({
+        id: Math.random().toString(36),
+        type: "sale",
+        amount: items.reduce((n, i) => n + i.qty * i.unitPrice, 0),
+        date: "2026-12-10T10:00:00.000Z",
+        description: "",
+        createdAt: "2026-12-10T10:00:00.000Z",
+        items: items.map((i) => ({ name: i.productId, ...i })),
+      }) as never;
+    const txns = [tx([{ productId: "tea", qty: 2, unitPrice: 100, costPrice: 0 }]), tx([{ productId: "tea", qty: 1, unitPrice: 1200, costPrice: 0, pack: "Carton", perPack: 12 }])];
+    const fill = costFillFrom([{ id: "tea", costPrice: 80 }]);
+    const t = totals(txns, [], r, fill);
+    expect(t.cogs).toBe(160 + 960);
+    expect(t.estimatedCost).toBe(1120);
+    expect(t.uncosted).toBe(0);
+    expect(totals(txns, [], r).uncosted).toBe(1400);
+    expect(itemStats(txns, r, fill)[0].belowCost).toBe(0);
+  });
+});

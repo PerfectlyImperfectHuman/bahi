@@ -172,6 +172,9 @@ function ProfitCard({ d }: { d: ReportData }) {
         {hasCost && <Line label={tr(c.profit >= 0 ? "rp_profit" : "rp_loss")} value={c.profit} sign="=" strong tone={c.profit >= 0 ? "got" : "gave"} />}
       </dl>
 
+      {hasCost && c.estimatedCost > 0 && (
+        <p className="mt-2 text-xs text-muted-foreground">{tr("rp_cost_estimated", { amount: formatCurrency(c.estimatedCost) })}</p>
+      )}
       {d.pace && <p className="mt-3 rounded-xl bg-muted/60 px-3 py-2 text-sm">{tr("rp_pace", { amount: formatCurrency(d.pace.projected) })}</p>}
 
       {(!hasCost || c.uncosted > 0) && c.revenue > 0 && (

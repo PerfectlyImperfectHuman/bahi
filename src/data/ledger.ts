@@ -2,7 +2,7 @@
  * ledger.ts — balances, profit and day summaries. PURE functions over records:
  * every page computes money the same way by calling these.
  */
-import type { DailySummary, Expense, Transaction, TransactionType } from "@/types";
+import type { DailySummary, Expense, Transaction, TransactionType, TxnItem } from "@/types";
 import { roundMoney, sumMoney, startOfLocalDay, endOfLocalDay, isWithin, todayLocal, addDaysLocal } from "@/lib/utils";
 import { db } from "./schema";
 import { withComputedStock, isLowStock } from "./inventory";
@@ -170,18 +170,33 @@ export async function getDailySummary(ymd: string): Promise<DailySummary> {
  * entry has no product lines (or some lines lack a cost price), meaning its
  * profit cannot be computed exactly.
  */
-export function profitOf(t: Transaction): { revenue: number; cost: number; known: boolean } {
+/**
+ * Revenue and cost of goods of one entry. A line sold before its item had a
+ * purchase price can borrow today's price through `fill` (an estimate): its
+ * part of the cost is returned as `estimated` so screens can say so.
+ */
+export function profitOf(
+  t: Transaction,
+  fill?: (i: TxnItem) => number,
+): { revenue: number; cost: number; known: boolean; estimated: number } {
+  const costOf = (i: TxnItem) => (i.costPrice > 0 ? i.costPrice : fill?.(i) ?? 0);
+  const est = (items: TxnItem[]) => sumMoney(items.filter((i) => !(i.costPrice > 0)).map((i) => costOf(i) * i.qty));
   // Goods brought back: the sale and its cost are undone (negative).
   if (t.type === "return") {
-    const cost = t.items?.length ? sumMoney(t.items.map((i) => i.costPrice * i.qty)) : 0;
+    const cost = t.items?.length ? sumMoney(t.items.map((i) => costOf(i) * i.qty)) : 0;
     // The tax in the refund goes back off the tax collected, not off the shop's income.
-    return { revenue: -roundMoney(t.amount - (t.tax ?? 0)), cost: -cost, known: !!t.items?.length && t.items.every((i) => i.costPrice > 0) };
+    return {
+      revenue: -roundMoney(t.amount - (t.tax ?? 0)),
+      cost: -cost,
+      known: !!t.items?.length && t.items.every((i) => costOf(i) > 0),
+      estimated: t.items?.length ? 0 - est(t.items) || 0 : 0,
+    };
   }
   // Old dues typed in when a customer was added were sold before Bahi.
-  if ((t.type !== "sale" && t.type !== "credit") || t.opening) return { revenue: 0, cost: 0, known: true };
+  if ((t.type !== "sale" && t.type !== "credit") || t.opening) return { revenue: 0, cost: 0, known: true, estimated: 0 };
   // Sales tax collected is owed to the government, not shop income.
   const revenue = roundMoney(t.amount - (t.tax ?? 0));
-  if (!t.items || t.items.length === 0) return { revenue, cost: 0, known: false };
-  const cost = sumMoney(t.items.map((i) => i.costPrice * i.qty));
-  return { revenue, cost, known: t.items.every((i) => i.costPrice > 0) };
+  if (!t.items || t.items.length === 0) return { revenue, cost: 0, known: false, estimated: 0 };
+  const cost = sumMoney(t.items.map((i) => costOf(i) * i.qty));
+  return { revenue, cost, known: t.items.every((i) => costOf(i) > 0), estimated: est(t.items) };
 }

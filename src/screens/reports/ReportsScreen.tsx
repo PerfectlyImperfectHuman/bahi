@@ -41,6 +41,7 @@ import {
   stockWorth,
   supplierTotals,
   topCustomers,
+  costFillFrom,
   totals,
   udharAges,
   type Period,
@@ -152,15 +153,17 @@ export default function ReportsScreen() {
     if (!txns || !expenses || !customers || !suppliers || !products || !dayCash) return null;
     const { cur, prev } = periodRanges(period, today, earliestDay(txns, expenses), custom);
     const days = daysBetween(cur.start, cur.end) + 1;
-    const c = totals(txns, expenses, cur);
-    const items = itemStats(txns, cur);
+    // Old bill lines without a purchase price borrow today's (shown as an estimate).
+    const fill = costFillFrom(products);
+    const c = totals(txns, expenses, cur, fill);
+    const items = itemStats(txns, cur, fill);
     const custNames = new Map(customers.map((x) => [x.id, x.name]));
     const prevKey = PREV_KEY[period];
     return {
       range: cur,
       prevName: prevKey ? tr(prevKey, { n: days }) : "",
       cur: c,
-      prev: prev ? totals(txns, expenses, prev) : null,
+      prev: prev ? totals(txns, expenses, prev, fill) : null,
       chart: salesBuckets(txns, cur),
       hours: salesByHour(txns, cur),
       weekdays: salesByWeekday(txns, cur),

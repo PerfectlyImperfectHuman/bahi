@@ -39,7 +39,7 @@ describe("returns", () => {
     expect(day.cashReturns).toBe(150);
     expect(day.returnCount).toBe(1);
     const ret = all.find((t) => t.type === "return")!;
-    expect(profitOf(ret)).toEqual({ revenue: -150, cost: -120, known: true });
+    expect(profitOf(ret)).toEqual({ revenue: -150, cost: -120, known: true, estimated: 0 });
     expect((await returnedQty("B-1")).get(p.id)).toBe(1);
   });
 

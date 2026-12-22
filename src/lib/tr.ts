@@ -1544,6 +1544,7 @@ const S = {
   cheque_covers: ["Cheque {amount} pending", "{amount} کا چیک باقی ہے"],
   risk_promise: ["Promised to pay on {date} and hasn't yet", "{date} کو دینے کا وعدہ تھا، ابھی تک نہیں دیے"],
   risk_old: ["Already owes {amount}, some of it for {n} days", "پہلے ہی {amount} باقی ہیں، کچھ {n} دن سے"],
+  rp_cost_estimated: ["Includes {amount} of cost taken from today's purchase prices, for old bills saved without one", "اس میں {amount} کی لاگت آج کی خرید قیمت سے لی گئی، پرانے بلوں کے لیے جن میں لاگت نہیں تھی"],
   galla_negative: ["More went out than came in. Set the opening cash if the galla had money.", "جتنا آیا اس سے زیادہ گیا۔ اگر گلّے میں پیسے تھے تو شروع کی رقم لکھیں۔"],
   adding_to_day: ["New entries go on {day}", "نئے اندراج {day} میں جائیں گے"],
   edit_expense: ["Edit expense", "خرچہ تبدیل کریں"],

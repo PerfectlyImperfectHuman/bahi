@@ -3,7 +3,7 @@
  * they can be tested without a database. Every range is a pair of local
  * calendar days (YYYY-MM-DD, both inclusive).
  */
-import type { DayCash, Expense, Product, Transaction } from "@/types";
+import type { DayCash, Expense, Product, Transaction, TxnItem } from "@/types";
 import { baseQty } from "@/data/inventory";
 import { profitOf } from "@/data/ledger";
 import { ageBucket, khataStats } from "@/data/khata";
@@ -101,6 +101,8 @@ export interface Totals {
   cogs: number;
   /** Sales without a cost price: their profit cannot be known. */
   uncosted: number;
+  /** Part of `cogs` taken from today's purchase prices (old lines had none). */
+  estimatedCost: number;
   expenses: number;
   /** costedRevenue − cogs − expenses. Only meaningful when costedRevenue > 0. */
   profit: number;
@@ -130,13 +132,27 @@ export function saleWay(t: Transaction): SaleWay {
   return t.method === "wallet" || t.method === "bank" || t.method === "cheque" ? t.method : "cash";
 }
 
-export function totals(txns: Transaction[], expenses: Expense[], r: Range): Totals {
+/**
+ * For a bill line saved without a purchase price: the item's purchase price
+ * today (per pack for a pack line), or 0. Profit then counts it as an estimate.
+ */
+export type CostFill = (i: TxnItem) => number;
+export function costFillFrom(products: { id: string; costPrice: number }[]): CostFill {
+  const cost = new Map(products.map((p) => [p.id, p.costPrice]));
+  return (i) => {
+    const c = cost.get(i.productId) ?? 0;
+    return c > 0 ? roundMoney(c * (i.pack && i.perPack ? i.perPack : 1)) : 0;
+  };
+}
+
+export function totals(txns: Transaction[], expenses: Expense[], r: Range, fill?: CostFill): Totals {
   const t = txns.filter((x) => inRange(x.date, r));
   // Returns count as negative sales, so revenue and profit are what was really sold.
   const sales = t.filter((x) => (x.type === "sale" || x.type === "credit" || x.type === "return") && !x.opening);
-  const p = sales.map((x) => ({ x, ...profitOf(x) }));
+  const p = sales.map((x) => ({ x, ...profitOf(x, fill) }));
   const revenue = sumMoney(p.map((s) => s.revenue));
   const costed = p.filter((s) => s.known);
+  const estimatedCost = sumMoney(costed.map((s) => s.estimated));
   const costedRevenue = sumMoney(costed.map((s) => s.revenue));
   const cogs = sumMoney(costed.map((s) => s.cost));
   const exp = sumMoney(expenses.filter((e) => inRange(e.date, r)).map((e) => e.amount));
@@ -151,6 +167,7 @@ export function totals(txns: Transaction[], expenses: Expense[], r: Range): Tota
     costedRevenue,
     cogs,
     uncosted: roundMoney(revenue - costedRevenue),
+    estimatedCost,
     expenses: exp,
     profit: roundMoney(costedRevenue - cogs - exp),
     udharGiven: sumType("credit"),
@@ -232,7 +249,7 @@ export interface ItemStat extends ItemRow {
  * grouped by name. Returns are taken off. Profit is only for lines with a
  * cost price.
  */
-export function itemStats(txns: Transaction[], r: Range): ItemStat[] {
+export function itemStats(txns: Transaction[], r: Range, fill?: CostFill): ItemStat[] {
   const map = new Map<string, ItemStat>();
   for (const t of txns) {
     if ((t.type !== "sale" && t.type !== "credit" && t.type !== "return") || !t.items?.length || !inRange(t.date, r)) continue;
@@ -254,12 +271,14 @@ export function itemStats(txns: Transaction[], r: Range): ItemStat[] {
       const line = sign * roundMoney(i.qty * i.unitPrice);
       row.qty = Math.round((row.qty + sign * baseQty(i)) * 1000) / 1000;
       row.revenue = roundMoney(row.revenue + line);
-      if (i.costPrice > 0) {
-        const cost = sign * roundMoney(i.qty * i.costPrice);
+      const unitCost = i.costPrice > 0 ? i.costPrice : fill?.(i) ?? 0;
+      if (unitCost > 0) {
+        const cost = sign * roundMoney(i.qty * unitCost);
         row.profit = roundMoney((row.profit ?? 0) + line - cost);
         row.costedRevenue = roundMoney(row.costedRevenue + line);
         row.cost = roundMoney(row.cost + cost);
-        if (sign > 0 && i.unitPrice < i.costPrice) row.belowCost = roundMoney(row.belowCost + i.qty * (i.costPrice - i.unitPrice));
+        // "Sold below cost" only from the price saved on the bill, never an estimate.
+        if (sign > 0 && i.costPrice > 0 && i.unitPrice < i.costPrice) row.belowCost = roundMoney(row.belowCost + i.qty * (i.costPrice - i.unitPrice));
       }
       map.set(key, row);
     }
