@@ -38,6 +38,7 @@ import { logError } from "./errorLog";
 import { getSyncStatus, setSyncStatus } from "./syncStatus";
 export { SYNC_PROTOCOL } from "./appVersion";
 import { firestore } from "./firebase";
+import { stopShopProfile, syncShopProfile, watchShopProfile } from "./shopProfile";
 import {
   db,
   SYNC_TABLES,
@@ -541,6 +542,9 @@ async function doStartSync(user: User): Promise<void> {
     await linkDevice(user.uid);
     if (gateClosed()) return; // gate closed meanwhile
     currentUid = user.uid;
+    // The shop's name and details, shared by its phones (best-effort, never blocks sync).
+    watchShopProfile(user.uid);
+    void syncShopProfile(user.uid);
     await startListeners(user.uid);
     if (gateClosed()) {
       currentUid = null;
@@ -557,6 +561,7 @@ async function doStartSync(user: User): Promise<void> {
 }
 
 export function stopSync(): void {
+  stopShopProfile();
   configUnsub?.();
   configUnsub = null;
   gatedUser = null;

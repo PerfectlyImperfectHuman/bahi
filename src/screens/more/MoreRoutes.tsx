@@ -20,6 +20,7 @@ import {
   LifeBuoy,
   Lock,
   Fingerprint,
+  KeyRound,
   LogOut,
   Moon,
   Printer,
@@ -58,7 +59,7 @@ import { Button } from "@/ui/Button";
 import { Segmented } from "@/ui/Segmented";
 import { inputClass } from "@/ui/Field";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { AccountSheet, AccountSafety } from "./Account";
+import { AccountSheet, AccountSafety, OtherPhones } from "./Account";
 import { BackupPage, BinPage } from "./DataPages";
 import { StaffPage } from "./StaffPage";
 import { FbrPage } from "./FbrPage";
@@ -222,7 +223,7 @@ function MoreHub() {
             subtitle={`${tr("last_backup")}: ${ago(settings?.lastExportAt, tr)}`}
             chevron
           />
-          <Row to="/more/lock" icon={<Icon><Lock className="h-5 w-5" /></Icon>} title={tr("app_lock")} subtitle={settings?.pinEnabled ? tr("on") : tr("off")} chevron />
+          <Row to="/more/lock" icon={<Icon><Lock className="h-5 w-5" /></Icon>} title={tr("app_lock")} subtitle={settings?.pinEnabled || deviceUnlockOn() ? tr("on") : tr("off")} chevron />
           <Row to="/more/bin" icon={<Icon><Trash2 className="h-5 w-5" /></Icon>} title={tr("recycle_bin")} subtitle={tr("recycle_bin_sub")} chevron />
         </Group>
         )}
@@ -536,6 +537,7 @@ function LevelPage() {
 function AccountPage() {
   const tr = useTr();
   const { lang } = useLanguage();
+  const { mode } = useMode();
   const sync = useSyncStatus();
   const [user, setUser] = useState<User | null>(getCurrentUser());
   const [legacy, setLegacy] = useState<{ backedUpAt: string; shopName: string } | null>(null);
@@ -656,6 +658,7 @@ function AccountPage() {
               </Button>
             </div>
             <AccountSafety />
+            <OtherPhones pro={mode === "pro"} />
             {legacy && (
               <div className="flex items-center gap-3 rounded-2xl bg-muted/60 p-4 text-sm">
                 <p className="flex-1">{tr("legacy_found")}</p>
@@ -732,6 +735,7 @@ function LockPage() {
   const [deviceOn, setDeviceOn] = useState(() => deviceUnlockOn());
   const [deviceCan, setDeviceCan] = useState<boolean | null>(null);
   const [deviceBusy, setDeviceBusy] = useState(false);
+  const [showPinPad, setShowPinPad] = useState(false);
   useEffect(() => {
     void initSettings().then(setS);
     void deviceUnlockAvailable().then(setDeviceCan);
@@ -759,7 +763,8 @@ function LockPage() {
 
   if (!s) return <TopBar title={tr("app_lock")} back="/more" />;
   const active = s.pinEnabled && /^\d{4}$/.test(s.pinCode);
-  const unlocked = !active || verified;
+  // Locked by the PIN, the phone's own lock, or both: changing it needs one of them.
+  const unlocked = !(active || deviceOn) || verified;
 
   const staffOnNow = !!s.staffMode;
   async function toggleDevice() {
@@ -774,6 +779,7 @@ function LockPage() {
       const r = await turnOnDeviceUnlock({ title: tr("lock_device_row"), subtitle: tr("unlock_prompt_sub"), shop: s.shopName || "Bahi" });
       if (r === "ok") {
         setDeviceOn(true);
+        setVerified(true);
         toast.success(tr("lock_device_on"));
       } else if (r === "unavailable") toast.error(tr("lock_device_none"), { duration: 8000 });
       else if (r === "failed") toast.error(tr("lock_device_fail"));
@@ -804,18 +810,22 @@ function LockPage() {
         <p className="text-sm text-muted-foreground">{tr("lock_page_body")}</p>
         {!unlocked ? (
           <div className="space-y-4 rounded-2xl border border-border bg-card p-5">
-            <p className="text-center text-sm text-muted-foreground">{tr("lock_verify_first")}</p>
-            <PinDots filled={verify.length} />
-            <PinNumpad
-              onDigit={(d) => {
-                const next = (verify + d).slice(0, 4);
-                if (next.length < 4) return setVerify(next);
-                setVerify("");
-                if (next === s.pinCode) setVerified(true);
-                else toast.error(tr("pin_wrong"));
-              }}
-              onBackspace={() => setVerify((v) => v.slice(0, -1))}
-            />
+            <p className="text-center text-sm text-muted-foreground">{tr(active ? "lock_verify_first" : "lock_verify_phone")}</p>
+            {active && (
+              <>
+                <PinDots filled={verify.length} />
+                <PinNumpad
+                  onDigit={(d) => {
+                    const next = (verify + d).slice(0, 4);
+                    if (next.length < 4) return setVerify(next);
+                    setVerify("");
+                    if (next === s.pinCode) setVerified(true);
+                    else toast.error(tr("pin_wrong"));
+                  }}
+                  onBackspace={() => setVerify((v) => v.slice(0, -1))}
+                />
+              </>
+            )}
             {deviceOn && !staffOnNow && (
               <Button
                 block
@@ -839,13 +849,16 @@ function LockPage() {
           </div>
         ) : (
           <>
-            <Group>
-              <Row title={tr("lock_require")} subtitle={/^\d{4}$/.test(s.pinCode) ? undefined : tr("lock_require_hint")} right={<Switch on={s.pinEnabled} onChange={() => void toggle()} label={tr("lock_require")} />} />
-              {active && deviceCan !== null && (
+            {deviceCan !== null && (
+              <Group>
                 <Row
                   icon={<Icon><Fingerprint className="h-5 w-5" /></Icon>}
                   title={<span className="whitespace-normal">{tr("lock_device_row")}</span>}
-                  subtitle={<span className="whitespace-normal">{staffOnNow ? tr("lock_device_staff") : !deviceCan ? tr("lock_device_none") : tr("lock_device_hint")}</span>}
+                  subtitle={
+                    <span className="whitespace-normal">
+                      {staffOnNow ? tr("lock_device_staff") : !deviceCan && !deviceOn ? tr("lock_device_none") : tr(active ? "lock_device_hint" : "lock_device_hint2")}
+                    </span>
+                  }
                   right={
                     <Switch
                       on={deviceOn && !staffOnNow}
@@ -855,8 +868,16 @@ function LockPage() {
                     />
                   }
                 />
-              )}
+              </Group>
+            )}
+            <Group title={tr("lock_pin_group")}>
+              <Row
+                title={tr("lock_require")}
+                subtitle={<span className="whitespace-normal">{/^\d{4}$/.test(s.pinCode) ? tr("lock_pin_why") : tr("lock_require_hint")}</span>}
+                right={<Switch on={s.pinEnabled} onChange={() => void toggle()} label={tr("lock_require")} />}
+              />
             </Group>
+            {/^\d{4}$/.test(s.pinCode) || showPinPad ? (
             <div className="rounded-2xl border border-border bg-card p-5">
               <p className="mb-1 text-sm font-medium text-muted-foreground">{tr("pin_create")}</p>
               <PinDots filled={pair.a.length} />
@@ -868,6 +889,11 @@ function LockPage() {
                 onBackspace={() => setPair(({ a, b }) => (b.length ? { a, b: b.slice(0, -1) } : { a: a.slice(0, -1), b }))}
               />
             </div>
+            ) : (
+              <Button variant="secondary" block icon={<KeyRound className="h-4 w-4" />} onClick={() => setShowPinPad(true)}>
+                {tr("lock_set_pin")}
+              </Button>
+            )}
           </>
         )}
       </div>

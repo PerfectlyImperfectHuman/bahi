@@ -46,6 +46,26 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ── Shop profile: the shop's name and details, shared by its phones ─────
+    // Only the owner. Same fields and limits as a backup file's shop details.
+    match /shops/{uid}/profile/main {
+      function optStr(d, k, n) { return !(k in d) || (d[k] is string && d[k].size() <= n); }
+      function validProfile() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['shopName', 'ownerName', 'phone', 'address', 'shopType', 'paymentInfo',
+                                 'receiptFooter', 'currency', 'at', 'v'])
+          && d.v == 1
+          && d.at is string && d.at.size() <= 40
+          && optStr(d, 'shopName', 120) && optStr(d, 'ownerName', 120) && optStr(d, 'phone', 40)
+          && optStr(d, 'address', 300) && optStr(d, 'paymentInfo', 300) && optStr(d, 'receiptFooter', 300)
+          && optStr(d, 'currency', 10)
+          && (!('shopType' in d) || d.shopType in ['', 'simple', 'advanced', 'pro', 'kiryana']);
+      }
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validProfile();
+      allow delete: if false;
+    }
+
     // ── PIN recovery ────────────────────────────────────────────────────────
     // Must be readable WITHOUT sign-in (the user forgot their PIN). It only
     // holds the account password encrypted with the recovery code

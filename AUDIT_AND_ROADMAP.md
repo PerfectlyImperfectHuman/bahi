@@ -427,6 +427,11 @@ smoke test served with the production CSP (no violations, no console errors).
    on real phones: Continue with Google; Add Google to a phone + PIN account;
    fingerprint and phone-lock unlock (Android 7–9, 10, 11+); and "Open with
    Google" on the forgot-PIN screen.
+   Also: the new first-run steps; fingerprint as the only lock (no Bahi PIN);
+   and two phones on one shop: phone 2 signs in with the number + PIN the owner
+   set in More → Account, then gets the shop's name and level. **Deploy the
+   rules again** after this version is live (the shop-details rule is new):
+   `npx firebase-tools deploy --only firestore:rules --project bahi---digital-khata`.
 8. **Crash reporting:** the local error log exists; for fleet-wide visibility
    add Crashlytics or Sentry without personal data.
 

@@ -20,7 +20,7 @@ import { Need } from "./shell/Need";
 import KhataHome from "./screens/khata/KhataHome";
 import PartyPage from "./screens/khata/PartyPage";
 import DayScreen from "./screens/day/DayScreen";
-import { systemPromptActive } from "@/lib/deviceUnlock";
+import { deviceUnlockOn, systemPromptActive } from "@/lib/deviceUnlock";
 
 // Screens beyond Simple are loaded on demand so Simple phones start faster
 // (the scanner, charts and settings pages are not in the first download).
@@ -68,6 +68,9 @@ type BootPhase = "splash" | "first_run" | "pin" | "main" | "boot_error";
 const RELOCK_AFTER_MS = 60_000;
 
 const hasValidPin = (s: Settings | null) => !!s && s.pinEnabled && /^\d{4}$/.test(s.pinCode);
+/** Locked when opened: a Bahi PIN, or this phone's own fingerprint / screen lock (set per phone). */
+const lockOn = (s: Settings | null) => hasValidPin(s) || (!!s && deviceUnlockOn());
+const pinOf = (s: Settings) => (hasValidPin(s) ? s.pinCode : "");
 /** Pro staff mode on this phone: the lock screen also takes staff PINs. Needs the owner's PIN lock. */
 const staffOn = (s: Settings | null) => !!s && !!s.staffMode && normaliseMode(s.shopType) === "pro" && hasValidPin(s);
 
@@ -101,7 +104,7 @@ export default function App() {
     initSettings()
       .then((s) => {
         setSettings(s);
-        setPhase(!s.shopType ? "first_run" : hasValidPin(s) ? "pin" : "main");
+        setPhase(!s.shopType ? "first_run" : lockOn(s) ? "pin" : "main");
       })
       .catch((err) => {
         console.error("[boot] settings failed", err);
@@ -215,7 +218,7 @@ export default function App() {
       // picker is not "being away".
       if (away < RELOCK_AFTER_MS || !latest || systemPromptActive()) return;
       setSettings(latest);
-      if (hasValidPin(latest)) setRelocked(true);
+      if (lockOn(latest)) setRelocked(true);
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
@@ -226,7 +229,7 @@ export default function App() {
     const lock = () => {
       void initSettings().then((s) => {
         setSettings(s);
-        if (hasValidPin(s)) setRelocked(true);
+        if (lockOn(s)) setRelocked(true);
       });
     };
     window.addEventListener("bahi:lock", lock);
@@ -236,7 +239,9 @@ export default function App() {
   const handleFirstRunComplete = () => {
     initSettings().then((s) => {
       setSettings(s);
-      setPhase(hasValidPin(s) ? "pin" : "main");
+      // The person setting the shop up is holding the phone: no need to unlock
+      // straight after turning the lock on.
+      setPhase("main");
     });
   };
 
@@ -321,9 +326,9 @@ export default function App() {
             <BrowserRouter key="first-run">
               <FirstRun onComplete={handleFirstRunComplete} />
             </BrowserRouter>
-          ) : phase === "pin" && settings && hasValidPin(settings) ? (
+          ) : phase === "pin" && settings && lockOn(settings) ? (
             <PinLock
-              expectedPin={settings.pinCode}
+              expectedPin={pinOf(settings)}
               onSuccess={handlePinSuccess}
               staffMode={staffOn(settings)}
             />
@@ -361,9 +366,9 @@ export default function App() {
               </Suspense>
             </BrowserRouter>
           )}
-          {relocked && phase === "main" && settings && hasValidPin(settings) && (
+          {relocked && phase === "main" && settings && lockOn(settings) && (
             <div className="fixed inset-0 z-[1000] overflow-y-auto bg-background">
-              <PinLock expectedPin={settings.pinCode} onSuccess={() => setRelocked(false)} staffMode={staffOn(settings)} />
+              <PinLock expectedPin={pinOf(settings)} onSuccess={() => setRelocked(false)} staffMode={staffOn(settings)} />
             </div>
           )}
         </ModeProvider>

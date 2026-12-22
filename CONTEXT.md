@@ -114,6 +114,16 @@ Never read the phone number from `user.email` directly. Use
 
 **Fingerprint / phone lock** is in `src/lib/deviceUnlock.ts`. It is free of
 Firebase and is set per phone in localStorage. See `docs/LOGIN_SETUP.md`.
+The app lock is on when there is a Bahi PIN **or** the phone lock is on
+(`lockOn` in App.tsx); with no PIN, PinLock shows only the fingerprint.
+
+**Shop details in the account** (`src/lib/shopProfile.ts`): settings are NOT
+synced, except `PROFILE_KEYS` (`src/data/settings.ts`: name, owner, phone,
+address, shopType, payment info, footer, currency), which live at
+`shops/{uid}/profile/main`. `updateSettings` stamps `profileAt` when one of
+them changes. A phone joining an account takes the account's copy first.
+A Google account can get a phone + PIN second way in (`addPhoneSignIn`) for
+another person's phone.
 
 **`src/lib/syncService.ts`** is the Firestore sync engine:
 - It flushes the outbox to Firestore.

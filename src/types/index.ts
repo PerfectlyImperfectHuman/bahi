@@ -280,6 +280,8 @@ export interface Settings {
    * account). Added to payment reminders and receipts.
    */
   paymentInfo?: string;
+  /** ISO time the shop's shared details (PROFILE_KEYS) last changed on this phone or came from the cloud. */
+  profileAt?: string;
   /** ISO time a "forgot app-lock PIN" reset was requested (see LOCK_RESET_DELAY_MS). */
   lockResetRequestedAt?: string;
   /**

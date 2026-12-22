@@ -1,6 +1,6 @@
 import { initializeApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
-import { initializeFirestore } from "firebase/firestore";
+import { connectAuthEmulator, getAuth } from "firebase/auth";
+import { connectFirestoreEmulator, initializeFirestore } from "firebase/firestore";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
 
 // These keys are safe to be public — security is enforced by Firestore Rules
@@ -8,7 +8,8 @@ import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-ch
 const firebaseConfig = {
   apiKey: "AIzaSyC_ZdQwxBp8suZWwvoZW62pftFTzhPLunU",
   authDomain: "bahi---digital-khata.firebaseapp.com",
-  projectId: "bahi---digital-khata",
+  // The local emulators (testing only, see the end of this file) use a demo project.
+  projectId: import.meta.env.VITE_FIREBASE_EMULATORS === "1" ? "demo-bahi" : "bahi---digital-khata",
   storageBucket: "bahi---digital-khata.firebasestorage.app",
   messagingSenderId: "186107264085",
   appId: "1:186107264085:web:107879ea6cb3bae6f0e8dc",
@@ -43,3 +44,11 @@ export const auth = getAuth(app);
 export const firestore = initializeFirestore(app, {
   ignoreUndefinedProperties: true,
 });
+
+// Local testing only: `VITE_FIREBASE_EMULATORS=1 npm run build` talks to the
+// Firebase emulators on this computer instead of the real project (see
+// src/test/emulator.test.ts). Never set for a real build.
+if (import.meta.env.VITE_FIREBASE_EMULATORS === "1") {
+  connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+  connectFirestoreEmulator(firestore, "127.0.0.1", 8085);
+}

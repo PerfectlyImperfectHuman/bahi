@@ -795,3 +795,27 @@ then the list; the sticky primary button sits above the bottom bar.
 
 FORM: an Operate-mode product surface on the existing visual base. Motion only
 for state: sheets slide up in ~200 ms, the saved entry highlights once.
+
+## Setup in one screen, and two phones (December 2026)
+
+Details in `docs/LOGIN_SETUP.md`.
+
+- **First open** asks only the shop's name. The kind of shop is optional chips
+  that pick the level; "Bahi will start as Simple. Change" folds the level
+  cards away. Then "Keep your khata safe" (Google / phone number / Later),
+  then "Lock Bahi with your fingerprint?" (only if the phone has a lock). The
+  phone-number field left the first screen (it is in Shop details). On small
+  phones the Next button stays on screen.
+- **Used Bahi on another phone?** signs in first and brings the shop's name
+  and level back from the account, so nothing is typed twice.
+- **The phone's lock can be the only lock.** No Bahi PIN is needed for
+  fingerprint/phone-lock unlocking. The Bahi PIN is optional, and its pad is
+  hidden behind "Set a Bahi PIN". "App lock (PIN)" is now "App lock". "Forgot
+  PIN?" is now "Can't open?".
+- **Two people**: each on their own phone, the same account, each with their
+  own fingerprint. The owner can give the other phone a number + PIN without
+  sharing their Google account. Account page card: "Using Bahi on another
+  phone too?".
+- **Shop details travel with the account** (`shopProfile.ts`), with a guard
+  so a new phone can never overwrite the shop's name or level.
+

@@ -301,6 +301,10 @@ async function getUidByPhone(phone: string): Promise<string | null> {
 /** Remove the legacy fast hash of the recovery code and the plain phone (best-effort). */
 async function dropLegacyRcHash(uid: string): Promise<void> {
   try {
+    // Only when there is something old to remove (Google accounts have no record).
+    const snap = await getDoc(doc(firestore, "shops", uid, "private", "recovery"));
+    const d = snap.exists() ? snap.data() : null;
+    if (!d || !("rcHash" in d || "phone" in d)) return;
     await updateDoc(doc(firestore, "shops", uid, "private", "recovery"), {
       rcHash: deleteField(),
       phone: deleteField(),
@@ -568,6 +572,48 @@ export async function linkGoogle(): Promise<User> {
     : await withSystemPrompt(() => linkWithPopup(user, googleProvider()));
   await r.user.reload().catch(() => {});
   return auth.currentUser ?? r.user;
+}
+
+/**
+ * Let another phone sign in to this Google account WITHOUT the owner's Google
+ * password: give the account a phone number + PIN as a second way in. Same
+ * account, same khata. Used when two people run the shop from their own
+ * phones. No recovery code: Google is the way back in if the PIN is lost
+ * (setPhonePinWithGoogle).
+ */
+export async function addPhoneSignIn(phone: string, pin: string): Promise<User> {
+  const user = auth.currentUser;
+  if (!user || !googleEmailOf(user)) throw bahiError("bahi/not-signed-in", "Not signed in with Google");
+  if (phoneOfUser(user)) return user;
+  if (normalisePhone(phone).length !== 11) throw bahiError("bahi/bad-phone", "Invalid phone");
+  if (!isValidNewPin(pin)) throw bahiError("bahi/bad-pin", `PIN must be ${NEW_PIN_LENGTH} digits`);
+  const cred = EmailAuthProvider.credential(phoneToEmail(phone), await deriveFirebasePassword(pin, phone));
+  try {
+    await linkWithCredential(user, cred);
+  } catch (err) {
+    if ((err as { code?: string })?.code !== "auth/requires-recent-login") throw err;
+    // Signed in long ago: one more Google tap, then try again.
+    if (!(await confirmWithGoogle())) throw bahiError("auth/user-mismatch", "Another Google account");
+    await linkWithCredential(user, cred);
+  }
+  addLocalAccount(phone);
+  rememberPinLength(phone, pin.length);
+  await user.reload().catch(() => {});
+  return auth.currentUser ?? user;
+}
+
+/**
+ * Forgot the phone sign-in PIN of an account that also has Google: sign in
+ * to Google again, then set a new PIN. The other phones use the new PIN.
+ */
+export async function setPhonePinWithGoogle(newPin: string): Promise<void> {
+  const user = auth.currentUser;
+  const phone = phoneOfUser(user);
+  if (!user || !phone || !googleEmailOf(user)) throw bahiError("bahi/not-signed-in", "Not signed in with Google");
+  if (!isValidNewPin(newPin)) throw bahiError("bahi/bad-pin", `PIN must be ${NEW_PIN_LENGTH} digits`);
+  if (!(await confirmWithGoogle())) throw bahiError("auth/user-mismatch", "Another Google account");
+  await updatePassword(user, await deriveFirebasePassword(newPin, phone));
+  rememberPinLength(phone, newPin.length);
 }
 
 /**

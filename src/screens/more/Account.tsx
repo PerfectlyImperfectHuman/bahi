@@ -19,6 +19,8 @@ import {
   getCurrentUser,
   googleEmailOf,
   linkGoogle,
+  addPhoneSignIn,
+  setPhonePinWithGoogle,
   signInWithGoogle,
   getRecoveryVersion,
   hasLocalAccount,
@@ -41,6 +43,7 @@ import { cn } from "@/lib/utils";
 import { Sheet } from "@/ui/Sheet";
 import { Button } from "@/ui/Button";
 import { inputClass } from "@/ui/Field";
+import { GoogleButton, GoogleMark } from "@/ui/GoogleButton";
 
 type Tr = ReturnType<typeof useTr>;
 type LegacyInfo = { backedUpAt: string; shopName: string } | null;
@@ -49,13 +52,16 @@ type Step = "start" | "phone" | "choose" | "signin" | "signup" | "code" | "reset
 const errCode = (err: unknown) => (err as { code?: string })?.code ?? "";
 
 /** A readable message for an auth error, in the person's language. */
+export function authErrorText(err: unknown, tr: Tr): string {
+  return authError(err, tr);
+}
 function authError(err: unknown, tr: Tr): string {
   const code = errCode(err);
   if (code === "auth/invalid-credential" || code === "auth/wrong-password") return tr("pin_wrong");
   if (code === "auth/too-many-requests") return tr("acc_err_many");
   if (code === "auth/network-request-failed") return tr("acc_err_net");
   if (code === "auth/email-already-in-use") return tr("acc_err_taken");
-  if (code === "bahi/no-account") return tr("acc_err_noacc");
+  if (code === "bahi/no-account" || code === "bahi/no-recovery") return tr("acc_err_noacc");
   if (code === "bahi/wrong-rc") return tr("acc_err_code");
   if (code === "bahi/wrong-pin") return tr("sec_wrong_current");
   if (code === "bahi/bad-pin") return tr("acc_pin_len", { n: NEW_PIN_LENGTH });
@@ -70,47 +76,6 @@ function authError(err: unknown, tr: Tr): string {
 
 /** The person closed the Google window: not an error worth a message. */
 export const googleCancelled = (err: unknown) => ["auth/popup-closed-by-user", "auth/cancelled-popup-request", "auth/user-cancelled"].includes(errCode(err));
-
-/** Google's "G", as Google's sign-in button guidelines ask. */
-export function GoogleMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 48 48" aria-hidden className={className}>
-      <path
-        fill="#EA4335"
-        d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
-      />
-      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-      <path
-        fill="#FBBC05"
-        d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
-      />
-      <path
-        fill="#34A853"
-        d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
-      />
-    </svg>
-  );
-}
-
-/** The white "Continue with Google" button. */
-export function GoogleButton({ label, loading, disabled, onClick }: { label: string; loading?: boolean; disabled?: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled || loading}
-      aria-busy={loading || undefined}
-      className="flex h-14 w-full items-center justify-center gap-3 rounded-2xl border border-border bg-white px-4 text-base font-semibold text-[#1f1f1f] shadow-sm transition-colors hover:bg-[#f8f9fa] active:bg-[#f1f3f4] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 dark:border-[#8e918f]"
-    >
-      {loading ? (
-        <span className="h-5 w-5 animate-spin rounded-full border-2 border-[#1f1f1f]/20 border-t-[#1f1f1f]" />
-      ) : (
-        <GoogleMark className="h-5 w-5 shrink-0" />
-      )}
-      <span className="truncate">{label}</span>
-    </button>
-  );
-}
 
 /** A PIN box: digits only, hidden by default, with a show/hide eye. */
 function PinField({
@@ -196,9 +161,23 @@ function CodeCard({ code, saved, onSaved, extra }: { code: string; saved: boolea
 
 // ── Connect sheet ────────────────────────────────────────────────────────────
 
-export function AccountSheet({ open, onClose, onSuccess }: { open: boolean; onClose: () => void; onSuccess: (user: User, legacy: LegacyInfo) => void }) {
+export function AccountSheet({
+  open,
+  onClose,
+  onSuccess,
+  initialStep = "start",
+  existing = false,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSuccess: (user: User, legacy: LegacyInfo) => void;
+  /** "phone" opens straight at the phone number (when Google is offered next to it already). */
+  initialStep?: "start" | "phone";
+  /** Getting a khata back: the account already exists, so skip "new or existing?". */
+  existing?: boolean;
+}) {
   const tr = useTr();
-  const [step, setStep] = useState<Step>("start");
+  const [step, setStep] = useState<Step>(initialStep);
   const [phone, setPhone] = useState("");
   const [pin, setPin] = useState("");
   const [pin2, setPin2] = useState("");
@@ -211,11 +190,11 @@ export function AccountSheet({ open, onClose, onSuccess }: { open: boolean; onCl
 
   useEffect(() => {
     if (!open) return;
-    setStep("start");
+    setStep(initialStep);
     setPin("");
     setPin2("");
     setCode("");
-  }, [open]);
+  }, [open, initialStep]);
 
   const go = (s: Step) => {
     setPin("");
@@ -262,7 +241,7 @@ export function AccountSheet({ open, onClose, onSuccess }: { open: boolean; onCl
 
   const next = () => {
     if (!phoneOk) return void toast.error(tr("acc_phone_bad"));
-    go(hasLocalAccount(phone) ? "signin" : "choose");
+    go(existing || hasLocalAccount(phone) ? "signin" : "choose");
   };
 
   const signIn = () =>
@@ -658,6 +637,153 @@ export function AccountSafety() {
         }
       >
         <CodeCard code={newCode} saved={saved} onSaved={setSaved} extra={tr("sec_old_dead")} />
+      </Sheet>
+    </section>
+  );
+}
+
+// ── Another phone (two people, one shop) ─────────────────────────────────────
+
+/**
+ * How a second person gets the same khata on their own phone. With Google:
+ * the same Google account, or (keeping the owner's Google private) a phone
+ * number + PIN added to the same account. Each phone keeps its own lock.
+ */
+export function OtherPhones({ pro }: { pro?: boolean }) {
+  const tr = useTr();
+  const [, bump] = useState(0);
+  const user = getCurrentUser();
+  const gmail = googleEmailOf(user);
+  const phone = currentAccountPhone();
+  const [sheet, setSheet] = useState<null | "add" | "pin">(null);
+  const [num, setNum] = useState("");
+  const [pin, setPin] = useState("");
+  const [pin2, setPin2] = useState("");
+  const [busy, run] = useBusy();
+  if (!user || (!gmail && !phone)) return null;
+
+  const close = () => {
+    setSheet(null);
+    setPin("");
+    setPin2("");
+  };
+  const numOk = num.replace(/\D/g, "").length === 11;
+  const pinsOk = isValidNewPin(pin) && pin === pin2;
+
+  const save = () =>
+    run(async () => {
+      if (!isValidNewPin(pin)) return void toast.error(tr("acc_pin_len", { n: NEW_PIN_LENGTH }));
+      if (pin !== pin2) {
+        setPin2("");
+        return void toast.error(tr("pin_mismatch"));
+      }
+      try {
+        if (sheet === "add") {
+          if (!numOk) return void toast.error(tr("acc_phone_bad"));
+          await addPhoneSignIn(num, pin);
+          toast.success(tr("two_done"), { duration: 8000 });
+        } else {
+          await setPhonePinWithGoogle(pin);
+          toast.success(tr("two_pin_changed"), { duration: 8000 });
+        }
+        close();
+        bump((n) => n + 1);
+      } catch (err) {
+        if (googleCancelled(err)) return;
+        const code = errCode(err);
+        toast.error(code === "auth/email-already-in-use" || code === "auth/credential-already-in-use" ? tr("phone_err_taken") : authError(err, tr), { duration: 8000 });
+      }
+    });
+
+  const shownPhone = phone ? formatPakistaniPhone(phone) : "";
+  return (
+    <section className="space-y-3">
+      <h2 className="px-1 text-sm font-semibold text-muted-foreground">{tr("two_title")}</h2>
+      <div className="space-y-3 rounded-2xl border border-border bg-card p-4 text-sm">
+        <p className="text-muted-foreground">{tr("two_body")}</p>
+        <ol className="list-decimal space-y-2 ps-5">
+          {gmail && (
+            <li>
+              {tr("two_google", { email: "\u0000" })
+                .split("\u0000")
+                .map((part, i) => (
+                  <span key={i}>
+                    {i > 0 && (
+                      <bdi dir="ltr" className="break-all font-medium">
+                        {gmail}
+                      </bdi>
+                    )}
+                    {part}
+                  </span>
+                ))}
+            </li>
+          )}
+          {phone ? (
+            <li>
+              {tr("two_phone_steps", { phone: "\u0000" })
+                .split("\u0000")
+                .map((part, i) => (
+                  <span key={i}>
+                    {i > 0 && (
+                      <bdi dir="ltr" className="num font-medium">
+                        {shownPhone}
+                      </bdi>
+                    )}
+                    {part}
+                  </span>
+                ))}
+            </li>
+          ) : (
+            <li>
+              {tr("two_not_my_google")}
+              <Button className="mt-2" size="sm" variant="secondary" icon={<Phone className="h-4 w-4" />} onClick={() => setSheet("add")}>
+                {tr("two_set_phone")}
+              </Button>
+            </li>
+          )}
+        </ol>
+        {phone && gmail && (
+          <button type="button" className="text-sm font-medium text-primary" onClick={() => setSheet("pin")}>
+            {tr("two_new_pin")}
+          </button>
+        )}
+        <p className="flex gap-2 border-t border-border pt-3 text-muted-foreground">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+          <span>
+            {tr("two_lock")}
+            {pro && <> {tr("two_staff")}</>}
+          </span>
+        </p>
+      </div>
+
+      <Sheet
+        open={!!sheet}
+        onClose={() => !busy && close()}
+        title={tr(sheet === "add" ? "two_sheet_title" : "two_new_pin")}
+        subtitle={sheet === "add" ? tr("two_sheet_body", { n: NEW_PIN_LENGTH }) : undefined}
+        footer={
+          <Button size="lg" block loading={busy} disabled={!pinsOk || (sheet === "add" && !numOk)} onClick={save}>
+            {tr("confirm")}
+          </Button>
+        }
+      >
+        <div className="space-y-4">
+          {sheet === "add" && (
+            <input
+              type="tel"
+              inputMode="numeric"
+              dir="ltr"
+              autoComplete="off"
+              aria-label={tr("phone")}
+              placeholder="03XX-XXXXXXX"
+              value={num}
+              onChange={(e) => setNum(formatPakistaniPhone(e.target.value.replace(/\D/g, "")))}
+              className={cn(inputClass, "num text-lg tracking-wider")}
+            />
+          )}
+          <PinField label={tr("acc_new_pin", { n: NEW_PIN_LENGTH })} value={pin} onChange={setPin} autoFocus={sheet === "pin"} />
+          <PinField label={tr("pin_confirm")} value={pin2} onChange={setPin2} onEnter={save} />
+        </div>
       </Sheet>
     </section>
   );

@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { useSettings } from "@/hooks/useData";
 import { initSettings, requestLockReset, cancelLockReset, lockResetRemainingMs, removeAppLock, setActor, staffByPin, OWNER } from "@/lib/db";
 import { isValidSignInPin, loadCloud } from "@/lib/cloud";
-import { deviceUnlockOn, unlockWithDevice } from "@/lib/deviceUnlock";
+import { deviceUnlockOn, turnOffDeviceUnlock, unlockWithDevice } from "@/lib/deviceUnlock";
 import { Button } from "@/ui/Button";
 import { inputClass } from "@/ui/Field";
 
@@ -120,7 +120,10 @@ export default function PinLock({ expectedPin, onSuccess, staffMode }: { expecte
   // Not in staff mode: staff may know the phone's own lock, and it would open
   // the shop as the owner.
   const deviceOk = !staffMode && deviceUnlockOn();
+  // No Bahi PIN on this phone: only the phone's own lock opens it.
+  const phoneOnly = !expectedPin;
   const [deviceBusy, setDeviceBusy] = useState(false);
+  const [deviceGone, setDeviceGone] = useState(false);
   const succeed = useRef(onSuccess);
   succeed.current = onSuccess;
   const askDevice = useCallback(async () => {
@@ -134,6 +137,7 @@ export default function PinLock({ expectedPin, onSuccess, staffMode }: { expecte
         void cancelLockReset();
         succeed.current();
       } else if (r === "failed") toast.error(tr("lock_device_fail"));
+      else if (r === "unavailable") setDeviceGone(true);
     } finally {
       setDeviceBusy(false);
     }
@@ -181,6 +185,7 @@ export default function PinLock({ expectedPin, onSuccess, staffMode }: { expecte
 
   const unlockAfterRemoval = async () => {
     await removeAppLock();
+    turnOffDeviceUnlock();
     writeAttempts({ fails: 0, lockedUntil: 0 });
     toast.success(tr("lock_removed"), { duration: 8000 });
     onSuccess();
@@ -291,7 +296,7 @@ export default function PinLock({ expectedPin, onSuccess, staffMode }: { expecte
       ? { text: tr("lock_wait", { time: clock(waitSecs) }), bad: true }
       : fails > 0
         ? { text: left > 0 ? tr("lock_tries_left", { n: left }) : tr("lock_wrong"), bad: true }
-        : { text: tr("lock_enter"), bad: false };
+        : { text: tr(phoneOnly ? "lock_phone_only" : "lock_enter"), bad: false };
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-background px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
@@ -303,15 +308,33 @@ export default function PinLock({ expectedPin, onSuccess, staffMode }: { expecte
             {status.text}
           </p>
 
-          <div className={cn("mt-6", wrong && "animate-shake motion-reduce:animate-none")}>
-            <PinDots filled={pin.length} error={wrong} />
-          </div>
+          {phoneOnly ? (
+            <>
+              <button
+                type="button"
+                onClick={() => void askDevice()}
+                disabled={deviceBusy}
+                aria-label={tr("unlock_device")}
+                className="mt-10 grid h-28 w-28 place-items-center rounded-full border-2 border-primary/30 bg-primary/10 text-primary transition-colors hover:bg-primary/15 active:bg-primary/20 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40"
+              >
+                <Fingerprint className={cn("h-14 w-14", deviceBusy && "animate-pulse motion-reduce:animate-none")} />
+              </button>
+              <p className="mt-4 text-center text-sm font-medium">{tr("unlock_device")}</p>
+              {deviceGone && <p className="mt-3 text-center text-sm text-destructive">{tr("lock_device_gone")}</p>}
+            </>
+          ) : (
+            <>
+              <div className={cn("mt-6", wrong && "animate-shake motion-reduce:animate-none")}>
+                <PinDots filled={pin.length} error={wrong} />
+              </div>
 
-          <div className="mt-10 w-full">
-            <PinNumpad disabled={waitSecs > 0} onDigit={onDigit} onBackspace={onBackspace} />
-          </div>
+              <div className="mt-10 w-full">
+                <PinNumpad disabled={waitSecs > 0} onDigit={onDigit} onBackspace={onBackspace} />
+              </div>
+            </>
+          )}
 
-          {deviceOk && (
+          {deviceOk && !phoneOnly && (
             <Button className="mt-6" variant="secondary" loading={deviceBusy} icon={<Fingerprint className="h-5 w-5" />} onClick={() => void askDevice()}>
               {tr("unlock_device")}
             </Button>
@@ -320,9 +343,9 @@ export default function PinLock({ expectedPin, onSuccess, staffMode }: { expecte
           <button
             type="button"
             onClick={() => setForgot(true)}
-            className={cn("h-11 rounded-xl px-4 text-sm font-medium text-primary hover:bg-accent", deviceOk ? "mt-2" : "mt-6")}
+            className={cn("h-11 rounded-xl px-4 text-sm font-medium text-primary hover:bg-accent", deviceOk && !phoneOnly ? "mt-2" : "mt-6")}
           >
-            {tr("lock_forgot")}
+            {tr(phoneOnly ? "lock_cant_open" : "lock_forgot")}
           </button>
         </div>
       ) : (
@@ -336,7 +359,7 @@ export default function PinLock({ expectedPin, onSuccess, staffMode }: { expecte
             {tr("lock_back")}
           </button>
 
-          <h1 className="mt-4 text-xl font-bold">{tr("lock_forgot")}</h1>
+          <h1 className="mt-4 text-xl font-bold">{tr(phoneOnly ? "lock_cant_open" : "lock_forgot")}</h1>
           <p className="mt-2 flex items-start gap-2 text-sm text-muted-foreground">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden />
             {tr("lock_safe")}

@@ -21,9 +21,12 @@ export function ModeProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    initSettings()
-      .then((s) => setModeState(normaliseMode(s.shopType)))
-      .finally(() => setIsLoading(false));
+    const load = () => initSettings().then((s) => setModeState(normaliseMode(s.shopType)));
+    void load().finally(() => setIsLoading(false));
+    // The shop's level came from the account (another phone changed it).
+    const onPulled = () => void load();
+    window.addEventListener("bahi:profile-pulled", onPulled);
+    return () => window.removeEventListener("bahi:profile-pulled", onPulled);
   }, []);
 
   const setMode = useCallback(async (next: AppMode) => {

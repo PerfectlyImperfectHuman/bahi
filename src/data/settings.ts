@@ -71,11 +71,28 @@ export async function initSettings(): Promise<Settings> {
   return patched;
 }
 
-export async function updateSettings(updates: Partial<Settings>): Promise<Settings> {
+/**
+ * The shop's details that every phone of the shop shares through the cloud
+ * account (see lib/shopProfile.ts). Everything else in settings belongs to
+ * this phone only (lock, printer, language, dark mode, staff mode...).
+ */
+export const PROFILE_KEYS = ["shopName", "ownerName", "phone", "address", "shopType", "paymentInfo", "receiptFooter", "currency"] as const;
+export type ProfileKey = (typeof PROFILE_KEYS)[number];
+export type ShopProfile = Partial<Pick<Settings, ProfileKey>>;
+
+/**
+ * Save settings. When the shop's shared details change, `profileAt` records
+ * when, and the cloud side is told (it uploads them for the shop's other
+ * phones). `fromCloud` is for details that came from the cloud: saved as is.
+ */
+export async function updateSettings(updates: Partial<Settings>, opts: { fromCloud?: boolean } = {}): Promise<Settings> {
   const current = await initSettings();
   const next: Settings = { ...current, ...updates, id: "default" };
+  const profileChanged = PROFILE_KEYS.some((k) => k in updates && updates[k] !== current[k]);
+  if (profileChanged && !opts.fromCloud) next.profileAt = new Date().toISOString();
   await db.settings.put(next);
   setDefaultCurrency(next.currency);
+  if (profileChanged && !opts.fromCloud && typeof window !== "undefined") window.dispatchEvent(new Event("bahi:profile"));
   return next;
 }
 
