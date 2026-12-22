@@ -14,6 +14,8 @@ type Vars = Record<string, string | number>;
 
 const ROMAN: Partial<Record<TrKey, string>> = {
   msg_reminder: "Assalam o Alaikum {name},\n{shop} par aap ka baqaya {amount} hai. Meharbani kar ke jaldi ada kar dein. Shukriya!",
+  msg_reminder_firm: "Assalam o Alaikum {name},\n{shop} par aap ka baqaya {amount} kaafi din se baqi hai. Guzarish hai ke is hafte ada kar dein. Shukriya!",
+  msg_reminder_late: "Assalam o Alaikum {name},\n{shop} par aap ka baqaya {amount} bohat arse se baqi hai. Barah-e-karam jald az jald ada karein, ya hum se baat kar ke koi tareekh tay kar lein. Shukriya!",
   msg_our_shop: "hamari dukaan",
   msg_pay_to: "Aap yahan ada kar sakte hain:",
   msg_entry_udhar: "{date} ko {amount} udhar likha gaya.",
@@ -84,9 +86,22 @@ export interface ReminderDetails {
   recent?: { date: string; amount: number }[];
 }
 
-export function reminderText(lang: MsgLang, settings: Settings | undefined, name: string, balance: number, details?: ReminderDetails): string {
+/**
+ * How firm a reminder is: polite for fresh dues, "this week please" once dues
+ * are a month old or a promised date has passed, and "please settle or fix a
+ * date with us" past three months. Always courteous.
+ */
+export type ReminderTone = 0 | 1 | 2;
+export function reminderTone(owedDays: number, promiseBroken: boolean): ReminderTone {
+  if (owedDays > 90) return 2;
+  if (owedDays > 30 || promiseBroken) return 1;
+  return 0;
+}
+
+export function reminderText(lang: MsgLang, settings: Settings | undefined, name: string, balance: number, details?: ReminderDetails, tone: ReminderTone = 0): string {
   const shop = shopLine(settings);
-  const lines = [msg(lang, "msg_reminder", { name, amount: formatCurrency(balance), shop: shop || msg(lang, "msg_our_shop") })];
+  const key: TrKey = tone === 2 ? "msg_reminder_late" : tone === 1 ? "msg_reminder_firm" : "msg_reminder";
+  const lines = [msg(lang, key, { name, amount: formatCurrency(balance), shop: shop || msg(lang, "msg_our_shop") })];
   if (details) {
     const extra: string[] = [];
     if (details.owedSince) extra.push(msg(lang, "msg_owed_since", { date: msgDate(lang, details.owedSince) }));

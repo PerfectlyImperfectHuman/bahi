@@ -19,7 +19,10 @@ import { Chips } from "@/ui/Segmented";
 import { Money } from "@/ui/Money";
 import { Avatar } from "@/ui/Avatar";
 import { MsgOptions } from "./MsgOptions";
-import { reminderText, useMsgDetails, useMsgLang } from "./messages";
+import { reminderText, reminderTone, useMsgDetails, useMsgLang } from "./messages";
+import { useLiveQuery } from "dexie-react-hooks";
+import { db } from "@/data/schema";
+import { useFeature } from "@/contexts/ModeContext";
 
 type Show = "all" | "promised" | "fresh";
 
@@ -33,6 +36,16 @@ export function CollectSheet({ open, onClose, customers, today }: { open: boolea
   const [bucket, setBucket] = useState<AgeBucket | null>(null);
   const [msgLang, setMsgLang] = useMsgLang(lang);
   const [details, setDetails] = useMsgDetails();
+  // Pro: a customer whose cheque (not cleared yet) covers what they owe isn't chased.
+  const chequesOn = useFeature("cheques");
+  const chequeBy = useLiveQuery(async () => {
+    if (!chequesOn || !open) return new Map<string, number>();
+    const m = new Map<string, number>();
+    const pending = await db.cheques.where("status").equals("pending").toArray();
+    for (const q of pending)
+      if (q.type === "received" && q.partyId && q.partyType !== "supplier") m.set(q.partyId, roundMoney((m.get(q.partyId) ?? 0) + q.amount));
+    return m;
+  }, [chequesOn, open]);
 
   const owing = useMemo(
     () =>
@@ -47,10 +60,23 @@ export function CollectSheet({ open, onClose, customers, today }: { open: boolea
             inBucket[b] = roundMoney(inBucket[b] + l.amount);
           }
           if (!c.lots?.length) inBucket[ageBucket(days)] = c.balance;
-          return { c, days, bucket: ageBucket(days), inBucket, promised: !!c.promiseDate && c.promiseDate <= today, reminded: remindedToday(c, today) };
+          const cheque = chequeBy?.get(c.id) ?? 0;
+          return {
+            c,
+            days,
+            bucket: ageBucket(days),
+            inBucket,
+            promised: !!c.promiseDate && c.promiseDate <= today,
+            reminded: remindedToday(c, today),
+            cheque,
+            covered: cheque > 0 && cheque >= c.balance,
+          };
         })
-        .sort((a, b) => Number(b.promised) - Number(a.promised) || b.days - a.days || b.c.balance - a.c.balance),
-    [customers, today],
+        .sort(
+          (a, b) =>
+            Number(a.covered) - Number(b.covered) || Number(b.promised) - Number(a.promised) || b.days - a.days || b.c.balance - a.c.balance,
+        ),
+    [customers, today, chequeBy],
   );
 
   const buckets = useMemo(() => {
@@ -70,15 +96,16 @@ export function CollectSheet({ open, onClose, customers, today }: { open: boolea
   const list = owing.filter(
     (o) => (bucket === null || o.inBucket[bucket] > 0) && (show === "all" || (show === "promised" ? o.promised : !o.reminded)),
   );
-  const left = list.filter((o) => !o.reminded);
+  const left = list.filter((o) => !o.reminded && !o.covered);
 
-  function send(c: CustomerWithBalance) {
+  function send(c: CustomerWithBalance, days = 0, broken = false) {
     const text = reminderText(
       msgLang,
       settings,
       c.name,
       c.balance,
       details ? { owedSince: c.owedSince, lastPayment: c.lastPayment ? { date: c.lastPayment, amount: c.lastPaymentAmount } : null } : undefined,
+      reminderTone(days, broken),
     );
     shareOnWhatsApp(text, c.phone || undefined);
     void markReminded(c.id).catch((e) => toast.error(errorText(e)));
@@ -94,7 +121,7 @@ export function CollectSheet({ open, onClose, customers, today }: { open: boolea
       focusField={false}
       footer={
         owing.length > 0 ? (
-          <Button size="lg" block variant="got" icon={<MessageCircle className="h-5 w-5" />} disabled={!left.length} onClick={() => left[0] && send(left[0].c)}>
+          <Button size="lg" block variant="got" icon={<MessageCircle className="h-5 w-5" />} disabled={!left.length} onClick={() => left[0] && send(left[0].c, left[0].days, left[0].promised && left[0].c.promiseDate! < today)}>
             {left.length ? tr("send_next", { n: left.length }) : tr("all_reminded")}
           </Button>
         ) : undefined
@@ -147,7 +174,7 @@ export function CollectSheet({ open, onClose, customers, today }: { open: boolea
 
           <ul className="divide-y divide-border rounded-2xl border border-border">
             {list.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted-foreground">{tr("all_reminded")}</li>}
-            {list.map(({ c, days, promised, reminded }) => (
+            {list.map(({ c, days, promised, reminded, cheque }) => (
               <li key={c.id} className="flex items-center gap-3 px-3 py-2.5">
                 <Link to={`/khata/c/${c.id}`} onClick={onClose} className="flex min-w-0 flex-1 items-center gap-3">
                   <Avatar name={c.name} size="sm" />
@@ -156,6 +183,7 @@ export function CollectSheet({ open, onClose, customers, today }: { open: boolea
                     <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                       {promised && <span className="font-medium text-destructive">{tr(c.promiseDate === today ? "due_today" : "overdue")}</span>}
                       {days > 0 && <span className={cn(days > 60 && "text-destructive")}>{tr("owes_for_days", { n: days })}</span>}
+                      {cheque > 0 && <span className="font-medium text-success">{tr("cheque_covers", { amount: formatCurrency(cheque) })}</span>}
                       {reminded && (
                         <span className="inline-flex items-center gap-0.5 text-success">
                           <Check className="h-3 w-3" />
@@ -173,7 +201,7 @@ export function CollectSheet({ open, onClose, customers, today }: { open: boolea
                 ) : null}
                 <button
                   type="button"
-                  onClick={() => send(c)}
+                  onClick={() => send(c, days, promised && c.promiseDate! < today)}
                   aria-label={`${tr("whatsapp")} ${c.name}`}
                   className={cn(
                     "grid h-10 w-10 shrink-0 place-items-center rounded-full",

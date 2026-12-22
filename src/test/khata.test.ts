@@ -21,7 +21,7 @@ import {
 import { sanitizeRecord } from "@/data/sanitize";
 import { csvToParties, partiesToCsv, udharListText } from "@/lib/partiesFile";
 import { parseCsv } from "@/lib/itemsFile";
-import { msg, reminderText, entryText } from "@/screens/khata/messages";
+import { msg, reminderText, reminderTone, entryText } from "@/screens/khata/messages";
 import type { Transaction } from "@/types";
 
 const person = (name = "Ali", phone = "") => addCustomer({ name, phone, address: "", notes: "", isActive: true, creditLimit: 0, cnic: "", email: "" });
@@ -210,6 +210,14 @@ describe("messages", () => {
     expect(r).toContain("Aakhri adaigi");
     expect(r).toContain("Aap yahan ada kar sakte hain:\nJazzCash 0300");
     expect(entryText("roman", undefined, { type: "payment", amount: 100, date: "2026-12-01T10:00:00Z" }, 0)).toContain("Aap ka khata saaf hai.");
+  });
+  it("gets firmer, still politely, as dues get old or a promise is broken", () => {
+    expect(reminderTone(10, false)).toBe(0);
+    expect(reminderTone(10, true)).toBe(1);
+    expect(reminderTone(45, false)).toBe(1);
+    expect(reminderTone(120, false)).toBe(2);
+    expect(reminderText("roman", undefined, "Ali", 500, undefined, 1)).toContain("is hafte");
+    expect(reminderText("en", undefined, "Ali", 500, undefined, 2)).toContain("fix a date");
   });
 });
 

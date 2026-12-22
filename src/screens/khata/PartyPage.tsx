@@ -5,7 +5,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { toast } from "sonner";
 import { errorText } from "@/hooks/useBusy";
 import { CalendarClock, ChevronRight, FileCheck2, FileText, MessageCircle, MessageSquare, Pencil, Phone, ReceiptText, Search } from "lucide-react";
-import { db, deleteCustomer, deleteSupplier, khataStats, markReminded, updateCustomer, updateSupplier } from "@/lib/db";
+import { daysSince, db, deleteCustomer, deleteSupplier, khataStats, markReminded, updateCustomer, updateSupplier } from "@/lib/db";
 import { useTr } from "@/lib/tr";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useFeature, useMode } from "@/contexts/ModeContext";
@@ -27,7 +27,7 @@ import { EntrySheet, type EntryType } from "./EntrySheet";
 import { EntryDetailSheet } from "./EntryDetailSheet";
 import { StatementSheet } from "./StatementSheet";
 import { KistSection } from "./KistSection";
-import { reminderText, smsHref, useMsgDetails, useMsgLang } from "./messages";
+import { reminderText, reminderTone, smsHref, useMsgDetails, useMsgLang } from "./messages";
 import { MsgOptions } from "./MsgOptions";
 import { KhataSummary } from "./KhataSummary";
 import { MergeSheet } from "./MergeSheet";
@@ -161,6 +161,7 @@ export default function PartyPage() {
             .map((l) => ({ date: l.t.date, amount: l.plus - l.minus })),
         }
       : undefined,
+    isC ? reminderTone(stats?.owedSince ? daysSince(stats.owedSince, today) : 0, !!overdue) : 0,
   );
   const sendReminder = (how: "wa" | "sms") => {
     if (how === "sms") {
