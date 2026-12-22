@@ -71,6 +71,36 @@ twice.
 - **One phone shared at the counter** is different: that is **Staff accounts**
   (Pro), where each worker has a staff PIN and limited rights.
 
+**Shops that tapped "Later" (not signed in)**
+
+- **The ask comes back once there is something to lose.** At 15, then 75, then
+  300 customers + entries, a sheet says "Khata only on this phone: 16
+  customers and 40 entries are saved only here…" with Continue with Google
+  right there, phone number, and **Not now**. Each step asks once. If someone
+  comes back after a long time, they get one sheet, not three. Between steps,
+  the small banner on the Khata home keeps reminding (snoozed 3 days by its ✕),
+  and its button opens the sign-in sheet directly. Never in staff mode.
+- **Daily backup file (Android app, on by default):** once a day (8 seconds
+  after opening, and when Bahi goes to the background) the whole khata is
+  written to `Documents/Bahi/Bahi backup.json`. This survives Clear data,
+  uninstalling Bahi, and a broken app. Restore: Backup → Restore → Documents →
+  Bahi. Details (`src/lib/backupFile.ts`):
+  - Once a week the previous daily file is kept as `Bahi backup - last week.json`.
+  - If the khata suddenly has under half the records of the last file (and the
+    file had at least 20), the good file is not overwritten. Today's copy goes
+    to `Bahi backup - new.json` instead. After a week of that it was clearly
+    meant: the big file is kept as `Bahi backup - before <date>.json` and the
+    main file follows the shop again.
+  - After a reinstall, Android 11+ won't let the new install replace the old
+    file. Bahi keeps it and writes `Bahi backup 2.json` beside it.
+  - Android 10 and older need the storage permission. Bahi never asks for it by
+    itself. The Backup page shows **Allow** instead.
+  - It is plain JSON with no PIN or FBR token. On Android 11+ other apps can't
+    read it without asking the person. On Android 10 and older, apps with
+    storage permission can.
+  - It is on the phone, so a lost phone loses it too. The page says so, and the
+    sign-in ask above still runs.
+
 **Shop details in the account**
 
 Settings stay on each phone, but the shop's **name, owner, phone, address,

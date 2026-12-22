@@ -125,6 +125,12 @@ them changes. A phone joining an account takes the account's copy first.
 A Google account can get a phone + PIN second way in (`addPhoneSignIn`) for
 another person's phone.
 
+**Backups without an account**: `src/lib/backupFile.ts` writes the daily
+file in Documents/Bahi (Android only; called from App.tsx at start and on
+going to the background; state in `meta.fileBackup`; `settings.fileBackup`
+false turns it off). `src/components/SafetyAsk.tsx` asks to sign in at
+15/75/300 records (localStorage `bahi_safety_ask`).
+
 **`src/lib/syncService.ts`** is the Firestore sync engine:
 - It flushes the outbox to Firestore.
 - It runs incremental listeners.

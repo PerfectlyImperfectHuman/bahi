@@ -7,10 +7,10 @@
 import { entriesCsv } from "@/lib/entriesFile";
 import { productsToCsv } from "@/lib/itemsFile";
 import { useBranchId, useBranchNames } from "@/hooks/useBranch";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { toast } from "sonner";
-import { AlertTriangle, Check, CheckCircle2, Download, History, RotateCcw, ShieldCheck, Trash2, Upload, X, FileSpreadsheet } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, Download, FolderCheck, History, RotateCcw, ShieldCheck, Trash2, Upload, X, FileSpreadsheet } from "lucide-react";
 import {
   db,
   applyImport,
@@ -30,6 +30,9 @@ import { useSettings } from "@/hooks/useData";
 import { useBusy } from "@/hooks/useBusy";
 import { cn, daysAgo, formatDate, todayLocal } from "@/lib/utils";
 import { saveTextFile, isKept } from "@/lib/fileShare";
+import { allowFileBackup, BACKUP_FOLDER, fileBackupState, fileBackupSupported, writeBackupFile, type FileBackupState } from "@/lib/backupFile";
+import { Switch } from "@/ui/Switch";
+import { updateSettings } from "@/data/settings";
 import {
   encryptBackup,
   decryptBackup,
@@ -133,13 +136,15 @@ export function BackupPage() {
           )}
           <div className="min-w-0 text-sm">
             <p className="font-semibold text-foreground">
-              {tr("last_backup")}: {agoText(settings?.lastExportAt, tr)}
+              {tr(fileBackupSupported() ? "last_backup_off" : "last_backup")}: {agoText(settings?.lastExportAt, tr)}
             </p>
             <p className="mt-0.5 text-muted-foreground">{old ? tr("backup_old") : tr("backup_ok")}</p>
           </div>
         </div>
 
         <ShopContents />
+
+        <DailyFile />
 
         <section className="rounded-2xl border border-border bg-card p-4">
           <p className="text-sm text-muted-foreground">{tr("backup_explain")}</p>
@@ -189,6 +194,7 @@ export function BackupPage() {
         <section className="rounded-2xl border border-border bg-card p-4">
           <p className="font-semibold">{tr("import_title")}</p>
           <p className="mt-1 text-sm text-muted-foreground">{tr("restore_hint")}</p>
+          {fileBackupSupported() && <p className="mt-2 text-sm text-muted-foreground">{tr("file_backup_where", { folder: BACKUP_FOLDER })}</p>}
           <Button size="lg" block variant="secondary" className="mt-4" icon={<Upload className="h-5 w-5" />} onClick={pickFile}>
             {tr("restore_backup")}
           </Button>
@@ -282,6 +288,87 @@ export function BackupPage() {
         }}
       />
     </>
+  );
+}
+
+// ── Daily backup file (Android app) ─────────────────────────────────────────
+
+/** The file Bahi writes every day in Documents/Bahi, with its on/off switch. */
+function DailyFile() {
+  const tr = useTr();
+  const { lang } = useLanguage();
+  const settings = useSettings();
+  const [state, setState] = useState<FileBackupState | null>(null);
+  const [busy, run] = useBusy();
+  useEffect(() => {
+    void fileBackupState().then(setState);
+  }, []);
+  if (!fileBackupSupported() || !settings) return null;
+  const on = settings.fileBackup !== false;
+
+  const saveNow = () =>
+    run(async () => {
+      const next = await writeBackupFile({ force: true });
+      setState(next);
+      if (next.problem === "permission") toast.error(tr("file_backup_need_allow"));
+      else if (next.problem) toast.error(tr("file_backup_failed"));
+      else toast.success(tr("file_backup_saved", { folder: BACKUP_FOLDER }));
+    });
+  const allow = () =>
+    run(async () => {
+      if (!(await allowFileBackup())) return void toast.error(tr("file_backup_denied"), { duration: 8000 });
+      setState(await writeBackupFile({ force: true }));
+      toast.success(tr("file_backup_saved", { folder: BACKUP_FOLDER }));
+    });
+  const last = state?.at ? `${relativeDay(state.at, tr, lang)}, ${timeOf(state.at, lang)}` : tr("never");
+
+  return (
+    <section className="rounded-2xl border border-border bg-card p-4">
+      <div className="flex items-start gap-3">
+        <FolderCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold">{tr("file_backup_title")}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{tr("file_backup_body", { folder: BACKUP_FOLDER })}</p>
+        </div>
+        <Switch
+          on={on}
+          label={tr("file_backup_title")}
+          onChange={() =>
+            void updateSettings({ fileBackup: !on }).then(() => {
+              if (!on) void writeBackupFile({ force: true }).then(setState);
+            })
+          }
+        />
+      </div>
+      {on && (
+        <>
+          <p className="mt-3 text-sm">
+            <span className="text-muted-foreground">{tr("file_backup_last")}:</span> <span className="font-medium">{last}</span>
+            {state?.path && (
+              <bdi dir="ltr" className="mt-0.5 block break-all text-xs text-muted-foreground">
+                Documents/{state.path}
+              </bdi>
+            )}
+          </p>
+          {state?.problem === "permission" ? (
+            <div className="mt-3 rounded-xl bg-warning/10 p-3 text-sm">
+              <p className="flex gap-2">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+                {tr("file_backup_need_allow")}
+              </p>
+              <Button className="mt-2" size="sm" loading={busy} onClick={allow}>
+                {tr("file_backup_allow")}
+              </Button>
+            </div>
+          ) : (
+            <Button className="mt-3" size="sm" variant="secondary" loading={busy} onClick={saveNow}>
+              {tr("file_backup_now")}
+            </Button>
+          )}
+        </>
+      )}
+      <p className="mt-3 text-xs text-muted-foreground">{tr("file_backup_onphone")}</p>
+    </section>
   );
 }
 

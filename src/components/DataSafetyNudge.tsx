@@ -59,7 +59,7 @@ export function DataSafetyNudge() {
         <p className="font-semibold">{tr("nudge_title")}</p>
         <p className="mt-1 text-sm text-muted-foreground">{tr("nudge_body")}</p>
         <Link
-          to="/more/account"
+          to="/more/account?connect=1"
           className="mt-3 inline-flex h-10 items-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
         >
           {tr("nudge_cta")}

@@ -13,6 +13,7 @@ import { Chips, Segmented } from "@/ui/Segmented";
 import { EmptyState } from "@/ui/List";
 import { Button } from "@/ui/Button";
 import { DataSafetyNudge } from "@/components/DataSafetyNudge";
+import { SafetyAsk } from "@/components/SafetyAsk";
 import { useToday } from "@/hooks/useToday";
 import { daysSince } from "@/lib/db";
 import { formatCurrency } from "@/lib/utils";
@@ -150,6 +151,7 @@ export default function KhataHome() {
 
       <div className="mx-auto w-full max-w-3xl px-4 lg:px-6 pt-4 pb-28 lg:pb-10 space-y-4">
         <DataSafetyNudge />
+        <SafetyAsk />
 
         {/* Summary band: the two numbers a shopkeeper asks about every evening. */}
         <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-border bg-card">

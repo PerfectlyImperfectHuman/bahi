@@ -6,6 +6,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import FirstRun from "./screens/start/FirstRun";
 import PinLock from "./screens/lock/PinLock";
 import { initSettings, purgeOldTrash, dailySnapshotIfDue, migrateLegacyDayCash, AccountMismatchError } from "./lib/db";
+import { writeBackupFile } from "./lib/backupFile";
 import { LanguageProvider } from "./contexts/LanguageContext";
 import { ModeProvider } from "./contexts/ModeContext";
 import type { Settings } from "./types";
@@ -116,6 +117,10 @@ export default function App() {
     void dailySnapshotIfDue().catch((e) => console.warn("[boot] snapshot", e));
     void purgeOldTrash().catch((e) => console.warn("[boot] trash purge", e));
     void migrateLegacyDayCash().catch((e) => console.warn("[boot] day cash", e));
+    // Daily backup file on the phone (Android app). A little later, so
+    // opening the app stays fast.
+    const t = setTimeout(() => void writeBackupFile(), 8000);
+    return () => clearTimeout(t);
   }, []);
 
   useEffect(() => {
@@ -205,6 +210,8 @@ export default function App() {
     const onVisibility = () => {
       if (document.visibilityState === "hidden") {
         hiddenAt = Date.now();
+        // The shop leaves Bahi open all day: also try when it goes to the background.
+        void writeBackupFile();
         initSettings()
           .then((s) => {
             latest = s;

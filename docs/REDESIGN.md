@@ -819,3 +819,15 @@ Details in `docs/LOGIN_SETUP.md`.
 - **Shop details travel with the account** (`shopProfile.ts`), with a guard
   so a new phone can never overwrite the shop's name or level.
 
+## Backups for shops that tapped "Later" (December 2026)
+
+- A sheet asks again at 15 / 75 / 300 customers + entries ("Khata only on this
+  phone", with the counts), with Google sign-in inside it (`SafetyAsk.tsx`).
+- The Android app writes `Documents/Bahi/Bahi backup.json` every day, plus a
+  weekly copy, with a guard so a wiped khata never overwrites the good file
+  (`backupFile.ts`, switch on the Backup page). On Android, "Last backup" on
+  that page now reads "Last copy sent off the phone", because the daily file
+  stays on the phone.
+- The banner's wording is now about signing in (it said "connect your phone
+  number"), and its button opens the sign-in sheet directly.
+

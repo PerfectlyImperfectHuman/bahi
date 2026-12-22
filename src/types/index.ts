@@ -270,6 +270,8 @@ export interface Settings {
   pinCode: string;
   /** ISO time of the last backup file export (used for backup reminders). */
   lastExportAt?: string;
+  /** Daily backup file in Documents/Bahi (Android app). Off only when false. */
+  fileBackup?: boolean;
   /**
    * Meaning of shopType. Missing/1 = old order (simple < pro < advanced);
    * 2 = current order (simple < advanced < pro). See migrateModeScheme().

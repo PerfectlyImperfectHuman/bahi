@@ -167,6 +167,8 @@ export function AccountSheet({
   onSuccess,
   initialStep = "start",
   existing = false,
+  intro,
+  onLater,
 }: {
   open: boolean;
   onClose: () => void;
@@ -175,6 +177,10 @@ export function AccountSheet({
   initialStep?: "start" | "phone";
   /** Getting a khata back: the account already exists, so skip "new or existing?". */
   existing?: boolean;
+  /** A different first screen (title + text), e.g. "Your khata is only on this phone". */
+  intro?: { title: string; body: React.ReactNode };
+  /** Shows a "Not now" button on the first screen. */
+  onLater?: () => void;
 }) {
   const tr = useTr();
   const [step, setStep] = useState<Step>(initialStep);
@@ -295,7 +301,7 @@ export function AccountSheet({
     });
 
   const title: Record<Step, string> = {
-    start: tr("acc_start_title"),
+    start: intro?.title ?? tr("acc_start_title"),
     phone: tr("acc_phone_title"),
     choose: tr("acc_choose_title"),
     signin: tr("acc_signin_title"),
@@ -306,7 +312,7 @@ export function AccountSheet({
   };
   const shownPhone = <bdi dir="ltr">{phone}</bdi>;
   const subtitle: Partial<Record<Step, React.ReactNode>> = {
-    start: tr("acc_start_body"),
+    start: intro?.body ?? tr("acc_start_body"),
     phone: tr("acc_phone_body"),
     choose: shownPhone,
     signin: shownPhone,
@@ -364,6 +370,11 @@ export function AccountSheet({
             <Phone className="me-2 h-4 w-4" />
             {tr("acc_use_phone")}
           </button>
+          {onLater && (
+            <Button variant="ghost" size="lg" block disabled={busy} onClick={onLater}>
+              {tr("fr_not_now")}
+            </Button>
+          )}
         </div>
       )}
 
