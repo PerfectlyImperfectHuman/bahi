@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useLiveQuery } from "dexie-react-hooks";
 import { ChevronDown, PackageCheck, PackageMinus, PackagePlus, ScanLine, Trash2 } from "lucide-react";
-import { addProduct, adjustStock, db, deleteProduct, setProductStock, updateProduct } from "@/lib/db";
+import { addProduct, adjustStock, db, deleteProduct, setPrices, setProductStock, updateProduct } from "@/lib/db";
 import { translate, useTr, type TrKey } from "@/lib/tr";
 import { useBusy } from "@/hooks/useBusy";
 import { useSettings } from "@/hooks/useData";
@@ -549,7 +549,15 @@ export function ItemSheet({
         }}
       />
 
-      {live && <StockSheet mode={stockMode} onClose={() => setStockMode(null)} product={live} />}
+      {live && (
+        <StockSheet
+          mode={stockMode}
+          onClose={() => setStockMode(null)}
+          product={live}
+          // Keep the open form in step, so pressing Save here doesn't put the old cost back.
+          onCost={(c) => setF((x) => ({ ...x, cost: String(c) }))}
+        />
+      )}
       {live && isPro && live.track === "expiry" && <BatchSheet open={proStock} onClose={() => setProStock(false)} product={live} />}
       {live && isPro && live.track === "serial" && <AddSerialsSheet open={proStock} onClose={() => setProStock(false)} product={live} />}
 
@@ -588,14 +596,36 @@ function StockBtn({ icon, label, onClick }: { icon: React.ReactNode; label: stri
 }
 
 /** Stock in (goods arrived), stock out (damaged / used) or count (set the exact number). */
-function StockSheet({ mode, onClose, product }: { mode: "in" | "out" | "count" | null; onClose: () => void; product: Product }) {
+function StockSheet({
+  mode,
+  onClose,
+  product,
+  onCost,
+}: {
+  mode: "in" | "out" | "count" | null;
+  onClose: () => void;
+  product: Product;
+  onCost: (cost: number) => void;
+}) {
   const tr = useTr();
   const [busy, run] = useBusy();
   const [qty, setQty] = useState("");
+  const [buy, setBuy] = useState("");
   useEffect(() => {
     if (mode) setQty(mode === "count" ? String(Math.max(0, Math.round(product.stock * 1000) / 1000)) : "");
-  }, [mode, product.stock]);
+    setBuy("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
   const n = Number(qty);
+  // Stock in at a new purchase price: the cost becomes the average over old and new stock,
+  // so profit on what is already on the shelf stays right.
+  const bought = parseNonNegative(buy);
+  const newCost =
+    mode === "in" && bought !== null && bought > 0 && n > 0 && bought !== product.costPrice
+      ? product.costPrice > 0 && product.stock > 0
+        ? roundMoney((product.stock * product.costPrice + n * bought) / (product.stock + n))
+        : bought
+      : null;
   const after = mode === "in" ? product.stock + n : mode === "out" ? product.stock - n : n;
   // Taking out more than is on the shelf would make stock negative: block it.
   const tooMany = mode === "out" && Number.isFinite(n) && n > 0 && after < -0.0005;
@@ -616,7 +646,13 @@ function StockSheet({ mode, onClose, product }: { mode: "in" | "out" | "count" |
           disabled={!valid}
           onClick={() =>
             run(async () => {
-              if (mode === "in") await adjustStock(product.id, n, "Stock received");
+              if (mode === "in") {
+                await adjustStock(product.id, n, "Stock received");
+                if (newCost !== null) {
+                  await setPrices([{ id: product.id, costPrice: newCost }]);
+                  onCost(newCost);
+                }
+              }
               else if (mode === "out") await adjustStock(product.id, -n, "Stock removed");
               else await setProductStock(product.id, n, "Stock count");
               toast.success(tr("saved"));
@@ -640,6 +676,22 @@ function StockSheet({ mode, onClose, product }: { mode: "in" | "out" | "count" |
         className="num h-16 w-full rounded-2xl border-2 border-input bg-background px-4 text-3xl font-bold outline-none focus:border-ring"
         dir="ltr"
       />
+      {mode === "in" && (
+        <div className="mt-4">
+          <MoneyInput
+            id="stock-buy"
+            label={`${tr("bought_at_each")} · ${tr("optional")}`}
+            value={buy}
+            onChange={setBuy}
+            placeholder={product.costPrice > 0 ? String(product.costPrice) : undefined}
+          />
+          {newCost !== null && (
+            <p className="mt-2 text-sm text-muted-foreground">
+              {tr(product.costPrice > 0 && product.stock > 0 ? "cost_becomes_avg" : "cost_becomes", { amount: formatCurrency(newCost) })}
+            </p>
+          )}
+        </div>
+      )}
       {tooMany && (
         <p className="mt-3 text-sm font-medium text-destructive" role="alert">
           {tr("stock_not_enough", { n: stockText(product) })}
