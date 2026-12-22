@@ -38,9 +38,9 @@ export interface ReceiptData {
 
 const qtyText = (n: number) => (Math.round(n * 1000) / 1000).toLocaleString("en-PK");
 /** "2 Carton", "1.5 kg", "3" on a printed line. */
-const lineQty = (l: CartLine) => `${qtyText(l.qty)}${l.pack ? " " + l.pack : l.unit && l.unit !== "pcs" ? " " + l.unit : ""}`;
+export const lineQty = (l: CartLine) => `${qtyText(l.qty)}${l.pack ? " " + l.pack : l.unit && l.unit !== "pcs" ? " " + l.unit : ""}`;
 /** IMEIs, batch and expiry printed under a line (Pro). */
-const lineExtra = (l: CartLine) =>
+export const lineExtra = (l: CartLine) =>
   [l.serials?.length ? `IMEI ${l.serials.join(", ")}` : "", l.batch ? `B ${l.batch}` : "", l.exp ? `Exp ${l.exp}` : ""].filter(Boolean).join(" · ");
 
 export function ReceiptDoc({ r, width, lang = "en" }: { r: ReceiptData; width: "58mm" | "80mm"; lang?: "en" | "ur" }) {
@@ -207,7 +207,7 @@ export function receiptText(r: ReceiptData, lang: "en" | "ur"): string {
 type T = (k: TrKey, v?: Record<string, string | number>) => string;
 
 /** One line on how the money moved: paid online, cash back, off the khata. */
-function payText(r: ReceiptData, t: T): string {
+export function payText(r: ReceiptData, t: T): string {
   const via = r.method === "bank" ? t("online_bank") : t("method_wallet");
   if (r.returning) return r.mode === "udhar" ? t("refunded_to_khata") : r.mode === "online" ? `${t("refund_total")} · ${via}` : t("refunded_cash");
   return r.mode === "online" ? t("paid_online_via", { method: via }) : "";

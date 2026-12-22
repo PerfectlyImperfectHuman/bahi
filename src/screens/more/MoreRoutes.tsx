@@ -35,7 +35,7 @@ import {
 } from "@/lib/db";
 import { useTr } from "@/lib/tr";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { useMode } from "@/contexts/ModeContext";
+import { useFeature, useMode } from "@/contexts/ModeContext";
 import { MODE_INFO, modeIncludes, type AppMode } from "@/lib/modeConfig";
 import { useSettings, useSyncStatus } from "@/hooks/useData";
 import { cn, daysAgo, endOfLocalDay, shareOnWhatsApp, todayLocal } from "@/lib/utils";
@@ -53,6 +53,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { AccountSheet, AccountSafety } from "./Account";
 import { BackupPage, BinPage } from "./DataPages";
 import { StaffPage } from "./StaffPage";
+import { PrinterPage, usePrintPrefs } from "./PrinterPage";
 import { Need } from "@/shell/Need";
 import { useActor } from "@/hooks/useActor";
 import { can } from "@/data/actor";
@@ -70,6 +71,7 @@ export default function MoreRoutes() {
       <Route path="bin" element={<Need><BinPage /></Need>} />
       <Route path="lock" element={<Need><LockPage /></Need>} />
       <Route path="staff" element={<Need><StaffPage /></Need>} />
+      <Route path="printer" element={<PrinterPage />} />
       <Route path="help" element={<HelpPage />} />
       <Route path="*" element={<Navigate to="/more" replace />} />
     </Routes>
@@ -225,6 +227,18 @@ function MoreHub() {
 function PrinterRow() {
   const tr = useTr();
   const { printerWidth, setPrinterWidth } = useLanguage();
+  const bt = useFeature("btPrint");
+  const prefs = usePrintPrefs();
+  if (bt)
+    return (
+      <Row
+        to="/more/printer"
+        icon={<Icon tone={prefs.printer ? "ok" : "plain"}><Printer className="h-5 w-5" /></Icon>}
+        title={tr("printer")}
+        subtitle={`${printerWidth === "80mm" ? "80" : "58"} mm · ${prefs.printer ? prefs.printer.name : tr("bt_not_set")}`}
+        chevron
+      />
+    );
   return (
     <Row
       icon={<Icon><Printer className="h-5 w-5" /></Icon>}

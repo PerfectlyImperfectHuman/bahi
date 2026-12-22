@@ -1,3 +1,4 @@
+import { getPrintPrefs } from "@/lib/print/bt";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCan } from "@/hooks/useActor";
 import { createPortal } from "react-dom";
@@ -131,6 +132,7 @@ export default function BillScreen() {
   const [returnOf, setReturnOf] = useState<string | undefined>(draft.current?.returnOf);
   const canDelete = useCan("delete");
   const pro = useFeature("wholesale");
+  const btOn = useFeature("btPrint");
   const [wholesale, setWholesale] = useState(!!draft.current?.wholesale);
   const [serialFor, setSerialFor] = useState<Product | null>(null);
   const serialCodes = useSerialsInShop(pro);
@@ -417,9 +419,25 @@ export default function BillScreen() {
     loadLines(fresh, { customerId: cid, returning: false });
     toast.success(tr("repeat_loaded"));
   }
-  function printReceipt(r: ReceiptData) {
+  /** The phone's print screen (any printer, PDF). */
+  function printOnScreen(r: ReceiptData) {
     setPrintDoc(r);
     setTimeout(() => window.print(), 80);
+  }
+  /** Pro with a Bluetooth printer chosen: straight to it; otherwise the print screen. */
+  async function printReceipt(r: ReceiptData, opts: { drawer?: boolean } = {}) {
+    const prefs = getPrintPrefs();
+    if (!btOn || !prefs.printer) return printOnScreen(r);
+    const id = toast.loading(tr("bt_printing", { name: prefs.printer.name }));
+    try {
+      const { drawReceipt } = await import("@/lib/print/drawReceipt");
+      const { printCanvas } = await import("@/lib/print/bt");
+      await printCanvas(drawReceipt(r, printerWidth || "58mm", lang), prefs.printer, { cut: prefs.cut, drawer: opts.drawer && prefs.drawer });
+      toast.success(tr("bt_printed"), { id });
+    } catch (e) {
+      const { printErrorKey } = await import("@/screens/more/PrinterPage");
+      toast.error(tr(printErrorKey(e)), { id, duration: 10_000, action: { label: tr("bt_print_other"), onClick: () => printOnScreen(r) } });
+    }
   }
   function toggleReturning() {
     setReturning((r) => !r);
@@ -495,7 +513,7 @@ export default function BillScreen() {
             )}
           </div>
           <div className="mt-4 grid grid-cols-2 gap-3">
-            <Button size="lg" variant="secondary" icon={<Printer className="h-5 w-5" />} onClick={() => window.print()}>
+            <Button size="lg" variant="secondary" icon={<Printer className="h-5 w-5" />} onClick={() => done && void printReceipt(done)}>
               {tr("print")}
             </Button>
             <Button size="lg" variant="secondary" icon={<MessageCircle className="h-5 w-5" />} onClick={() => shareOnWhatsApp(receiptText(done, lang), done.customerPhone || undefined)}>
@@ -854,6 +872,8 @@ export default function BillScreen() {
           setPrintDoc(null);
           setDone(r);
           toast.success(tr(r.returning ? "return_saved" : "bill_saved"));
+          // Pro: print by itself and open the drawer, as a till does.
+          if (btOn && getPrintPrefs().auto && getPrintPrefs().printer) void printReceipt(r, { drawer: r.mode === "cash" });
         }}
       />
       <ConfirmDialog
