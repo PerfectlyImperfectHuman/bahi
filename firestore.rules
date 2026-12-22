@@ -100,6 +100,34 @@ service cloud.firestore {
       allow delete: if isOwner(uid);
     }
 
+    // ── Customer balance pages (Pro): shared/{token} ────────────────────────
+    // A shop publishes a small read-only page for ONE customer: shop name and
+    // phone, the customer's name, balance and last 30 entries. Anyone with the
+    // link can open it (the token is 128 random bits); nobody can list them.
+    // Only the shop that made a page can change or delete it.
+    match /shared/{token} {
+      function validPage() {
+        let d = request.resource.data;
+        return token.matches('^[A-Za-z0-9_-]{16,64}$')
+          && d.keys().hasOnly(['v', 'owner', 'shop', 'shopPhone', 'name', 'balance', 'lang', 'payInfo', 'entries', 'updatedAt'])
+          && d.owner == request.auth.uid
+          && d.v == 1
+          && d.shop is string && d.shop.size() <= 80
+          && d.shopPhone is string && d.shopPhone.size() <= 20
+          && d.name is string && d.name.size() <= 80
+          && d.balance is number
+          && d.lang in ['en', 'ur']
+          && d.payInfo is string && d.payInfo.size() <= 300
+          && d.entries is list && d.entries.size() <= 30
+          && d.updatedAt == request.time;
+      }
+      allow get: if true;
+      allow list: if false;
+      allow create: if signedIn() && validPage();
+      allow update: if signedIn() && resource.data.owner == request.auth.uid && validPage();
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+    }
+
     // ── App configuration (minimum supported version etc.) ──────────────────
     // Public read; written only from the Firebase console.
     match /config/{doc} {

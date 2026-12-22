@@ -108,6 +108,28 @@ await test("cannot point own hash at another uid", () =>
 await test("anyone can get lookup", () => assertSucceeds(getDoc(doc(anon, "recoveryLookup", sha(PHONE_A)))));
 await test("nobody can list lookups", () => assertFails(getDocs(collection(anon, "recoveryLookup"))));
 
+// ── Customer balance pages ─────────────────────────────────────────────────
+const TOKEN = "AbCdEfGhIjKlMnOpQrStUv";
+const page = (owner, extra = {}) => ({
+  v: 1, owner, shop: "Madina Store", shopPhone: "03001234567", name: "Ali", balance: 1500, lang: "en", payInfo: "",
+  entries: [{ d: "2026-12-01", t: "u", a: 1500, n: "B-1" }], updatedAt: serverTimestamp(), ...extra,
+});
+await test("shop publishes a balance page", () => assertSucceeds(setDoc(doc(alice, "shared", TOKEN), page("alice"))));
+await test("anyone with the link can open it", () => assertSucceeds(getDoc(doc(anon, "shared", TOKEN))));
+await test("nobody can list balance pages", () => assertFails(getDocs(collection(anon, "shared"))));
+await test("another shop cannot overwrite it", () => assertFails(setDoc(doc(bob, "shared", TOKEN), page("bob"))));
+await test("another shop cannot delete it", () => assertFails(deleteDoc(doc(bob, "shared", TOKEN))));
+await test("cannot publish as someone else", () => assertFails(setDoc(doc(bob, "shared", "ZZCdEfGhIjKlMnOpQrStUv"), page("alice"))));
+await test("signed-out cannot publish", () => assertFails(setDoc(doc(anon, "shared", "YYCdEfGhIjKlMnOpQrStUv"), page("alice"))));
+await test("extra fields refused", () => assertFails(setDoc(doc(alice, "shared", TOKEN), page("alice", { phoneOfCustomer: "x" }))));
+await test("short token refused", () => assertFails(setDoc(doc(alice, "shared", "short"), page("alice"))));
+await test("too many entries refused", () =>
+  assertFails(setDoc(doc(alice, "shared", TOKEN), page("alice", { entries: Array.from({ length: 31 }, () => ({ d: "2026-12-01", t: "u", a: 1, n: "" })) }))));
+await test("owner updates and stops the page", async () => {
+  await assertSucceeds(setDoc(doc(alice, "shared", TOKEN), page("alice", { balance: 0 })));
+  await assertSucceeds(deleteDoc(doc(alice, "shared", TOKEN)));
+});
+
 // ── Config / legacy / everything else ──────────────────────────────────────
 await env.withSecurityRulesDisabled(async (ctx) => {
   await setDoc(doc(ctx.firestore(), "config/app"), { minVersion: "1.0.0" });

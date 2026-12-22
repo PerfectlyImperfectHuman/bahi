@@ -30,6 +30,7 @@ import { reminderText, smsHref, useMsgDetails, useMsgLang } from "./messages";
 import { MsgOptions } from "./MsgOptions";
 import { KhataSummary } from "./KhataSummary";
 import { MergeSheet } from "./MergeSheet";
+import { PartyLink } from "./PartyLink";
 import { buildRegister, describe, type RegisterLine } from "./register";
 import type { Customer, Supplier, Transaction } from "@/types";
 
@@ -270,6 +271,7 @@ export default function PartyPage() {
 
         {/* ── Cheques (Pro) ───────────────────────────────────────── */}
         {modeIncludes(mode, "pro") && <PartyCheques partyId={id} isC={isC} />}
+        {modeIncludes(mode, "pro") && isC && party && <PartyLink customer={party as Customer} />}
 
         {/* ── Register ────────────────────────────────────────────── */}
         <section className="mt-5" aria-label={tr("entries")}>

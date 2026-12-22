@@ -155,3 +155,29 @@ describe("reorder list", () => {
     expect(text).toContain("2. Rice — 10 kg");
   });
 });
+
+describe("customer balance page", () => {
+  it("holds only the customer's balance and recent entries, newest last", async () => {
+    const { buildSharedPage, newShareToken, pageSignature, TOKEN_RE } = await import("@/lib/db");
+    const T = (type: Transaction["type"], amount: number, day: string, extra: Partial<Transaction> = {}) =>
+      ({ id: crypto.randomUUID(), type, amount, customerId: "c", description: "", date: `${day}T07:00:00.000Z`, createdAt: `${day}T07:00:00.000Z`, updatedAt: "", ...extra }) as Transaction;
+    const txns = [
+      T("credit", 2000, "2026-10-01", { opening: true }),
+      T("credit", 500, "2026-12-01", { receiptNo: "B-7", items: [{ productId: "x", name: "Sugar", qty: 1, unitPrice: 500, costPrice: 0 }] }),
+      T("payment", 1200, "2026-12-10"),
+      T("return", 100, "2026-12-11", { toKhata: true }),
+      T("sale", 999, "2026-12-12"), // a cash sale is not on the khata
+    ];
+    const p = buildSharedPage({ name: "Ali" }, txns, { shopName: "Madina", phone: "0300", paymentInfo: "JazzCash 0300" }, "ur");
+    expect(p.balance).toBe(1200);
+    expect(p.entries.map((e) => e.t)).toEqual(["o", "u", "p", "r"]);
+    expect(p.entries[1].n).toBe("B-7 · Sugar");
+    expect(JSON.stringify(p)).not.toContain("999");
+    const many = Array.from({ length: 50 }, (_, i) => T("credit", 1, `2026-11-${String((i % 28) + 1).padStart(2, "0")}`));
+    expect(buildSharedPage({ name: "A" }, many, undefined, "en").entries).toHaveLength(30);
+    expect(pageSignature(p)).toBe(pageSignature(buildSharedPage({ name: "Ali" }, txns, { shopName: "Madina", phone: "0300", paymentInfo: "JazzCash 0300" }, "ur")));
+    const tok = newShareToken();
+    expect(TOKEN_RE.test(tok)).toBe(true);
+    expect(tok).not.toBe(newShareToken());
+  });
+});

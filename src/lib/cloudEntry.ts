@@ -2,3 +2,4 @@
 export { onAuthChange, signOutAccount, accountMaintenance, waitForAuthReady, currentAccountPhone, verifyAccountPin } from "./authService";
 export { startSync } from "./syncService";
 export { readCatalog, shareToCatalog, type CatalogEntry } from "./catalogCloud";
+export { publishSharedPage, deleteSharedPage, readSharedPage, isSignedIn } from "./shareCloud";

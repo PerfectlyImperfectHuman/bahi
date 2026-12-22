@@ -10,6 +10,7 @@ import type { Settings } from "./types";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { requestNotificationPermission, checkAndNotifyDues, checkAndNotifyLowStock, showNotice } from "./lib/notifications";
 import { notifyChequesOnOpen, startChequeReminders } from "./lib/reminders";
+import { startShareUpdates } from "./lib/shareSync";
 import { loadCloud } from "./lib/cloud";
 import { translate } from "./lib/tr";
 import AppShell from "./shell/AppShell";
@@ -119,6 +120,13 @@ export default function App() {
   useEffect(() => {
     if (phase !== "main") return;
     return startChequeReminders();
+  }, [phase]);
+
+  // Customer balance links (made in Pro): their pages follow every change.
+  // Does nothing (and loads nothing) while no customer has a link.
+  useEffect(() => {
+    if (phase !== "main") return;
+    return startShareUpdates();
   }, [phase]);
 
   // Cloud sync follows the auth state.

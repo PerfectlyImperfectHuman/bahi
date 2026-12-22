@@ -37,8 +37,19 @@ window.addEventListener("vite:preloadError", (event) => {
 registerServiceWorker();
 void installNativeBackButton();
 
+// A customer opening the shop's balance link (/s/<token>) sees only that page:
+// no PIN, no setup, nothing of a shop on their phone.
+const shared = /^\/s\/([A-Za-z0-9_-]{16,64})\/?$/.exec(window.location.pathname);
+const PublicBalance = React.lazy(() => import("./screens/PublicBalance"));
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <App />
+    {shared ? (
+      <React.Suspense fallback={null}>
+        <PublicBalance token={shared[1]} />
+      </React.Suspense>
+    ) : (
+      <App />
+    )}
   </React.StrictMode>,
 );
