@@ -1,19 +1,28 @@
 /**
  * Pro: say a khata line — "Ali ko 500 udhar" — and save it after one look.
  * Nothing is saved without the shopkeeper's tap: the sheet shows who, how
- * much and which way, each changeable, then Save.
+ * much, which way and what for, each changeable, then Save.
+ *
+ * Accuracy, step by step:
+ *  1. The recogniser is told the shop's own names (Android 13+, newer Chrome).
+ *  2. It returns up to five guesses; the one that reads as a whole khata line
+ *     with a known name wins (pickBest), the others stay one tap away.
+ *  3. Names are matched across Urdu and Roman spelling and by sound.
+ *  4. Several entries in one breath ("… aur Bilal ne 200 diye") are saved one
+ *     after the other.
+ * Customers and suppliers both work; for a supplier the sheet speaks in
+ * "goods taken" / "money paid".
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Mic, MicOff, Square, UserPlus } from "lucide-react";
+import { Mic, MicOff, Square, Truck, UserPlus } from "lucide-react";
 import { addCustomer, addTransaction } from "@/lib/db";
 import { useTr } from "@/lib/tr";
-import { useLanguage } from "@/contexts/LanguageContext";
 import { useBusy } from "@/hooks/useBusy";
-import { useCustomersWithBalance } from "@/hooks/useData";
+import { useCustomersWithBalance, useSuppliersWithBalance } from "@/hooks/useData";
 import { canListen, listen, type ListenError, type Listening } from "@/lib/voice/listen";
-import { matchNames, parseVoice, type VoiceKind } from "@/lib/voice/parse";
+import { matchNames, parseVoice, pickBest, splitVoice, type VoiceKind } from "@/lib/voice/parse";
 import { cn, formatCurrency } from "@/lib/utils";
 import { Sheet } from "@/ui/Sheet";
 import { Button } from "@/ui/Button";
@@ -24,65 +33,115 @@ import { Avatar } from "@/ui/Avatar";
 import { balanceText } from "../shared";
 
 type Phase = "idle" | "listening" | "review";
+interface Person {
+  id: string;
+  name: string;
+  side: "c" | "s";
+  balance: number;
+  lastActivity: string | null;
+}
+
+const LANG_KEY = "bahi:voiceLang";
+const titleCase = (s: string) => s.replace(/(^|\s)(\p{Ll})/gu, (_m, sp: string, c: string) => sp + c.toUpperCase());
 
 export function VoiceSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const tr = useTr();
-  const { lang } = useLanguage();
   const navigate = useNavigate();
   const customers = useCustomersWithBalance();
+  const suppliers = useSuppliersWithBalance();
   const [busy, run] = useBusy();
   const [phase, setPhase] = useState<Phase>("idle");
-  const [speechLang, setSpeechLang] = useState<"ur-PK" | "en-IN">("ur-PK");
+  const [speechLang, setSpeechLangState] = useState<"ur-PK" | "en-IN">(() => (localStorage.getItem(LANG_KEY) === "en-IN" ? "en-IN" : "ur-PK"));
   const [heard, setHeard] = useState("");
+  const [others, setOthers] = useState<string[]>([]);
+  const [queue, setQueue] = useState<string[]>([]);
+  const [step, setStep] = useState(0);
   const [error, setError] = useState<ListenError | null>(null);
-  const [pick, setPick] = useState<string>(""); // customer id, or "new"
+  const [pick, setPick] = useState<string>(""); // "c:id", "s:id" or "new"
   const [amount, setAmount] = useState("");
   const [kind, setKind] = useState<VoiceKind>("credit");
+  const [note, setNote] = useState("");
   const session = useRef<Listening | null>(null);
   const supported = canListen();
 
-  const active = useMemo(() => (customers ?? []).filter((c) => c.isActive !== false), [customers]);
-  const parsed = useMemo(() => parseVoice(heard), [heard]);
-  const matches = useMemo(() => matchNames(parsed.name, active, 3), [parsed.name, active]);
+  const setSpeechLang = (l: "ur-PK" | "en-IN") => {
+    setSpeechLangState(l);
+    localStorage.setItem(LANG_KEY, l);
+  };
+
+  const people = useMemo<Person[]>(
+    () => [
+      ...(customers ?? []).filter((c) => c.isActive !== false).map((c) => ({ id: c.id, name: c.name, side: "c" as const, balance: c.balance, lastActivity: c.lastActivity })),
+      ...(suppliers ?? []).filter((s) => s.isActive !== false).map((s) => ({ id: s.id, name: s.name, side: "s" as const, balance: s.balance, lastActivity: s.lastActivity })),
+    ],
+    [customers, suppliers],
+  );
+  // Recently active people win near-ties (0–1 over the last 60 days).
+  const prior = useMemo(() => {
+    const now = Date.now();
+    return (p: Person) => (p.lastActivity ? Math.max(0, 1 - (now - Date.parse(p.lastActivity)) / (60 * 86400000)) : 0);
+  }, []);
+
+  const current = queue[step] ?? heard;
+  const parsed = useMemo(() => parseVoice(current), [current]);
+  const matches = useMemo(() => matchNames(parsed.name, people, 3, prior), [parsed.name, people, prior]);
 
   useEffect(() => {
     if (!open) {
       session.current?.stop();
+      session.current = null;
       return;
     }
     setPhase("idle");
     setHeard("");
+    setOthers([]);
+    setQueue([]);
+    setStep(0);
     setError(null);
     if (supported) start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  // When the words change, refill the answers (the shopkeeper can still change them).
-  function understand(text: string) {
+  /** Fill the answers from one entry's words (the shopkeeper can still change them). */
+  function fill(text: string) {
     const p = parseVoice(text);
-    const m = matchNames(p.name, active, 3);
-    setPick(m[0]?.person.id ?? (p.name ? "new" : ""));
+    const m = matchNames(p.name, people, 3, prior);
+    const top = m[0]?.person;
+    setPick(top ? `${top.side}:${top.id}` : p.name ? "new" : "");
     setAmount(p.amount ? String(p.amount) : "");
-    setKind(p.kind ?? "credit");
+    // For a supplier, "udhar" means goods taken on credit (the shop got goods).
+    const supplierUdhar = top?.side === "s" && p.udhar && !/(^|\s)(ko|کو|to)(\s|$)/i.test(text);
+    setKind(supplierUdhar ? "payment" : (p.kind ?? (top?.side === "s" ? "payment" : "credit")));
+    setNote(p.note);
+  }
+
+  function understand(text: string) {
+    const parts = splitVoice(text);
+    setQueue(parts);
+    setStep(0);
+    fill(parts[0] ?? text);
     setPhase("review");
   }
 
   function start() {
     setError(null);
     setHeard("");
+    setOthers([]);
     setPhase("listening");
-    const s = listen(speechLang, setHeard);
+    const s = listen(speechLang, setHeard, people.map((p) => p.name));
     session.current = s;
     s.done.then(
-      (text) => {
+      (h) => {
         if (session.current !== s) return;
-        if (!text.trim()) {
+        if (!h.text.trim()) {
           setError("no_speech");
           setPhase("idle");
           return;
         }
-        setHeard(text);
-        understand(text);
+        const best = pickBest(h.alts.length ? h.alts : [{ text: h.text }], people);
+        setHeard(best.text);
+        setOthers(h.alts.map((a) => a.text).filter((t) => t && t !== best.text).slice(0, 3));
+        understand(best.text);
       },
       (e: ListenError) => {
         if (session.current !== s) return;
@@ -92,24 +151,40 @@ export function VoiceSheet({ open, onClose }: { open: boolean; onClose: () => vo
     );
   }
 
-  const chosen = pick && pick !== "new" ? active.find((c) => c.id === pick) : undefined;
+  const chosen = pick && pick !== "new" ? people.find((p) => `${p.side}:${p.id}` === pick) : undefined;
+  const isSupplier = chosen?.side === "s";
   const value = Number(amount) || 0;
   const canSave = value > 0 && (!!chosen || (pick === "new" && parsed.name.trim().length > 0));
+  const more = queue.length > 1 && step < queue.length - 1;
 
   async function save() {
     await run(async () => {
       let id = chosen?.id;
       let name = chosen?.name ?? "";
+      const side = chosen?.side ?? "c";
       if (!id) {
-        name = parsed.name.replace(/\b\w/g, (c) => c.toUpperCase());
+        name = titleCase(parsed.name);
         const c = await addCustomer({ name, phone: "", address: "", notes: "", isActive: true, creditLimit: 0, cnic: "", email: "" });
         id = c.id;
       }
-      await addTransaction({ type: kind, customerId: id, amount: value, description: "" });
-      toast.success(tr(kind === "credit" ? "voice_saved_udhar" : "voice_saved_paid", { name, amount: formatCurrency(value) }), {
-        action: { label: tr("open"), onClick: () => navigate(`/khata/c/${id}`) },
+      const type = side === "s" ? (kind === "payment" ? "purchase" : "supplier_payment") : kind;
+      await addTransaction({
+        type,
+        customerId: side === "c" ? id : undefined,
+        supplierId: side === "s" ? id : undefined,
+        amount: value,
+        description: note.trim(),
       });
-      onClose();
+      const msg =
+        side === "s"
+          ? `${name}: ${tr(kind === "payment" ? "took_goods" : "paid_supplier")} ${formatCurrency(value)}`
+          : tr(kind === "credit" ? "voice_saved_udhar" : "voice_saved_paid", { name, amount: formatCurrency(value) });
+      const to = `/khata/${side}/${id}`;
+      toast.success(msg, { action: { label: tr("open"), onClick: () => navigate(to) } });
+      if (more) {
+        setStep(step + 1);
+        fill(queue[step + 1]);
+      } else onClose();
     });
   }
 
@@ -118,14 +193,22 @@ export function VoiceSheet({ open, onClose }: { open: boolean; onClose: () => vo
     no_speech: tr("voice_err_nothing"),
     unavailable: tr("voice_err_unavailable"),
     network: tr("voice_err_network"),
+    language: tr("voice_err_language"),
     other: tr("voice_err_other"),
   };
+
+  const saveLabel =
+    value <= 0
+      ? tr("save")
+      : isSupplier
+        ? `${tr(kind === "payment" ? "took_goods" : "paid_supplier")} ${formatCurrency(value)}`
+        : tr(kind === "credit" ? "voice_save_udhar" : "voice_save_paid", { amount: formatCurrency(value) });
 
   return (
     <Sheet
       open={open}
       onClose={onClose}
-      title={tr("voice_title")}
+      title={queue.length > 1 ? `${tr("voice_title")} · ${tr("voice_step", { n: step + 1, of: queue.length })}` : tr("voice_title")}
       focusField={false}
       footer={
         phase === "review" ? (
@@ -134,7 +217,7 @@ export function VoiceSheet({ open, onClose }: { open: boolean; onClose: () => vo
               <span className="hidden sm:inline">{tr("voice_again")}</span>
             </Button>
             <Button size="lg" block variant={kind === "credit" ? "gave" : "got"} loading={busy} disabled={!canSave} onClick={() => void save()}>
-              {value > 0 ? tr(kind === "credit" ? "voice_save_udhar" : "voice_save_paid", { amount: formatCurrency(value) }) : tr("save")}
+              {more ? `${saveLabel} · ${tr("voice_next")}` : saveLabel}
             </Button>
           </div>
         ) : undefined
@@ -160,6 +243,7 @@ export function VoiceSheet({ open, onClose }: { open: boolean; onClose: () => vo
             <p className="min-h-[1.5rem] text-lg" dir="auto">
               {heard || <span className="text-muted-foreground">{tr("voice_example")}</span>}
             </p>
+            {phase === "idle" && !heard && <p className="max-w-xs text-sm text-muted-foreground">{tr("voice_tips")}</p>}
             {error && <p className="text-sm font-medium text-destructive">{errText[error]}</p>}
             {supported && phase === "idle" && (
               <Segmented
@@ -203,33 +287,68 @@ export function VoiceSheet({ open, onClose }: { open: boolean; onClose: () => vo
                 </Button>
               )}
             </div>
+            {phase === "review" && others.length > 0 && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <span className="text-xs text-muted-foreground">{tr("voice_or_said")}</span>
+                {others.map((o) => (
+                  <button
+                    key={o}
+                    type="button"
+                    dir="auto"
+                    onClick={() => {
+                      setOthers([heard, ...others.filter((x) => x !== o)].filter(Boolean).slice(0, 3));
+                      setHeard(o);
+                      understand(o);
+                    }}
+                    className="max-w-full truncate rounded-full border border-border bg-card px-2.5 py-1 text-sm hover:bg-muted"
+                  >
+                    {o}
+                  </button>
+                ))}
+              </div>
+            )}
           </form>
         )}
 
         {phase === "review" && (
           <div className="space-y-4">
+            {queue.length > 1 && (
+              <p className="rounded-lg bg-muted px-3 py-2 text-sm" dir="auto">
+                {current}
+              </p>
+            )}
             <div>
               <p className="mb-1.5 text-sm font-medium text-muted-foreground">{tr("voice_who")}</p>
               <div className="space-y-2">
-                {matches.map(({ person }) => (
-                  <button
-                    key={person.id}
-                    type="button"
-                    onClick={() => setPick(person.id)}
-                    aria-pressed={pick === person.id}
-                    className={cn(
-                      "flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-start",
-                      pick === person.id ? "border-primary bg-accent/60 ring-1 ring-primary" : "border-border bg-card hover:bg-muted/50",
-                    )}
-                  >
-                    <Avatar name={person.name} size="sm" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{person.name}</span>
-                      <span className="block text-sm text-muted-foreground">{balanceText(person.balance, tr)}</span>
-                    </span>
-                  </button>
-                ))}
-                {parsed.name && (
+                {matches.map(({ person }) => {
+                  const key = `${person.side}:${person.id}`;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setPick(key)}
+                      aria-pressed={pick === key}
+                      className={cn(
+                        "flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-start",
+                        pick === key ? "border-primary bg-accent/60 ring-1 ring-primary" : "border-border bg-card hover:bg-muted/50",
+                      )}
+                    >
+                      <Avatar name={person.name} size="sm" />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex min-w-0 items-center gap-1.5 font-medium">
+                          <span className="truncate">{person.name}</span>
+                          {person.side === "s" && (
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-1.5 py-0.5 text-xs font-normal text-muted-foreground">
+                              <Truck className="h-3 w-3" /> {tr("supplier")}
+                            </span>
+                          )}
+                        </span>
+                        <span className="block text-sm text-muted-foreground">{person.side === "c" ? balanceText(person.balance, tr) : formatCurrency(Math.abs(person.balance))}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+                {parsed.name && !(matches[0]?.score >= 1) && (
                   <button
                     type="button"
                     onClick={() => setPick("new")}
@@ -242,7 +361,7 @@ export function VoiceSheet({ open, onClose }: { open: boolean; onClose: () => vo
                     <span className="grid h-9 w-9 place-items-center rounded-full bg-muted">
                       <UserPlus className="h-4 w-4" />
                     </span>
-                    <span className="min-w-0 flex-1 truncate font-medium">{tr("voice_new_customer", { name: parsed.name })}</span>
+                    <span className="min-w-0 flex-1 truncate font-medium">{tr("voice_new_customer", { name: titleCase(parsed.name) })}</span>
                   </button>
                 )}
                 {!parsed.name && !matches.length && <p className="text-sm text-destructive">{tr("voice_no_name")}</p>}
@@ -252,11 +371,24 @@ export function VoiceSheet({ open, onClose }: { open: boolean; onClose: () => vo
             <Segmented
               value={kind}
               onChange={setKind}
-              options={[
-                { value: "credit", label: tr("gave_udhar") },
-                { value: "payment", label: tr("got_payment") },
-              ]}
+              options={
+                isSupplier
+                  ? [
+                      { value: "payment", label: tr("took_goods") },
+                      { value: "credit", label: tr("paid_supplier") },
+                    ]
+                  : [
+                      { value: "credit", label: tr("gave_udhar") },
+                      { value: "payment", label: tr("got_payment") },
+                    ]
+              }
             />
+            <div>
+              <label htmlFor="voice-note" className="mb-1.5 block text-sm font-medium text-muted-foreground">
+                {tr("voice_note")}
+              </label>
+              <input id="voice-note" value={note} onChange={(e) => setNote(e.target.value)} dir="auto" className={inputClass} placeholder={tr("voice_note_hint")} />
+            </div>
           </div>
         )}
       </div>
