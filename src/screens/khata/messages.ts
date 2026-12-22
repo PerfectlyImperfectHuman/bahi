@@ -114,7 +114,8 @@ export function entryText(lang: MsgLang, settings: Settings | undefined, t: Pick
 }
 
 export function smsHref(phone: string, text: string): string {
-  return `sms:+${toIntlPhone(phone)}?body=${encodeURIComponent(text)}`;
+  const intl = toIntlPhone(phone);
+  return `sms:${intl ? "+" + intl : ""}?body=${encodeURIComponent(text)}`;
 }
 
 const DETAILS_KEY = "bahi:msgDetails";

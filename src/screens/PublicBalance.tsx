@@ -102,7 +102,7 @@ export default function PublicBalance({ token }: { token: string }) {
 
             {p.shopPhone && (
               <a
-                href={`https://wa.me/${toIntlPhone(p.shopPhone)}`}
+                href={`https://wa.me/${toIntlPhone(p.shopPhone) ?? ""}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="mt-4 flex h-12 items-center justify-center rounded-xl bg-success text-sm font-semibold text-success-foreground"

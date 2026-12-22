@@ -82,6 +82,16 @@ describe("phone helpers", () => {
     expect(toIntlPhone("0300-1234567")).toBe("923001234567");
     expect(toIntlPhone("+92 300 1234567")).toBe("923001234567");
     expect(toIntlPhone("00923001234567")).toBe("923001234567");
+    expect(toIntlPhone("03001234567")).toBe("923001234567");
+    expect(toIntlPhone("3001234567")).toBe("923001234567");
+    expect(toIntlPhone("+92 0300 1234567")).toBe("923001234567");
+    expect(toIntlPhone("۰۳۰۰۱۲۳۴۵۶۷")).toBe("923001234567");
+    expect(toIntlPhone("00971501234567")).toBe("971501234567");
+    expect(toIntlPhone("+971 50 123 4567")).toBe("971501234567");
+    expect(toIntlPhone("0300-1234567 / 0321-7654321")).toBe("923001234567");
+    expect(toIntlPhone("042-35761234")).toBe("924235761234");
+    expect(toIntlPhone("")).toBeNull();
+    expect(toIntlPhone("12")).toBeNull();
   });
 });
 

@@ -224,18 +224,37 @@ export function daysAgo(date: string): number {
 
 // ─── Phone / WhatsApp ─────────────────────────────────────────────────────────
 
-/** Convert local PK phone to international format for wa.me links */
-export function toIntlPhone(phone: string): string {
-  const digits = phone.replace(/\D/g, "");
-  if (digits.startsWith("0092")) return digits.slice(2);
-  if (digits.startsWith("0")) return "92" + digits.slice(1);
-  if (digits.startsWith("92")) return digits;
-  return "92" + digits;
+/**
+ * A phone number as WhatsApp and SMS need it: country code and number,
+ * digits only ("923001234567"). Pakistani numbers in any usual form
+ * (0300-1234567, 300 1234567, +92 300…, +92 0300…, 0092…) and foreign
+ * numbers written with + or 00 (Gulf relatives: +971 50…). Only the first
+ * number is used when a box holds two ("0300… / 0321…"). null when it is
+ * not a usable number.
+ */
+export function toIntlPhone(phone: string): string | null {
+  const first = latinDigits(phone ?? "").split(/[/,;\n]|\bor\b|\bya\b/i)[0].trim();
+  const intl = /^\s*(\+|00)/.test(first);
+  let d = first.replace(/\D/g, "");
+  if (first.trim().startsWith("00")) d = d.slice(2);
+  if (!d) return null;
+  if (intl) {
+    if (d.startsWith("920")) d = "92" + d.slice(3); // +92 0300… → 92300…
+    return d.length >= 8 && d.length <= 15 ? d : null;
+  }
+  if (d.startsWith("920") && d.length === 13) return "92" + d.slice(3);
+  if (d.startsWith("92") && d.length === 12) return d;
+  if (d.startsWith("0") && d.length === 11) return "92" + d.slice(1);
+  if (d.startsWith("3") && d.length === 10) return "92" + d;
+  // Landlines (042-1234567 …): country code + area code + number.
+  if (d.startsWith("0") && d.length >= 9 && d.length <= 11) return "92" + d.slice(1);
+  return null;
 }
 
-/** Open a WhatsApp share link. If `phone` empty → opens forward picker. */
+/** Open a WhatsApp share link. No usable phone → WhatsApp asks whom to send it to. */
 export function shareOnWhatsApp(text: string, phone?: string) {
-  const base = phone ? `https://wa.me/${toIntlPhone(phone)}` : "https://wa.me/";
+  const intl = phone ? toIntlPhone(phone) : null;
+  const base = intl ? `https://wa.me/${intl}` : "https://wa.me/";
   window.open(`${base}?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
 }
 

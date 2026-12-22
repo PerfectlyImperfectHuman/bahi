@@ -3,6 +3,7 @@
  * merging two people who are really one, reminders sent, and bringing in a
  * list of people with their old balances.
  */
+import { toIntlPhone } from "@/lib/utils";
 import { requirePerm } from "./actor";
 import type { Customer, Supplier, Transaction } from "@/types";
 import { addDaysLocal, roundMoney, toLocalDateInput } from "@/lib/utils";
@@ -194,7 +195,8 @@ export interface PartyRow {
 }
 
 /** Last 10 digits: 0300…, +92300… and 92300… are the same number. */
-export const phoneKey = (p: string) => p.replace(/\D/g, "").slice(-10);
+/** The same phone written two ways ("0300-1234567", "+92 300 1234567") gives the same key. */
+export const phoneKey = (p: string) => (toIntlPhone(p) ?? p.replace(/\D/g, "")).slice(-10);
 
 /** Rows that are new, and rows that match someone already in the khata (same phone, or same name with no phone). */
 export function planPartyImport(rows: PartyRow[], existing: { name: string; phone: string }[]): { add: PartyRow[]; same: PartyRow[] } {
