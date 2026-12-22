@@ -159,7 +159,14 @@ function cleanProductFields<T extends Partial<Product>>(p: T): T {
     packs: cleanPacks(p.packs),
     track: p.track === "expiry" || p.track === "serial" ? p.track : undefined,
     supplierId: p.supplierId ? String(p.supplierId) : undefined,
+    pct: cleanPct(p.pct),
   };
+}
+
+/** A PCT (tariff) code as FBR writes it: "2106.9090"; 8 digits are formatted, anything else dropped. */
+export function cleanPct(v: unknown): string | undefined {
+  const d = String(v ?? "").replace(/\D/g, "");
+  return d.length === 8 ? `${d.slice(0, 4)}.${d.slice(4)}` : undefined;
 }
 
 /** Packs as saved: a name, more than one base unit, a price ≥ 0; at most 6, names unique. */

@@ -3,6 +3,7 @@
  * is bought from, and following batches with expiry (medicines) or one code
  * per piece (IMEI). Shown only at the Pro level.
  */
+import { useSettings } from "@/hooks/useData";
 import { useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { toast } from "sonner";
@@ -44,9 +45,10 @@ export interface ProDraft {
   packs: PackDraft[];
   track: "" | "expiry" | "serial";
   supplierId: string;
+  pct: string;
 }
 
-export const emptyPro: ProDraft = { wholesale: "", packs: [], track: "", supplierId: "" };
+export const emptyPro: ProDraft = { wholesale: "", packs: [], track: "", supplierId: "", pct: "" };
 
 export function proFromProduct(p: Product): ProDraft {
   return {
@@ -54,11 +56,12 @@ export function proFromProduct(p: Product): ProDraft {
     packs: (p.packs ?? []).map((pk) => ({ name: pk.name, qty: String(pk.qty), price: pk.price ? String(pk.price) : "", sku: pk.sku ?? "" })),
     track: p.track ?? "",
     supplierId: p.supplierId ?? "",
+    pct: p.pct ?? "",
   };
 }
 
 /** The draft as product fields (cleaned again in the data layer). */
-export function proToFields(d: ProDraft): Pick<Product, "wholesalePrice" | "packs" | "track" | "supplierId"> {
+export function proToFields(d: ProDraft): Pick<Product, "wholesalePrice" | "packs" | "track" | "supplierId" | "pct"> {
   return {
     wholesalePrice: parseNonNegative(d.wholesale) || undefined,
     packs: d.packs
@@ -66,6 +69,7 @@ export function proToFields(d: ProDraft): Pick<Product, "wholesalePrice" | "pack
       .filter((pk) => pk.name && pk.qty > 0),
     track: d.track || undefined,
     supplierId: d.supplierId || undefined,
+    pct: d.pct.trim() || undefined,
   };
 }
 
@@ -89,6 +93,7 @@ export function ProItemFields({
 }) {
   const tr = useTr();
   const suppliers = useLiveQuery(() => db.suppliers.filter((s) => s.isActive !== false).toArray(), []) ?? [];
+  const fbrOn = !!useSettings()?.fbr?.enabled;
   const [scanFor, setScanFor] = useState<number | null>(null);
   const ws = parseNonNegative(d.wholesale) ?? 0;
   const setPack = (i: number, patch: Partial<PackDraft>) => set({ ...d, packs: d.packs.map((p, n) => (n === i ? { ...p, ...patch } : p)) });
@@ -213,6 +218,24 @@ export function ProItemFields({
             ))}
         </select>
       </div>
+
+      {fbrOn && (
+        <div>
+          <label htmlFor="item-pct" className="mb-1.5 block text-sm font-medium text-muted-foreground">
+            {tr("fbr_item_pct")} · {tr("optional")}
+          </label>
+          <input
+            id="item-pct"
+            value={d.pct}
+            onChange={(e) => set({ ...d, pct: e.target.value.replace(/[^\d.]/g, "").slice(0, 9) })}
+            placeholder="0000.0000"
+            inputMode="decimal"
+            dir="ltr"
+            className={cn(inputClass, "num")}
+          />
+          <p className="mt-1 text-sm text-muted-foreground">{tr("fbr_item_pct_hint")}</p>
+        </div>
+      )}
 
       <div>
         <p className="mb-1.5 text-sm font-medium text-muted-foreground">{tr("track_title")}</p>

@@ -41,7 +41,8 @@ export async function exportData(): Promise<string> {
   await db.transaction("r", [...SYNC_TABLES, "settings"], async () => {
     for (const t of SYNC_TABLES) out[t] = await db.table(t).toArray();
     const settings = await db.settings.toArray();
-    out.settings = settings.map((s) => ({ ...s, pinCode: "", pinEnabled: false }));
+    // Secrets never go into a backup file: no PIN, no FBR token.
+    out.settings = settings.map((s) => ({ ...s, pinCode: "", pinEnabled: false, staffMode: false, fbr: s.fbr ? { ...s.fbr, token: "" } : undefined }));
   });
   return JSON.stringify(out, null, 2);
 }
@@ -198,6 +199,9 @@ function usableSettings(s: Partial<Settings>): Partial<Settings> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(s)) if (v !== undefined && v !== null) out[k] = v;
   if (!["simple", "advanced", "pro"].includes(String(out.shopType))) delete out.shopType;
+  // This phone's own setup stays as it is (FBR login, staff sign-in).
+  delete out.fbr;
+  delete out.staffMode;
   return out as Partial<Settings>;
 }
 

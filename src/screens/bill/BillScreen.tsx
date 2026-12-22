@@ -133,6 +133,7 @@ export default function BillScreen() {
   const canDelete = useCan("delete");
   const pro = useFeature("wholesale");
   const btOn = useFeature("btPrint");
+  const fbrOn = useFeature("fbr");
   const [wholesale, setWholesale] = useState(!!draft.current?.wholesale);
   const [serialFor, setSerialFor] = useState<Product | null>(null);
   const serialCodes = useSerialsInShop(pro);
@@ -866,14 +867,27 @@ export default function BillScreen() {
         returning={returning}
         returnOf={returnOf}
         canSeeProfit={advanced}
-        onSaved={(r) => {
+        onSaved={(saved) => {
           setPaying(false);
           clearDraft();
           setPrintDoc(null);
-          setDone(r);
-          toast.success(tr(r.returning ? "return_saved" : "bill_saved"));
-          // Pro: print by itself and open the drawer, as a till does.
-          if (btOn && getPrintPrefs().auto && getPrintPrefs().printer) void printReceipt(r, { drawer: r.mode === "cash" });
+          const fbr = fbrOn && settings?.fbr?.enabled ? settings.fbr : null;
+          setDone(fbr ? { ...saved, fbrNo: "pending" } : saved);
+          toast.success(tr(saved.returning ? "return_saved" : "bill_saved"));
+          void (async () => {
+            let r = saved;
+            // Pro FBR: get the fiscal number first, so it is on the printed bill.
+            if (fbr) {
+              const { fiscalise } = await import("@/lib/fbr");
+              const no = await fiscalise(saved, fbr).catch(() => null);
+              r = { ...saved, fbrNo: no ?? "pending" };
+              setDone((d) => (d && d.receiptNo === r.receiptNo ? r : d));
+              if (no) toast.success(tr("fbr_got", { no }));
+              else toast.warning(tr("fbr_queued"));
+            }
+            // Pro: print by itself and open the drawer, as a till does.
+            if (btOn && getPrintPrefs().auto && getPrintPrefs().printer) void printReceipt(r, { drawer: r.mode === "cash" });
+          })();
         }}
       />
       <ConfirmDialog

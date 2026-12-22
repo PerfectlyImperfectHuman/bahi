@@ -189,6 +189,7 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     isActive: bool(true),
     imageUrl: (v) => (typeof v === "string" && v.length <= 300 && /^https:\/\/images\.open(food|beauty|petfood|products)facts\.org\//.test(v) ? v : undefined),
     wholesalePrice: (v) => (finite(v) && Number(v) > 0 ? roundMoney(Number(v)) : undefined),
+    pct: (v) => (typeof v === "string" && /^\d{4}\.\d{4}$/.test(v) ? v : undefined),
     packs: (v) => {
       if (!Array.isArray(v)) return undefined;
       const out = v
@@ -226,6 +227,7 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     opening: (v) => (v === true ? true : undefined),
     toKhata: (v, rec) => (v === true && rec.type === "return" ? true : undefined),
     by: optStr(80),
+    fbrNo: optStr(60),
     returnOf: optStr(40),
     editedAt: optDate,
     productId: optStr(80),

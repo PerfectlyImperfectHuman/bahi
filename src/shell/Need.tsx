@@ -15,6 +15,7 @@ const ROUTE_PERM: [prefix: string, perm: Perm][] = [
   ["/more/lock", "settings"],
   ["/more/account", "settings"],
   ["/more/staff", "staff"],
+  ["/more/fbr", "settings"],
   ["/more/backup", "backup"],
   ["/more/bin", "delete"],
 ];

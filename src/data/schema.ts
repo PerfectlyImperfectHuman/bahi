@@ -24,6 +24,19 @@ import type {
   Staff,
 } from "@/types";
 
+/** A bill on its way to FBR (local to this phone). */
+export interface FbrQueued {
+  /** The bill's receipt number (FBR's USIN). */
+  id: string;
+  payload: Record<string, unknown>;
+  status: "pending" | "done" | "failed";
+  fbrNo?: string;
+  tries: number;
+  error?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /** Tables whose records are synced to the cloud and included in backups. */
 export const SYNC_TABLES = [
   "customers",
@@ -94,6 +107,7 @@ class ShopDatabase extends Dexie {
   batches!: Table<Batch, string>;
   serials!: Table<Serial, string>;
   staff!: Table<Staff, string>;
+  fbrQueue!: Table<FbrQueued, string>;
   syncQueue!: Table<SyncQueueItem, string>;
   trash!: Table<TrashEntry, string>;
   meta!: Table<MetaRow, string>;
@@ -177,6 +191,11 @@ class ShopDatabase extends Dexie {
     // v13 (Pro): staff with roles and their own PINs.
     this.version(13).stores({
       staff: "id",
+    });
+    // v14 (Pro FBR): bills waiting to be sent to FBR. This phone only, never synced.
+    this.version(14).stores({
+      fbrQueue: "id, status, createdAt",
+      transactions: "id, customerId, supplierId, partyType, type, date, createdAt, productId, receiptNo",
     });
   }
 }

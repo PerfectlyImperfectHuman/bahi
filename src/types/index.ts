@@ -56,6 +56,8 @@ export interface Product {
   imageUrl?: string;
   /** Pro: price for wholesale customers (0 / missing = same as `price`). */
   wholesalePrice?: number;
+  /** Pro FBR: the item's PCT (tariff) code, like "2106.9090". */
+  pct?: string;
   /** Pro: bigger packs it is also sold in ("Carton" = 12 pcs at Rs 1,400). */
   packs?: Pack[];
   /** Pro: follow batches with expiry dates (medicines) or one code per piece (IMEI). */
@@ -174,6 +176,8 @@ export interface Transaction {
   quantity?: number;
   /** Set when the shop changed the entry after writing it (amount, note, day or method). */
   editedAt?: string;
+  /** Pro FBR: the fiscal invoice number FBR gave this bill. */
+  fbrNo?: string;
   /** Staff id of who wrote it (missing = the owner). */
   by?: string;
   createdAt: string;
@@ -206,6 +210,22 @@ export interface Expense {
   by?: string;
   createdAt: string;
   updatedAt?: string;
+}
+
+export interface FbrConfig {
+  enabled: boolean;
+  /** "sandbox" while testing with FBR, "live" once FBR has approved the POS. */
+  env: "sandbox" | "live";
+  /** How bills reach FBR: straight to FBR's server, or the IMS fiscal component on a computer. */
+  via: "cloud" | "local";
+  /** POS ID that FBR issued for this counter. */
+  posId: string;
+  /** Security token FBR gave with the POS ID (kept on this phone only). */
+  token: string;
+  /** PCT code for items that have none of their own. */
+  pct: string;
+  /** Sales tax already inside the prices (%), used when no tax is added on the bill. */
+  inclusiveRate: number;
 }
 
 export interface Settings {
@@ -262,6 +282,8 @@ export interface Settings {
   chequeReminders?: boolean;
   /** Pro: how many days before a cheque's date to remind (0–7, default 1). */
   chequeRemindDays?: number;
+  /** Pro: send every bill to FBR's POS system for a fiscal invoice number (this phone only). */
+  fbr?: FbrConfig;
   /** Pro, this phone only: staff sign in with their own PIN and get only what their role allows. */
   staffMode?: boolean;
   /** Hour of the day reminders ring (5–22, default 9). */

@@ -18,6 +18,7 @@ import {
   Moon,
   Printer,
   RefreshCw,
+  Receipt,
   Store,
   UserCog,
   Users,
@@ -53,6 +54,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { AccountSheet, AccountSafety } from "./Account";
 import { BackupPage, BinPage } from "./DataPages";
 import { StaffPage } from "./StaffPage";
+import { FbrPage } from "./FbrPage";
 import { PrinterPage, usePrintPrefs } from "./PrinterPage";
 import { Need } from "@/shell/Need";
 import { useActor } from "@/hooks/useActor";
@@ -72,6 +74,7 @@ export default function MoreRoutes() {
       <Route path="lock" element={<Need><LockPage /></Need>} />
       <Route path="staff" element={<Need><StaffPage /></Need>} />
       <Route path="printer" element={<PrinterPage />} />
+      <Route path="fbr" element={<Need><FbrPage /></Need>} />
       <Route path="help" element={<HelpPage />} />
       <Route path="*" element={<Navigate to="/more" replace />} />
     </Routes>
@@ -156,6 +159,15 @@ function MoreHub() {
             <>
               {can("profit", actor) && <Row to="/reports" icon={<Icon><BarChart3 className="h-5 w-5" /></Icon>} title={tr("reports")} subtitle={tr("reports_sub")} chevron />}
               {can("cheques", actor) && <Row to="/cheques" icon={<Icon><FileCheck2 className="h-5 w-5" /></Icon>} title={tr("cheques")} subtitle={chequesDue ? <span className="font-medium text-primary">{tr("chq_due_count", { n: chequesDue })}</span> : tr("cheques_sub")} chevron />}
+              {can("settings", actor) && (
+                <Row
+                  to="/more/fbr"
+                  icon={<Icon tone={settings?.fbr?.enabled ? "ok" : "plain"}><Receipt className="h-5 w-5" /></Icon>}
+                  title={tr("fbr")}
+                  subtitle={settings?.fbr?.enabled ? tr("fbr_on_short", { env: tr(settings.fbr.env === "live" ? "fbr_live" : "fbr_sandbox") }) : tr("fbr_sub")}
+                  chevron
+                />
+              )}
               {can("staff", actor) && (
                 <Row to="/more/staff" icon={<Icon><Users className="h-5 w-5" /></Icon>} title={tr("staff")} subtitle={settings?.staffMode ? tr("staff_mode_on_short") : tr("staff_sub")} chevron />
               )}

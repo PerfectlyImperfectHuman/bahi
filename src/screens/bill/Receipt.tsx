@@ -6,6 +6,7 @@ import { formatCurrency, roundMoney, sumMoney } from "@/lib/utils";
 import { translate, type TrKey } from "@/lib/tr";
 import type { Settings, Transaction } from "@/types";
 import { lineFromItem, type CartLine, type Totals } from "./cart";
+import { qrDataUrl } from "@/lib/qr";
 
 export interface ReceiptData {
   receiptNo: string;
@@ -34,6 +35,8 @@ export interface ReceiptData {
   footer: string;
   paymentInfo: string;
   taxRate: number;
+  /** Pro FBR: the fiscal invoice number, or "pending" while it waits to be sent. */
+  fbrNo?: string;
 }
 
 const qtyText = (n: number) => (Math.round(n * 1000) / 1000).toLocaleString("en-PK");
@@ -167,8 +170,23 @@ export function ReceiptDoc({ r, width, lang = "en" }: { r: ReceiptData; width: "
         </div>
       )}
       {rule("dashed")}
+      {r.fbrNo && <FbrBlock no={r.fbrNo} t={t} />}
       {r.paymentInfo && !r.returning && <div style={{ fontSize: 9, whiteSpace: "pre-wrap", textAlign: "center", marginBottom: 4 }}>{r.paymentInfo}</div>}
       <div style={{ textAlign: "center", fontSize: 9, fontWeight: 700 }}>{r.footer}</div>
+    </div>
+  );
+}
+
+/** FBR's invoice number with its QR code, as FBR asks on every receipt. */
+function FbrBlock({ no, t }: { no: string; t: (k: TrKey) => string }) {
+  if (no === "pending") return <div style={{ textAlign: "center", fontSize: 9, margin: "3px 0" }}>{t("fbr_pending_rc")}</div>;
+  return (
+    <div style={{ textAlign: "center", margin: "4px 0" }}>
+      <div style={{ fontSize: 9 }}>{t("fbr_invoice_no")}</div>
+      <div dir="ltr" style={{ fontSize: 10, fontWeight: 700, wordBreak: "break-all" }}>
+        {no}
+      </div>
+      <img src={qrDataUrl(no)} alt="" style={{ width: 90, height: 90, margin: "3px auto 0", imageRendering: "pixelated" }} />
     </div>
   );
 }
@@ -200,6 +218,7 @@ export function receiptText(r: ReceiptData, lang: "en" | "ur"): string {
     out.push(t("msg_total_due", { amount: formatCurrency(r.balanceAfter) }));
     if (r.paymentInfo && r.balanceAfter > 0) out.push("", t("msg_pay_to"), r.paymentInfo);
   }
+  if (r.fbrNo && r.fbrNo !== "pending") out.push("", `${t("fbr_invoice_no")}: ${r.fbrNo}`);
   if (r.footer) out.push("", r.footer);
   return out.filter((l): l is string => l !== null).join("\n");
 }
@@ -255,5 +274,6 @@ export function receiptFromEntries(
     footer: s?.receiptFooter ?? "",
     paymentInfo: s?.paymentInfo ?? "",
     taxRate: tax > 0 && base > 0 ? Math.round((tax / base) * 10000) / 100 : 0,
+    fbrNo: bill.fbrNo,
   };
 }

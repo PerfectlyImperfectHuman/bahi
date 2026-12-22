@@ -132,6 +132,26 @@ export default function App() {
     return startShareUpdates();
   }, [phase]);
 
+  // Pro FBR: bills that could not reach FBR are sent again when the phone is
+  // back online, and every few minutes while the app is open.
+  useEffect(() => {
+    if (phase !== "main") return;
+    const run = () => {
+      void initSettings().then(async (s) => {
+        if (normaliseMode(s.shopType) !== "pro" || !s.fbr?.enabled) return;
+        const { sendFbrQueue } = await import("./lib/fbr");
+        await sendFbrQueue(s.fbr);
+      });
+    };
+    run();
+    const id = window.setInterval(run, 5 * 60_000);
+    window.addEventListener("online", run);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("online", run);
+    };
+  }, [phase]);
+
   // Cloud sync follows the auth state.
   // Firebase is downloaded once the first screen is up (it never delays it).
   useEffect(() => {

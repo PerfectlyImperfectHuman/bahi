@@ -7,13 +7,15 @@ import { formatCurrency, roundMoney } from "@/lib/utils";
 import { translate, type TrKey } from "@/lib/tr";
 import { lineExtra, lineQty, payText, type ReceiptData } from "@/screens/bill/Receipt";
 import { DOTS, type PaperWidth } from "./escpos";
+import { qrMatrix } from "@/lib/qr";
 
 type Op =
   | { k: "text"; text: string; size: number; bold?: boolean; align: "start" | "center" }
   | { k: "row"; left: string; right: string; size: number; bold?: boolean }
   | { k: "rule"; dashed: boolean }
   | { k: "box"; text: string; size: number }
-  | { k: "gap"; h: number };
+  | { k: "gap"; h: number }
+  | { k: "qr"; text: string; dot: number };
 
 const URDU_FONT = "'Noto Nastaliq Urdu', 'Noto Naskh Arabic', sans-serif";
 const LATIN_FONT = "'Inter', system-ui, sans-serif";
@@ -68,6 +70,13 @@ function ops(r: ReceiptData, lang: "en" | "ur", s: number): Op[] {
     });
   }
   o.push({ k: "rule", dashed: true });
+  if (r.fbrNo === "pending") o.push({ k: "text", text: t("fbr_pending_rc"), size: 18 * s, align: "center" });
+  else if (r.fbrNo) {
+    o.push({ k: "text", text: t("fbr_invoice_no"), size: 18 * s, align: "center" });
+    o.push({ k: "text", text: r.fbrNo, size: 21 * s, bold: true, align: "center" });
+    o.push({ k: "qr", text: r.fbrNo, dot: Math.round(5 * s) });
+    o.push({ k: "gap", h: 8 * s });
+  }
   if (r.paymentInfo && !r.returning) for (const line of r.paymentInfo.split("\n")) o.push({ k: "text", text: line, size: 19 * s, align: "center" });
   if (r.footer) o.push({ k: "text", text: r.footer, size: 21 * s, bold: true, align: "center" });
   return o;
@@ -134,6 +143,15 @@ export function drawReceipt(r: ReceiptData, width: PaperWidth, lang: "en" | "ur"
     for (const op of steps) {
       if (op.k === "gap") {
         y += op.h;
+      } else if (op.k === "qr") {
+        const m = qrMatrix(op.text);
+        const size = m.length * op.dot;
+        const x0 = Math.round((W - size) / 2);
+        if (draw) {
+          ctx.fillStyle = "#000";
+          m.forEach((row, ry) => row.forEach((dark, cx) => dark && ctx.fillRect(x0 + cx * op.dot, y + ry * op.dot, op.dot, op.dot)));
+        }
+        y += size;
       } else if (op.k === "rule") {
         y += Math.round(6 * s);
         if (draw) {
