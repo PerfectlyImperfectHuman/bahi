@@ -101,7 +101,8 @@ export function PaySheet({
   const discountNum = discount.replace(/%/g, "");
   const cash = parseNonNegative(given) ?? 0;
   const change = roundMoney(cash - t.total);
-  const paid = Math.min(parseNonNegative(paidNow) ?? 0, t.total);
+  // Paying more than the bill on a customer's khata clears old udhar (or leaves an advance).
+  const paid = parseNonNegative(paidNow) ?? 0;
   const udharAmount = returning ? t.total : roundMoney(t.total - paid);
   const balanceAfter = roundMoney((customer?.balance ?? 0) + (returning ? -t.total : udharAmount));
   const overLimit = !returning && pay === "udhar" && customer && customer.creditLimit > 0 && balanceAfter > customer.creditLimit;
@@ -220,7 +221,9 @@ export function PaySheet({
       ? tr("save_bill", { amount: formatCurrency(t.total) })
       : pay === "online"
         ? tr("save_online_bill", { amount: formatCurrency(t.total) })
-        : tr("save_udhar_bill", { amount: formatCurrency(udharAmount) });
+        : udharAmount > 0
+          ? tr("save_udhar_bill", { amount: formatCurrency(udharAmount) })
+          : tr("save_bill", { amount: formatCurrency(t.total) });
 
   const viaChips = (
     <Chips
@@ -240,7 +243,7 @@ export function PaySheet({
       title={returning ? tr("refund_total") : tr("payment")}
       focusField={false}
       footer={
-        <Button size="lg" block loading={busy} disabled={!canSave} variant={returning || pay === "udhar" ? "gave" : "primary"} onClick={save}>
+        <Button size="lg" block loading={busy} disabled={!canSave} variant={returning || (pay === "udhar" && udharAmount > 0) ? "gave" : "primary"} onClick={save}>
           {saveLabel}
         </Button>
       }
@@ -410,11 +413,29 @@ export function PaySheet({
             </div>
             {cash > 0 &&
               (change >= 0 ? (
-                <div className="mt-3 flex items-baseline justify-between rounded-xl bg-success/10 px-4 py-3 text-success">
-                  <span className="font-medium">{tr("change_return")}</span>
-                  <span className="num text-2xl font-bold" dir="ltr">
-                    {formatCurrency(change)}
-                  </span>
+                <div className="mt-3 rounded-xl bg-success/10 px-4 py-3 text-success">
+                  <div className="flex items-baseline justify-between">
+                    <span className="font-medium">{tr("change_return")}</span>
+                    <span className="num text-2xl font-bold" dir="ltr">
+                      {formatCurrency(change)}
+                    </span>
+                  </div>
+                  {change > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        // The change stays with the shop: it pays old udhar, or is kept as advance.
+                        setPay("udhar");
+                        setPaidNow(String(cash));
+                        if (!customer) onChooseCustomer();
+                      }}
+                      className="mt-1 text-start text-sm font-semibold underline"
+                    >
+                      {customer && customer.balance > 0
+                        ? tr("change_to_old_due", { amount: formatCurrency(Math.min(change, customer.balance)) })
+                        : tr("change_to_khata", { amount: formatCurrency(change) })}
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="mt-3 rounded-xl bg-destructive/10 px-4 py-3 text-destructive">
@@ -446,14 +467,22 @@ export function PaySheet({
             {returning && customer && <p className="text-sm text-muted-foreground">{tr("refund_khata_help", { name: customer.name })}</p>}
             {customer && (
               <div className="rounded-xl bg-muted px-4 py-3 text-sm">
-                {!returning && (
-                  <div className="flex justify-between">
-                    <span>{tr("goes_on_khata")}</span>
-                    <span className="num font-semibold text-destructive" dir="ltr">
-                      {formatCurrency(udharAmount)}
-                    </span>
-                  </div>
-                )}
+                {!returning &&
+                  (udharAmount >= 0 ? (
+                    <div className="flex justify-between">
+                      <span>{tr("goes_on_khata")}</span>
+                      <span className="num font-semibold text-destructive" dir="ltr">
+                        {formatCurrency(udharAmount)}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex justify-between">
+                      <span>{customer.balance > 0 ? tr("pays_old_due") : tr("kept_as_advance")}</span>
+                      <span className="num font-semibold text-success" dir="ltr">
+                        {formatCurrency(-udharAmount)}
+                      </span>
+                    </div>
+                  ))}
                 <div className={cn("flex justify-between", !returning && "mt-1")}>
                   <span>{tr("new_balance")}</span>
                   <bdi className="num font-semibold">{balanceText(balanceAfter, tr)}</bdi>
