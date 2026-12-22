@@ -47,8 +47,16 @@ Old addresses (/customers, /sale, /daily-close …) redirect to the new ones.
 | WhatsApp reminders and statements | ✓ | ✓ | ✓ |
 | Maal: items, stock, barcode | | ✓ | ✓ |
 | Bill: itemised receipts, print, udhar bills | | ✓ | ✓ |
+| Shop logo on bills, bill preview | | ✓ | ✓ |
 | Reports: profit, trends, top debtors | | | ✓ |
-| Cheques, Kist (installments), sales tax | | | ✓ |
+| Cheques (with reminders before the date), Kist, sales tax | | | ✓ |
+| Wholesale prices, cartons, medicine batches + expiry, IMEI, order list to supplier | | | ✓ |
+| Urdu voice entry, customer balance link | | | ✓ |
+| Staff with PIN and limits, branches, Bluetooth printer, FBR, NTN/STRN on bills | | | ✓ |
+
+The one list of Pro tools is `PRO_FEATURES` in `src/lib/modeConfig.ts`; screens
+ask `useFeature(name)`. Checked in a browser: in Simple and Advanced every Pro
+address sends the person back and no Pro control shows on any screen.
 
 Suppliers moved down to Simple: almost every small shop buys on credit from a
 wholesaler, and it costs no extra tab (it is the other side of the khata).
@@ -566,11 +574,67 @@ read "1 person" / "1 bill", in Collect dues too.
 paper or a phone's print dialog; CSV files were checked as text, not opened in
 Excel.
 
+## Pro features, settings and first run (December 2026)
+
+Everything below is Pro only unless it says otherwise.
+
+- **Urdu voice entry** (`src/lib/voice/`, `VoiceSheet`): the mic on the khata
+  reads "Ali ko 500 udhar", "Bilal ne dhai hazar jama karaye" (Urdu script or
+  Roman, number words included), finds the person (or offers a new one) and
+  shows the entry to confirm. Android uses the speech plugin, browsers the Web
+  Speech API.
+- **Customer balance link** (`src/data/share.ts`, `src/lib/shareSync.ts`,
+  `/s/<token>`): a read-only page with the balance and last 30 entries that
+  follows every change; stopping the link deletes the page. Needs the account.
+- **Staff** (`src/data/actor.ts`, `staff.ts`, More > Staff): each worker has
+  a PIN (PBKDF2) and a role. A cashier cannot delete, edit, see profit or cost,
+  change prices, take cash out, or open settings; a manager can do all but
+  settings, staff and backups. The data layer refuses too (`requirePerm`), and
+  each entry records who wrote it. These are PINs on the shop's own phones,
+  not separate online logins.
+- **Bluetooth printer** (`src/lib/print/`, More > Receipt printer): the bill is
+  drawn as a picture (so Urdu prints) and sent as ESC/POS raster to classic
+  (our `BahiPrinter` Android plugin), BLE or Web Bluetooth printers; cutter
+  and cash drawer; auto-print opens the drawer for cash bills.
+- **FBR** (`src/lib/fbr.ts`, More > FBR tax link): each bill and return is
+  sent to FBR's POS integration (cloud with POS ID + token, or FBR's fiscal
+  component on a computer); the FBR invoice number and its QR are printed. Bills
+  wait in a queue when offline and are sent later; never twice.
+- **Branches** (`src/data/branchState.ts`, `branches.ts`, More > Branches):
+  each phone says which branch it is at. Stock, the galla and the Roznamcha are
+  per branch; items, prices and the khata are shared. Move stock between
+  branches (in pieces or cartons), undo a move, reports for one branch or all,
+  the branch's address on its bills.
+- **Stock tools** (earlier in this pass): wholesale price, cartons/packs,
+  batches with expiry (first-expiry sold first), IMEI per phone, order list
+  sent to the supplier on WhatsApp, cheque reminders before the date.
+- **Shop details**: logo on bills (Advanced and Pro; shrunk and turned into
+  black-and-white dots for thermal printers), NTN/STRN on bills (Pro), a live
+  preview of the bill.
+- **Backup page**: what the shop holds (counts), spreadsheets for the
+  accountant (every entry in one CSV; the item list), the automatic safety
+  copies. **Account**: when the cloud last saved.
+- **First run**: "What kind of shop is it?" picks the level; shop phone;
+  "Used Bahi on another phone?" goes to sign-in or restoring a file. Fixed:
+  those buttons used to open the khata (the first-run screen and the app
+  shared one router).
+
+**How it was checked:** 253 unit tests (voice parsing, staff limits,
+ESC/POS bytes, FBR invoice maths and queue, branch stock and galla, the CSV),
+type check, build, and a browser script per feature at 360 px (no sideways
+scroll): voice with a fake recogniser, staff PIN limits, Bluetooth with a fake
+printer whose bytes were turned back into pictures (English and Urdu, logo,
+FBR QR), FBR against a fake FBR server, branches end to end, shop page,
+backup downloads, first run in English and Urdu, and the level gate in all three
+levels. The Android debug APK builds (`./gradlew assembleDebug`), so the native
+plugins compile.
+
 ## Still to do
 
-- Unchecked here: the camera on a real phone, the Android APK build, printing on a
-  real thermal printer, and a real weighing scale's stickers (only the common
-  2-IIIII-VVVVV-C layout is read).
+- Unchecked here: the camera on a real phone, a real weighing scale's stickers
+  (only the common 2-IIIII-VVVVV-C layout is read), real Bluetooth printers,
+  Urdu speech on a real Android phone, FBR's sandbox with a real POS ID and
+  token, two phones at two branches through the cloud.
 
 ## Visual direction
 

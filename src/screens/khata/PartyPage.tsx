@@ -8,7 +8,7 @@ import { CalendarClock, ChevronRight, FileCheck2, FileText, MessageCircle, Messa
 import { db, deleteCustomer, deleteSupplier, khataStats, markReminded, updateCustomer, updateSupplier } from "@/lib/db";
 import { useTr } from "@/lib/tr";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { useMode } from "@/contexts/ModeContext";
+import { useFeature, useMode } from "@/contexts/ModeContext";
 import { modeIncludes } from "@/lib/modeConfig";
 import { useSettings } from "@/hooks/useData";
 import { useToday } from "@/hooks/useToday";
@@ -46,6 +46,7 @@ export default function PartyPage() {
   const canEdit = useCan("edit");
   const { lang } = useLanguage();
   const { mode } = useMode();
+  const linkOn = useFeature("customerLink");
   const settings = useSettings();
   const today = useToday();
   const navigate = useNavigate();
@@ -276,7 +277,7 @@ export default function PartyPage() {
 
         {/* ── Cheques (Pro) ───────────────────────────────────────── */}
         {modeIncludes(mode, "pro") && <PartyCheques partyId={id} isC={isC} />}
-        {modeIncludes(mode, "pro") && isC && party && <PartyLink customer={party as Customer} />}
+        {linkOn && isC && party && <PartyLink customer={party as Customer} />}
 
         {/* ── Register ────────────────────────────────────────────── */}
         <section className="mt-5" aria-label={tr("entries")}>

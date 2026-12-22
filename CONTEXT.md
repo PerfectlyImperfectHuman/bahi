@@ -71,6 +71,14 @@ Sonner, React Router 7. Tests use Vitest and fake-indexeddb.
   saved item back to the catalog. `src/lib/itemsFile.ts`: CSV, price list,
   bulk price rules (pure).
 - `src/lib/calc.ts`: `amountOf()` reads amount fields that may hold a sum.
+- Pro modules: `src/lib/voice/` (Urdu speech → entry), `src/lib/print/`
+  (receipt picture → ESC/POS, Bluetooth), `src/lib/fbr.ts` (FBR invoices and
+  queue), `src/lib/logo.ts` (bill logo), `src/lib/entriesFile.ts` (all-entries
+  CSV), `src/data/share.ts` + `src/lib/shareSync.ts` (balance links),
+  `src/data/actor.ts` + `staff.ts` (who is using the app, PINs, permissions),
+  `src/data/branchState.ts` + `branches.ts` (this phone's branch, transfers).
+  The Pro tool list is `PRO_FEATURES` in `src/lib/modeConfig.ts`; screens ask
+  `useFeature(name)`.
 
 **`src/lib/db.ts`** is a facade that re-exports the data layer. Pages import from `@/lib/db`.
 
@@ -110,12 +118,19 @@ Sync status for screens is in `src/lib/syncStatus.ts`.
 9. Customer opening dues are `credit` entries with `opening: true`; day and
    report totals skip them.
 10. Never log shop data (names, amounts, phones) with `logError`.
+11. A new data function that writes must say what it needs: `requirePerm("…")`
+    (staff limits are enforced there, not only in the UI).
+12. A new kind of entry that moves cash or stock must carry `...branchStamp()`
+    (and `by: byStamp()`), and galla rows go through `dayKey(day)`. Stock is
+    always worked out with `computeStockMap` (per branch by default).
 
 ## Firestore layout
 - `users/{uid}/{table}/{id}`: each document is `{ ...record, _updatedAt, _updatedBy, _deleted }`.
 - `shops/{uid}/private/recovery` and `recoveryLookup/{sha256(phone)}`: PIN recovery.
 - `backups/{uid}/tables/*`: legacy and read-only. It can be merged from Settings.
 - `config/app`: `{ minProtocol, updateMessage? }` — public read, console-only write.
+- `shared/{token}`: a customer's balance page (Pro). Anyone may read one by its
+  token (no listing); only the shop that made it may write or delete it.
 - `catalog/{barcode}/shops/{uid}`: the shared product list. One shop's name for a
   barcode, plus its sale/purchase price only if that shop turned sharing of prices
   on. Anyone reads; a shop writes only its own document; fields are checked.

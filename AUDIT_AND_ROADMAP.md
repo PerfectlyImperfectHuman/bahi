@@ -393,7 +393,8 @@ smoke test served with the production CSP (no violations, no console errors).
    - Check what rules are live **today**. If it is "test mode", everyone's data
      is readable — deploy at once.
 2. **Create `config/app` in Firestore** (console, as admin):
-   `{ minProtocol: 2 }`. When a future release changes the data format, bump
+   `{ minProtocol: 5 }` once this release is out (`SYNC_PROTOCOL` is 5: staff,
+   branches, FBR numbers and per-branch galla rows are new). When a future release changes the data format, bump
    `SYNC_PROTOCOL` in `src/lib/appVersion.ts`, release, then raise
    `minProtocol`. Older apps pause sync (changes wait in their outbox), show an
    "update" banner, and resume by themselves once updated. Optional field:
@@ -411,7 +412,13 @@ smoke test served with the production CSP (no violations, no console errors).
 5. **Release signing for Android:** keep the upload keystore and its password
    outside the repo (a password manager plus an offline copy). Losing it means
    existing installs can never be updated.
-6. **Crash reporting:** the local error log exists; for fleet-wide visibility
+6. **Pro features on real devices:** Urdu voice on an Android phone; one
+   classic and one BLE thermal printer (58 and 80 mm, cutter, drawer); FBR's
+   sandbox with a real POS ID and token before turning on Live; two phones at two
+   branches signed into one account; a staff PIN on a shared phone. Set
+   `VITE_PUBLIC_URL` if balance links should use another domain than the one the
+   app runs on.
+7. **Crash reporting:** the local error log exists; for fleet-wide visibility
    add Crashlytics or Sentry without personal data.
 
 ### Should do (quality)
@@ -435,6 +442,18 @@ smoke test served with the production CSP (no violations, no console errors).
 ---
 
 ## 5. Feature roadmap (what makes Bahi stand out)
+
+**Status, December 2026 (branch `claude/app-redesign`).** Built: voice entry
+in Urdu, customer balance link, WhatsApp reminders and statements, held bills,
+returns, Bluetooth ESC/POS printing, order list to the supplier on WhatsApp,
+staff with roles (PINs on the shop's phones, enforced in the data layer),
+wallet/bank payment recording, batches and expiry, IMEI, wholesale prices,
+cartons, profit reports and khata ageing, FBR POS integration, branches with
+stock transfers, cheque reminders, CSV for the accountant. The voice entry,
+balance link, Bluetooth printing, order list and staff ended up in **Pro**
+(the owner asked for every new tool in Pro and Simple kept simple). Not built:
+contacts import, daily summary notification, bank reconciliation, accountant
+read-only link, separate online logins for staff, subscriptions.
 
 Keep one data model and gate features by tier in `modeConfig.ts`. Each feature should be one entry in `ALL_FEATURES`.
 
