@@ -1528,6 +1528,7 @@ const S = {
   pack_scanned_twice: ["This pack is already on the bill", "یہ پیکٹ پہلے ہی بل میں ہے"],
   scale_not_weighed: ["{name} is sold by piece, not by weight: check the scale's item number", "{name} گنتی سے بکتا ہے، وزن سے نہیں: کانٹے کا نمبر دیکھیں"],
   scale_price2: ["Price .00", "قیمت .00"],
+  bt_err_partial: ["The printer stopped part way. Tear off the slip, check the paper, then print again", "پرنٹر بیچ میں رک گیا۔ پرچی پھاڑیں، کاغذ دیکھیں، پھر دوبارہ پرنٹ کریں"],
   galla_negative: ["More went out than came in. Set the opening cash if the galla had money.", "جتنا آیا اس سے زیادہ گیا۔ اگر گلّے میں پیسے تھے تو شروع کی رقم لکھیں۔"],
   adding_to_day: ["New entries go on {day}", "نئے اندراج {day} میں جائیں گے"],
   edit_expense: ["Edit expense", "خرچہ تبدیل کریں"],

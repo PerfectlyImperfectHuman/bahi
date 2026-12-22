@@ -58,7 +58,7 @@ export const PRINTER_SERVICES = [
 ];
 
 export class PrintError extends Error {
-  constructor(public code: "unsupported" | "cancelled" | "not_found" | "denied" | "off" | "failed", msg?: string) {
+  constructor(public code: "unsupported" | "cancelled" | "not_found" | "denied" | "off" | "failed" | "partial", msg?: string) {
     super(msg ?? code);
   }
 }
@@ -145,16 +145,11 @@ async function sendWebBle(p: SavedPrinter, data: Uint8Array) {
   const gatt = webDevice.gatt;
   if (!gatt) throw new PrintError("failed");
   const server = gatt.connected ? gatt : await gatt.connect();
-  let char: BluetoothRemoteGATTCharacteristic | null = null;
-  for (const svc of await server.getPrimaryServices()) {
-    for (const c of await svc.getCharacteristics()) {
-      if (c.properties.writeWithoutResponse || c.properties.write) {
-        char = c;
-        break;
-      }
-    }
-    if (char) break;
-  }
+  const all: { service: string; char: string; c: BluetoothRemoteGATTCharacteristic }[] = [];
+  for (const svc of await server.getPrimaryServices())
+    for (const c of await svc.getCharacteristics())
+      if (c.properties.writeWithoutResponse || c.properties.write) all.push({ service: svc.uuid, char: c.uuid, c });
+  const char = pickWriteTarget(all)?.c ?? null;
   if (!char) throw new PrintError("not_found");
   const noResp = char.properties.writeWithoutResponse;
   let size = 180;
@@ -178,42 +173,95 @@ async function sendWebBle(p: SavedPrinter, data: Uint8Array) {
   }
 }
 
+// The link stays open for a minute after a job, so the next receipt starts at once.
+let bleOpen: { id: string; target: { service: string; char: string; noResp: boolean }; size: number } | null = null;
+let bleIdle: ReturnType<typeof setTimeout> | null = null;
+
 async function sendNativeBle(p: SavedPrinter, data: Uint8Array) {
-  const { BleClient } = await bleLib();
-  await BleClient.connect(p.id).catch(async () => {
-    await BleClient.disconnect(p.id).catch(() => {});
-    await BleClient.connect(p.id);
-  });
-  try {
+  const { BleClient, ConnectionPriority } = await bleLib();
+  if (bleIdle) clearTimeout(bleIdle);
+  if (!bleOpen || bleOpen.id !== p.id) {
+    if (bleOpen) await BleClient.disconnect(bleOpen.id).catch(() => {});
+    bleOpen = null;
+    await BleClient.connect(p.id, () => {
+      if (bleOpen?.id === p.id) bleOpen = null; // printer switched off: connect afresh next time
+    }).catch(async () => {
+      await BleClient.disconnect(p.id).catch(() => {});
+      await BleClient.connect(p.id);
+    });
+    // A faster link (Android): shorter gaps between packets.
+    await BleClient.requestConnectionPriority(p.id, ConnectionPriority.CONNECTION_PRIORITY_HIGH).catch(() => {});
     const services = await BleClient.getServices(p.id);
-    let target: { service: string; char: string; noResp: boolean } | null = null;
-    for (const s of services) {
-      for (const c of s.characteristics) {
-        if (c.properties.writeWithoutResponse || c.properties.write) {
-          target = { service: s.uuid, char: c.uuid, noResp: !!c.properties.writeWithoutResponse };
-          break;
-        }
-      }
-      if (target) break;
-    }
+    const all = services.flatMap((s) =>
+      s.characteristics
+        .filter((c) => c.properties.writeWithoutResponse || c.properties.write)
+        .map((c) => ({ service: s.uuid, char: c.uuid, noResp: !!c.properties.writeWithoutResponse })),
+    );
+    const target = pickWriteTarget(all);
     if (!target) throw new PrintError("not_found");
     const mtu = await BleClient.getMtu(p.id).catch(() => 23);
-    const size = Math.max(20, Math.min(mtu - 3, 512));
+    bleOpen = { id: p.id, target: { service: target.service, char: target.char, noResp: target.noResp }, size: Math.max(20, Math.min(mtu - 3, 512)) };
+  }
+  const { target, size } = bleOpen;
+  let sent = 0;
+  try {
+    // Pace by how fast the printer's paper moves, not a fixed wait per packet: a cheap
+    // printer drains roughly 12 KB a second; keep at most a small burst ahead of it.
+    const start = performance.now();
     for (const piece of chunks(data, size)) {
       const view = new DataView(piece.buffer, piece.byteOffset, piece.byteLength);
-      if (target.noResp) {
-        await BleClient.writeWithoutResponse(p.id, target.service, target.char, view);
-        await sleep(12);
-      } else await BleClient.write(p.id, target.service, target.char, view);
+      if (target.noResp) await BleClient.writeWithoutResponse(p.id, target.service, target.char, view);
+      else await BleClient.write(p.id, target.service, target.char, view);
+      sent += piece.length;
+      const ahead = sent - ((performance.now() - start) / 1000) * DRAIN_BYTES_PER_S;
+      if (target.noResp && ahead > BURST_BYTES) await sleep(((ahead - BURST_BYTES) / DRAIN_BYTES_PER_S) * 1000);
     }
-    await sleep(300);
-  } finally {
+  } catch (e) {
+    bleOpen = null;
     await BleClient.disconnect(p.id).catch(() => {});
+    throw sent > 0 ? new PrintError("partial", String((e as Error)?.message ?? e)) : e;
   }
+  bleIdle = setTimeout(() => {
+    const id = bleOpen?.id;
+    bleOpen = null;
+    if (id) void BleClient.disconnect(id).catch(() => {});
+  }, 60_000);
 }
 
-/** Sends raw bytes to the printer, whichever way it is connected. */
-export async function sendBytes(p: SavedPrinter, data: Uint8Array): Promise<void> {
+const DRAIN_BYTES_PER_S = 12_000;
+const BURST_BYTES = 4_096;
+
+/**
+ * Which writable channel is the printer's. Some phones list the standard
+ * "device name" and "device information" services first, and writing there
+ * prints nothing: those are skipped, and the known printer channels come first.
+ */
+const NOT_PRINTER = ["00001800-", "00001801-", "0000180a-"];
+const KNOWN_WRITE = ["00002af1-", "0000ff02-", "0000ffe1-", "bef8d6c9-", "49535343-8841-", "49535343-1e4d-"];
+export function pickWriteTarget<T extends { service: string; char: string }>(list: T[]): T | undefined {
+  const low = (s: string) => s.toLowerCase();
+  const usable = list.filter((x) => !NOT_PRINTER.some((n) => low(x.service).startsWith(n)));
+  const rank = (x: T) => {
+    const k = KNOWN_WRITE.findIndex((n) => low(x.char).startsWith(n));
+    if (k >= 0) return k;
+    const s = PRINTER_SERVICES.findIndex((n) => low(n) === low(x.service));
+    return s >= 0 ? 10 + s : 100;
+  };
+  return [...usable].sort((a, b) => rank(a) - rank(b))[0];
+}
+
+/** Sends raw bytes to the printer, whichever way it is connected. Jobs go one at a time. */
+let queue: Promise<unknown> = Promise.resolve();
+export function sendBytes(p: SavedPrinter, data: Uint8Array): Promise<void> {
+  // Two quick taps on Print (or auto-print + Print) must not mix their bytes on one link.
+  const job = queue.then(
+    () => doSend(p, data),
+    () => doSend(p, data),
+  );
+  queue = job.catch(() => {});
+  return job;
+}
+async function doSend(p: SavedPrinter, data: Uint8Array): Promise<void> {
   try {
     if (p.kind === "spp") {
       if (!native()) throw new PrintError("unsupported");
@@ -241,6 +289,7 @@ export async function openDrawer(p: SavedPrinter): Promise<void> {
 function asPrintError(e: unknown): PrintError {
   if (e instanceof PrintError) return e;
   const msg = String((e as { message?: string })?.message ?? e);
+  if ((e as { code?: string })?.code === "partial" || /part way/i.test(msg)) return new PrintError("partial", msg);
   if (/cancel|chooser|User cancelled|NotFoundError/i.test(msg)) return new PrintError("cancelled", msg);
   if (/permission|denied|NotAllowed|SecurityError/i.test(msg)) return new PrintError("denied", msg);
   if (/disabled|turned off|not enabled|adapter/i.test(msg)) return new PrintError("off", msg);

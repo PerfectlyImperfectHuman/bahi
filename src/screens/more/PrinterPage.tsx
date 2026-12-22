@@ -52,7 +52,9 @@ export function printErrorKey(e: unknown): TrKey {
           ? "bt_err_not_printer"
           : code === "cancelled"
             ? "bt_err_cancelled"
-            : "bt_err_failed";
+            : code === "partial"
+              ? "bt_err_partial"
+              : "bt_err_failed";
 }
 
 export function PrinterPage() {

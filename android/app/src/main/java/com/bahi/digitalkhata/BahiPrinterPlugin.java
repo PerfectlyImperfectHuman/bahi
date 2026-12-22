@@ -124,18 +124,25 @@ public class BahiPrinterPlugin extends Plugin {
             return;
         }
         new Thread(() -> {
+            int[] written = {0};
             try {
-                write(address, bytes);
+                write(address, bytes, written);
                 call.resolve();
             } catch (IOException first) {
-                // The printer may have been switched off and on: open a fresh socket once.
                 closeSocket();
+                // Part of the job already reached the printer: sending it all again would print
+                // garbage (the printer may still be inside a picture block) or a receipt twice.
+                if (written[0] > 0) {
+                    call.reject("The printer stopped part way", "partial");
+                    return;
+                }
+                // Nothing went through: the printer may have been switched off and on. Open a fresh socket once.
                 try {
-                    write(address, bytes);
+                    write(address, bytes, written);
                     call.resolve();
                 } catch (IOException e) {
                     closeSocket();
-                    call.reject("Could not reach the printer: " + e.getMessage(), "failed");
+                    call.reject("Could not reach the printer: " + e.getMessage(), written[0] > 0 ? "partial" : "failed");
                 } catch (SecurityException e) {
                     call.reject("Permission denied", "denied");
                 }
@@ -148,7 +155,7 @@ public class BahiPrinterPlugin extends Plugin {
     }
 
     @SuppressLint("MissingPermission")
-    private synchronized void write(String address, byte[] bytes) throws IOException {
+    private synchronized void write(String address, byte[] bytes, int[] written) throws IOException {
         BluetoothAdapter a = adapter();
         if (a == null || !a.isEnabled()) throw new IllegalStateException("Bluetooth is off");
         if (socket == null || !socket.isConnected() || !address.equals(socketAddress)) {
@@ -172,6 +179,7 @@ public class BahiPrinterPlugin extends Plugin {
         for (int i = 0; i < bytes.length; i += step) {
             out.write(bytes, i, Math.min(step, bytes.length - i));
             out.flush();
+            written[0] = i + Math.min(step, bytes.length - i);
             try {
                 Thread.sleep(8);
             } catch (InterruptedException ignored) {
