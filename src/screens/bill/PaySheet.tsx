@@ -17,7 +17,7 @@ import { Button } from "@/ui/Button";
 import { Chips, Segmented } from "@/ui/Segmented";
 import { Avatar } from "@/ui/Avatar";
 import { MoneyInput } from "@/ui/MoneyInput";
-import { cashSuggestions, isCustom, toTxnItems, type CartLine, type Totals } from "./cart";
+import { cashSuggestions, isCustom, roundOffDiscount, toTxnItems, type CartLine, type Totals } from "./cart";
 import type { ReceiptData } from "./Receipt";
 import type { Product } from "@/types";
 
@@ -106,7 +106,10 @@ export function PaySheet({
   const balanceAfter = roundMoney((customer?.balance ?? 0) + (returning ? -t.total : udharAmount));
   const overLimit = !returning && pay === "udhar" && customer && customer.creditLimit > 0 && balanceAfter > customer.creditLimit;
   const suggestions = useMemo(() => cashSuggestions(t.total), [t.total]);
-  const roundOff = t.subtotal >= 100 ? roundMoney(t.subtotal - Math.floor(t.subtotal / 10) * 10) : 0;
+  const taxRate = t.tax > 0 ? Number(settings?.taxRate) || 0 : 0;
+  // A discount that brings the bill (tax included) down to a round ten.
+  const roundOff = useMemo(() => (returning ? null : roundOffDiscount(cart, discount, taxRate)), [cart, discount, taxRate, returning]);
+  const roundOffBy = roundOff === null ? 0 : roundMoney(t.total - Math.floor(t.total / 10) * 10);
   const profit = useMemo(() => billProfit(cart, t.discount), [cart, t.discount]);
   const canPrice = useCan("billPrice");
   const canProfit = useCan("profit");
@@ -132,6 +135,8 @@ export function PaySheet({
           customerId: customer?.id,
           amount: t.total,
           items,
+          // The tax in the refund comes off the tax collected, not off the shop's income.
+          tax: t.tax || undefined,
           receiptNo,
           returnOf,
           toKhata: pay === "udhar",
@@ -202,7 +207,7 @@ export function PaySheet({
         shopAddress: branch?.address || settings?.address || "",
         footer: settings?.receiptFooter ?? "",
         paymentInfo: settings?.paymentInfo ?? "",
-        taxRate: t.tax > 0 ? Number(settings?.taxRate) || 0 : 0,
+        taxRate,
         logo: settings?.logo,
         taxIds: taxIdsOf(settings) || undefined,
       });
@@ -262,7 +267,7 @@ export function PaySheet({
                 <button type="button" onClick={() => setShowDiscount(true)} className="text-sm font-medium text-primary hover:underline">
                   {tr("add_discount")}
                 </button>
-                {roundOff > 0 && (
+                {roundOff !== null && roundOffBy > 0 && (
                   <button
                     type="button"
                     onClick={() => {
@@ -271,7 +276,7 @@ export function PaySheet({
                     }}
                     className="text-sm font-medium text-primary hover:underline"
                   >
-                    · {tr("round_off", { amount: formatCurrency(roundOff) })}
+                    · {tr("round_off", { amount: formatCurrency(roundOffBy) })}
                   </button>
                 )}
               </div>

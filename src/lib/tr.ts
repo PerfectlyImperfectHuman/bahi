@@ -1521,6 +1521,7 @@ const S = {
   supplier: ["Supplier", "سپلائر"],
   reorder_speed: ["Sells about {n} {unit} a day · comes in about {d} days", "روزانہ تقریباً {n} {unit} بکتا ہے · تقریباً {d} دن میں آتا ہے"],
   reorder_speed_learnt: ["Sells about {n} {unit} a day · this supplier takes about {d} days", "روزانہ تقریباً {n} {unit} بکتا ہے · یہ سپلائر تقریباً {d} دن لیتا ہے"],
+  rc_round: ["Round off", "راؤنڈ آف"],
   galla_negative: ["More went out than came in. Set the opening cash if the galla had money.", "جتنا آیا اس سے زیادہ گیا۔ اگر گلّے میں پیسے تھے تو شروع کی رقم لکھیں۔"],
   adding_to_day: ["New entries go on {day}", "نئے اندراج {day} میں جائیں گے"],
   edit_expense: ["Edit expense", "خرچہ تبدیل کریں"],

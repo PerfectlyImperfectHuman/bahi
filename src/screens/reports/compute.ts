@@ -162,7 +162,8 @@ export function totals(txns: Transaction[], expenses: Expense[], r: Range): Tota
     returnCount: t.filter((x) => x.type === "return").length,
     byMethod,
     discounts: sumMoney(sold.map((s) => s.x.discount ?? 0)),
-    tax: sumMoney(sold.map((s) => s.x.tax ?? 0)),
+    // Tax refunded on goods brought back is no longer owed.
+    tax: roundMoney(sumMoney(sold.map((s) => s.x.tax ?? 0)) - sumMoney(t.filter((x) => x.type === "return").map((x) => x.tax ?? 0))),
     biggestBill: sold.reduce((m, s) => Math.max(m, s.revenue), 0),
   };
 }
@@ -417,7 +418,7 @@ export function monthPace(revenue: number, today: string): { daysGone: number; d
 }
 
 /** Galla counts in the range: how many days were counted and what was short / over. */
-export function gallaCounts(rows: DayCash[], r: Range): { days: number; short: number; over: number; net: number } {
+export function gallaCounts(rows: DayCash[], r: Range, live?: Map<string, number>): { days: number; short: number; over: number; net: number } {
   let days = 0;
   let short = 0;
   let over = 0;
@@ -425,7 +426,8 @@ export function gallaCounts(rows: DayCash[], r: Range): { days: number; short: n
     const day = c.id.slice(0, 10); // another branch's row is "YYYY-MM-DD__branch"
     if (day < r.start || day > r.end || typeof c.counted !== "number" || typeof c.countedExpected !== "number") continue;
     days += 1;
-    const d = Math.round((c.counted - c.countedExpected) * 100);
+    // The difference as the Roznamcha shows it now (entries added later for before the count included).
+    const d = Math.round((live?.get(c.id) ?? c.counted - c.countedExpected) * 100);
     if (d < 0) short -= d;
     else over += d;
   }

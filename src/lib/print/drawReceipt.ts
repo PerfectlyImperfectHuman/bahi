@@ -6,6 +6,7 @@
 import { formatCurrency, roundMoney } from "@/lib/utils";
 import { translate, type TrKey } from "@/lib/tr";
 import { lineExtra, lineQty, payText, type ReceiptData } from "@/screens/bill/Receipt";
+import { lineAmount } from "@/screens/bill/cart";
 import { DOTS, type PaperWidth } from "./escpos";
 import { qrMatrix } from "@/lib/qr";
 import { loadedLogo } from "@/lib/logo";
@@ -46,7 +47,7 @@ function ops(r: ReceiptData, lang: "en" | "ur", s: number): Op[] {
   o.push({ k: "rule", dashed: true });
   for (const l of r.lines) {
     o.push({ k: "text", text: l.name, size: 23 * s, align: "start" });
-    o.push({ k: "row", left: `${lineQty(l)} x ${n(l.unitPrice)}`, right: n(roundMoney(l.qty * l.unitPrice)), size: 21 * s });
+    o.push({ k: "row", left: `${lineQty(l)} x ${n(l.unitPrice)}`, right: n(lineAmount(l)), size: 21 * s });
     const extra = lineExtra(l);
     if (extra) o.push({ k: "text", text: extra, size: 17 * s, align: "start" });
     o.push({ k: "gap", h: 4 * s });
@@ -55,6 +56,7 @@ function ops(r: ReceiptData, lang: "en" | "ur", s: number): Op[] {
   o.push({ k: "row", left: t("rc_subtotal", { n: r.lines.length }), right: n(r.totals.subtotal), size: 21 * s });
   if (r.totals.discount > 0) o.push({ k: "row", left: t("discount"), right: `-${n(r.totals.discount)}`, size: 21 * s });
   if (r.totals.tax > 0) o.push({ k: "row", left: `${t("tax")} (${r.taxRate}%)`, right: n(r.totals.tax), size: 21 * s });
+  if (r.totals.roundOff) o.push({ k: "row", left: t("rc_round"), right: n(r.totals.roundOff), size: 21 * s });
   o.push({ k: "rule", dashed: false });
   o.push({ k: "row", left: r.returning ? t("refund_total") : lang === "ur" ? t("total") : t("total").toUpperCase(), right: formatCurrency(r.totals.total), size: 30 * s, bold: true });
   const pay = payText(r, t);

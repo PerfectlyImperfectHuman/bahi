@@ -49,32 +49,7 @@ import { CustomerPicker } from "./CustomerPicker";
 import { PaySheet } from "./PaySheet";
 import { ReceiptDoc, receiptText, type ReceiptData } from "./Receipt";
 import { BillDetailSheet, BillOptionsSheet, HeldSheet, RecentBillsSheet, ReturnPickSheet } from "./BillSheets";
-import {
-  addLine,
-  clearDraft,
-  customLine,
-  isCustom,
-  lineFromProduct,
-  loadDraft,
-  loadHeld,
-  readScaleLabel,
-  roundQty,
-  saveDraft,
-  saveHeld,
-  scaleProduct,
-  scaleQty,
-  splitQty,
-  totals,
-  useCustomerUsual,
-  useTopSellers,
-  type CartLine,
-  type HeldBill,
-  type ScaleMode,
-  lineFromPack,
-  lineQtyLabel,
-  priceFor,
-  repriceCart,
-} from "./cart";
+import { addLine, clearDraft, customLine, isCustom, lineFromProduct, loadDraft, loadHeld, readScaleLabel, roundQty, saveDraft, saveHeld, scaleProduct, scaleQty, splitQty, totals, useCustomerUsual, useTopSellers, type CartLine, type HeldBill, type ScaleMode, lineFromPack, lineQtyLabel, priceFor, repriceCart, lineAmount } from "./cart";
 import { SerialPickSheet, useSerialsInShop } from "./ProBill";
 import { useFeature } from "@/contexts/ModeContext";
 import { baseQty, cleanSerial, db, sellingBatch } from "@/lib/db";
@@ -1061,7 +1036,7 @@ function CartList({
                 <button type="button" onClick={() => onEdit(l)} className="min-w-0 flex-1 rounded-lg px-1 py-1 text-start hover:bg-muted/50">
                   <span className="block truncate font-medium">{l.name}</span>
                   <span className="num block text-sm text-muted-foreground" dir="ltr">
-                    {formatCurrency(l.unitPrice)} × {lineQtyLabel(l, unitLabel)} = <span className="font-semibold text-foreground">{formatCurrency(roundMoney(l.qty * l.unitPrice))}</span>
+                    {formatCurrency(l.unitPrice)} × {lineQtyLabel(l, unitLabel)} = <span className="font-semibold text-foreground">{formatCurrency(lineAmount(l))}</span>
                   </span>
                   {l.serials?.length ? (
                     <span className="num block truncate text-xs text-muted-foreground" dir="ltr">

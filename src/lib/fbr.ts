@@ -108,6 +108,14 @@ export function buildFbrInvoice(
     };
   });
 
+  // Paisa dropped to make the bill whole rupees: a discount on the last line, tax untouched.
+  const ro = r.totals.roundOff && r.totals.roundOff < 0 ? r.totals.roundOff : 0;
+  if (ro && items.length) {
+    const li = items[items.length - 1];
+    li.SaleValue = roundMoney(li.SaleValue + ro);
+    li.Discount = roundMoney(li.Discount - ro);
+    li.TotalAmount = roundMoney(li.SaleValue + li.TaxCharged);
+  }
   // The lines must add up to the bill: put any paisa left over on the last line.
   const total = r.totals.total;
   const sum = roundMoney(items.reduce((n, it) => n + it.TotalAmount, 0));
@@ -130,7 +138,7 @@ export function buildFbrInvoice(
     TotalQuantity: roundMoney(r.lines.reduce((n, l) => n + l.qty, 0)),
     TotalSaleValue: roundMoney(items.reduce((n, it) => n + it.SaleValue, 0)),
     TotalTaxCharged: roundMoney(items.reduce((n, it) => n + it.TaxCharged, 0)),
-    Discount: r.totals.discount,
+    Discount: roundMoney(r.totals.discount - ro),
     FurtherTax: 0,
     PaymentMode: r.mode === "online" ? 2 : r.mode === "udhar" ? 5 : 1,
     RefUSIN: ref,

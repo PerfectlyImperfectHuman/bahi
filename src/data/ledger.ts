@@ -174,7 +174,8 @@ export function profitOf(t: Transaction): { revenue: number; cost: number; known
   // Goods brought back: the sale and its cost are undone (negative).
   if (t.type === "return") {
     const cost = t.items?.length ? sumMoney(t.items.map((i) => i.costPrice * i.qty)) : 0;
-    return { revenue: -roundMoney(t.amount), cost: -cost, known: !!t.items?.length && t.items.every((i) => i.costPrice > 0) };
+    // The tax in the refund goes back off the tax collected, not off the shop's income.
+    return { revenue: -roundMoney(t.amount - (t.tax ?? 0)), cost: -cost, known: !!t.items?.length && t.items.every((i) => i.costPrice > 0) };
   }
   // Old dues typed in when a customer was added were sold before Bahi.
   if ((t.type !== "sale" && t.type !== "credit") || t.opening) return { revenue: 0, cost: 0, known: true };

@@ -22,7 +22,7 @@ import { Segmented } from "@/ui/Segmented";
 import { Switch } from "@/ui/Switch";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { receiptFromEntries, receiptText, type ReceiptData } from "./Receipt";
-import { lineFromItem, lineQtyLabel, roundQty, type CartLine, type HeldBill, type ScaleMode } from "./cart";
+import { lineFromItem, lineQtyLabel, refundOf, roundQty, splitBill, type CartLine, type HeldBill, type ScaleMode } from "./cart";
 import { unitLabel } from "../items/ItemSheet";
 import type { Transaction, TxnItem } from "@/types";
 
@@ -308,6 +308,10 @@ interface PickRow {
   price: number;
   left: number;
   back: number;
+  /** What the bill's line(s) were really paid, and the tax in it, for `of` units. */
+  net: number;
+  tax: number;
+  of: number;
 }
 
 export function ReturnPickSheet({ bill, onClose, onPick }: { bill: Transaction | null; onClose: () => void; onPick: (lines: CartLine[]) => void }) {
@@ -319,22 +323,43 @@ export function ReturnPickSheet({ bill, onClose, onPick }: { bill: Transaction |
 
   const rows = useMemo<PickRow[]>(() => {
     if (!bill?.items) return [];
-    const sub = sumMoney(bill.items.map((i) => roundMoney(i.qty * i.unitPrice)));
-    // The bill's discount and tax are spread over its lines, so the refund matches what was paid.
-    const f = sub > 0 ? bill.amount / sub : 1;
+    // The bill's discount, tax and round-off are shared over its lines exactly (to the paisa),
+    // so bringing everything back refunds exactly what was paid.
+    const shares = splitBill(
+      bill.items.map((i) => roundMoney(i.qty * i.unitPrice)),
+      bill.amount,
+      bill.tax ?? 0,
+    );
     const by = new Map<string, PickRow>();
-    for (const i of bill.items) {
+    bill.items.forEach((i, n) => {
       const k = lineKey(i);
       const r = by.get(k);
       if (r) {
         r.left = roundQty(r.left + i.qty);
+        r.of = roundQty(r.of + i.qty);
+        r.net = roundMoney(r.net + shares[n].net);
+        r.tax = roundMoney(r.tax + shares[n].tax);
         if (i.serials?.length) r.item = { ...r.item, serials: [...(r.item.serials ?? []), ...i.serials] };
       } else
-        by.set(k, { key: k, item: i, productId: i.productId, name: i.name, unit: i.unit ?? "", costPrice: i.costPrice ?? 0, price: roundMoney(i.unitPrice * f), left: i.qty, back: 0 });
-    }
+        by.set(k, {
+          key: k,
+          item: i,
+          productId: i.productId,
+          name: i.name,
+          unit: i.unit ?? "",
+          costPrice: i.costPrice ?? 0,
+          price: 0,
+          left: i.qty,
+          back: 0,
+          net: shares[n].net,
+          tax: shares[n].tax,
+          of: i.qty,
+        });
+    });
     for (const r of by.values()) {
       r.back = back?.get(r.key) ?? 0;
       r.left = Math.max(0, roundQty(r.left - r.back));
+      r.price = r.of > 0 ? roundMoney((r.net - r.tax) / r.of) : 0;
     }
     return [...by.values()];
   }, [bill, back]);
@@ -349,7 +374,8 @@ export function ReturnPickSheet({ bill, onClose, onPick }: { bill: Transaction |
 
   const qtyOf = (r: PickRow) => (r.item.serials?.length ? (pickedSerials[r.key]?.length ?? 0) : qty[r.key] ?? 0);
   const chosen = rows.filter((r) => qtyOf(r) > 0);
-  const total = sumMoney(chosen.map((r) => roundMoney(r.price * qtyOf(r))));
+  const retOf = (r: PickRow) => ({ net: r.net, tax: r.tax, of: r.of, back: r.back });
+  const total = sumMoney(chosen.map((r) => refundOf({ qty: qtyOf(r), ret: retOf(r) }).amount));
   const step = (r: PickRow, d: number) =>
     setQty((q) => ({ ...q, [r.key]: Math.min(r.left, Math.max(0, roundQty((q[r.key] ?? 0) + d))) }));
   const nothingLeft = rows.length > 0 && rows.every((r) => r.left <= 0);
@@ -375,6 +401,7 @@ export function ReturnPickSheet({ bill, onClose, onPick }: { bill: Transaction |
                 qty: qtyOf(r),
                 unitPrice: r.price,
                 costPrice: r.costPrice,
+                ret: retOf(r),
                 serials: r.item.serials?.length ? pickedSerials[r.key] : undefined,
               })),
             )
@@ -447,7 +474,7 @@ export function ReturnPickSheet({ bill, onClose, onPick }: { bill: Transaction |
                       {r.name}
                     </span>
                     <span className="num block text-sm text-muted-foreground" dir="ltr">
-                      {formatCurrency(r.price)} · {lineQtyLabel({ qty: r.left, unit: r.unit, pack: r.item.pack }, unitLabel)} ↩
+                      {formatCurrency(r.of > 0 ? roundMoney(r.net / r.of) : 0)} · {lineQtyLabel({ qty: r.left, unit: r.unit, pack: r.item.pack }, unitLabel)} ↩
                     </span>
                     {r.back > 0 && <span className="text-xs text-warning">{tr("returned_already", { n: qtyText(r.back) })}</span>}
                   </div>

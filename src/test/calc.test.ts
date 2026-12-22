@@ -56,3 +56,44 @@ describe("numbers and headers from spreadsheet files", () => {
     expect(items[0]).toMatchObject({ name: "Sugar", price: 160, stock: 12 });
   });
 });
+
+import { refundOf, roundOffDiscount, splitBill, totals, type CartLine } from "@/screens/bill/cart";
+import { profitOf } from "@/data/ledger";
+import type { Transaction } from "@/types";
+
+const line = (qty: number, unitPrice: number, extra: Partial<CartLine> = {}): CartLine => ({ key: String(Math.random()), productId: "p", name: "x", unit: "pcs", qty, unitPrice, costPrice: 0, ...extra });
+
+describe("bills in whole rupees, refunds to the paisa", () => {
+  it("drops paisa (never rounds up)", () => {
+    const t = totals([line(0.417, 240)], "", 0);
+    expect(t.total).toBe(100);
+    expect(t.roundOff).toBe(-0.08);
+    const taxed = totals([line(1, 1234)], "", 17);
+    expect(taxed.total).toBe(1443);
+    expect(taxed.tax).toBe(209.78);
+  });
+  it("round-off button reaches a round ten with tax on", () => {
+    const d = roundOffDiscount([line(1, 1234)], "", 17)!;
+    expect(totals([line(1, 1234)], d, 17).total).toBe(1440);
+  });
+  it("splits a bill over its lines exactly", () => {
+    const s = splitBill([1500, 300], 1493 + 300 - 10, 0);
+    expect(Math.round((s[0].net + s[1].net) * 100)).toBe(178300);
+  });
+  it("a full return refunds exactly what was paid, in parts too", () => {
+    // 200 × 7.50 with Rs 7 off = 1,493 paid.
+    const [s] = splitBill([1500], 1493);
+    const ret = { net: s.net, tax: 0, of: 200, back: 0 };
+    expect(refundOf({ qty: 200, ret }).amount).toBe(1493);
+    const a = refundOf({ qty: 3, ret }).amount;
+    const b = refundOf({ qty: 197, ret: { ...ret, back: 3 } }).amount;
+    expect(a + b).toBe(1493);
+  });
+  it("tax in a refund comes off tax, not income", () => {
+    const [s] = splitBill([1000], 1170, 170);
+    const t = totals([line(1, 1000, { ret: { net: s.net, tax: s.tax, of: 1, back: 0 } })], 0, 0);
+    expect(t).toMatchObject({ total: 1170, tax: 170, subtotal: 1000 });
+    const p = profitOf({ type: "return", amount: 1170, tax: 170, items: [{ productId: "p", name: "x", qty: 1, unitPrice: 1000, costPrice: 700 }] } as Transaction);
+    expect(p.revenue).toBe(-1000);
+  });
+});

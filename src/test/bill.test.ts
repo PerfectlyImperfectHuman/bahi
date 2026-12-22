@@ -205,7 +205,7 @@ describe("old bills", () => {
     expect(bal).toBe(305);
     const r = receiptFromEntries(await billEntries("B-5"), { customerName: "Ali", balanceAfter: bal })!;
     expect(r.mode).toBe("udhar");
-    expect(r.totals).toEqual({ subtotal: 450, discount: 45, tax: 0, total: 405, count: 1 });
+    expect(r.totals).toEqual({ subtotal: 450, discount: 45, tax: 0, roundOff: 0, total: 405, count: 1 });
     expect(r.paidNow).toBe(100);
     expect(r.balanceAfter).toBe(305);
   });

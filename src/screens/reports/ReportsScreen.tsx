@@ -1,5 +1,6 @@
 import { useBranchId, useBranches } from "@/hooks/useBranch";
-import { inBranch, splitDayKey } from "@/data/branchState";
+import { dayKey, inBranch, splitDayKey } from "@/data/branchState";
+import { loadGalla } from "@/data/galla";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -124,6 +125,25 @@ export default function ReportsScreen() {
     const all = await db.dayCash.toArray();
     return rb ? all.filter((c) => splitDayKey(c.id).branch === rb) : all;
   }, [rb]);
+  // Each counted day's difference worked out the way the Roznamcha does, per branch.
+  const liveDiff = useLiveQuery(async () => {
+    const rows = (dayCash ?? []).filter((c) => typeof c.counted === "number");
+    const out = new Map<string, number>();
+    if (!rows.length) return out;
+    const byBranch = new Map<string, string[]>();
+    for (const c of rows) {
+      const { day, branch } = splitDayKey(c.id);
+      byBranch.set(branch, [...(byBranch.get(branch) ?? []), day]);
+    }
+    for (const [branch, days] of byBranch) {
+      days.sort();
+      const first = days[0];
+      const last = days[days.length - 1];
+      const g = await loadGalla(last, daysBetween(first, last), branch);
+      for (const day of g.book) if (day.diff !== null) out.set(dayKey(day.date, branch), day.diff);
+    }
+    return out;
+  }, [dayCash]);
   const customers = useCustomersWithBalance();
   const suppliers = useSuppliersWithBalance();
   const products = useProducts(branchOn ? rb : undefined);
@@ -146,7 +166,7 @@ export default function ReportsScreen() {
       weekdays: salesByWeekday(txns, cur),
       flow: moneyFlow(txns, expenses, cur),
       pace: period === "month" ? monthPace(c.revenue, today) : null,
-      galla: gallaCounts(dayCash, cur),
+      galla: gallaCounts(dayCash, cur, liveDiff),
       items,
       cats: categorySales(items, products),
       stock: stockWorth(products),
@@ -166,7 +186,7 @@ export default function ReportsScreen() {
     };
     // `custom` is rebuilt from from/to each render; its parts are the real inputs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [txns, expenses, dayCash, customers, suppliers, products, period, today, from, to, tr]);
+  }, [txns, expenses, dayCash, liveDiff, customers, suppliers, products, period, today, from, to, tr]);
 
   const locale = lang === "ur" ? "ur-PK" : "en-PK";
   const day = (ymd: string, year = false) => parseLocalDate(ymd).toLocaleDateString(locale, { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}) });

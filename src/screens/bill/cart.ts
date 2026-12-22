@@ -26,6 +26,13 @@ export interface CartLine {
   exp?: string;
   /** The price was typed by hand: a wholesale/retail switch leaves it alone. */
   manualPrice?: boolean;
+  /**
+   * Goods brought back from a saved bill: what that bill's line was really
+   * paid (`net`, discount and tax shared in) and its tax, for `of` units, of
+   * which `back` came back before. The refund is worked out from these so a
+   * full return gives back exactly what was paid, never a rupee more or less.
+   */
+  ret?: { net: number; tax: number; of: number; back: number };
 }
 
 export const isCustom = (l: CartLine) => l.productId.startsWith("custom:");
@@ -110,8 +117,56 @@ export interface Totals {
   subtotal: number;
   discount: number;
   tax: number;
+  /** Paisa dropped so the bill is in whole rupees (0 or a small minus). */
+  roundOff?: number;
   total: number;
   count: number;
+}
+
+/** Part of `whole` for `k` of `of` units, in whole rupees when the whole is (else paisa). */
+function shareOf(whole: number, k: number, of: number): number {
+  if (of <= 0) return 0;
+  const unit = Number.isInteger(whole) ? 1 : 0.01;
+  return roundMoney(Math.round((whole * k) / of / unit) * unit);
+}
+
+/** The refund (and tax in it) for bringing back `qty` of a line from a saved bill. */
+export function refundOf(l: Pick<CartLine, "qty" | "ret">): { amount: number; tax: number } {
+  const r = l.ret!;
+  const q = Math.min(l.qty, Math.max(0, r.of - r.back));
+  return {
+    amount: roundMoney(shareOf(r.net, r.back + q, r.of) - shareOf(r.net, r.back, r.of)),
+    tax: roundMoney(shareOf(r.tax, r.back + q, r.of) - shareOf(r.tax, r.back, r.of)),
+  };
+}
+
+/** What a line comes to on the bill (before tax for goods brought back). */
+export function lineAmount(l: Pick<CartLine, "qty" | "unitPrice" | "ret">): number {
+  if (!l.ret) return roundMoney(l.qty * l.unitPrice);
+  const r = refundOf(l);
+  return roundMoney(r.amount - r.tax);
+}
+
+/**
+ * A saved bill's amount and tax shared over its lines by value, in paisa, with
+ * the left-over paisa handed out largest-remainder first, so the lines add up
+ * to the bill exactly.
+ */
+export function splitBill(lineGross: number[], amount: number, tax = 0): { net: number; tax: number }[] {
+  const spread = (whole: number) => {
+    const sum = lineGross.reduce((n, g) => n + g, 0);
+    const cents = Math.round(whole * 100);
+    if (sum <= 0) return lineGross.map((_, i) => (i === 0 ? cents : 0));
+    const raw = lineGross.map((g) => (cents * g) / sum);
+    const out = raw.map(Math.floor);
+    let left = cents - out.reduce((n, x) => n + x, 0);
+    const order = raw.map((r, i) => [r - Math.floor(r), i] as const).sort((a, b) => b[0] - a[0]);
+    for (let k = 0; left > 0 && k < order.length; k++, left--) out[order[k][1]] += 1;
+    return out;
+  };
+  const a = spread(amount);
+  const t = spread(tax);
+  return lineGross.map((_, i) => ({ net: a[i] / 100, tax: t[i] / 100 }));
 }
 
 /** A bill discount typed as rupees ("50") or as a percent of the subtotal ("10%"). */
@@ -124,13 +179,41 @@ export function discountAmount(raw: string, subtotal: number): number {
 }
 
 export function totals(cart: CartLine[], discountRaw: number | string, taxRatePct: number): Totals {
+  if (cart.length && cart.every((l) => l.ret)) {
+    // Bringing back goods from a saved bill: refund what was paid for them.
+    const parts = cart.map(refundOf);
+    const total = sumMoney(parts.map((p) => p.amount));
+    const tax = sumMoney(parts.map((p) => p.tax));
+    return { subtotal: roundMoney(total - tax), discount: 0, tax, roundOff: 0, total, count: cart.length };
+  }
   const subtotal = sumMoney(cart.map((l) => roundMoney(l.qty * l.unitPrice)));
   const asked = typeof discountRaw === "string" ? discountAmount(discountRaw, subtotal) : discountRaw;
   const discount = roundMoney(Math.min(Math.max(0, asked || 0), subtotal));
   const base = roundMoney(subtotal - discount);
   const rate = Math.min(100, Math.max(0, taxRatePct || 0));
   const tax = rate > 0 ? roundMoney(base * (rate / 100)) : 0;
-  return { subtotal, discount, tax, total: roundMoney(base + tax), count: cart.length };
+  const exact = roundMoney(base + tax);
+  // No shop can hand over paisa: the bill is in whole rupees, rounded down (never overcharge).
+  const total = exact >= 1 ? Math.floor(exact + 1e-9) : exact;
+  return { subtotal, discount, tax, roundOff: roundMoney(total - exact), total, count: cart.length };
+}
+
+/**
+ * The discount that brings the bill down to a round ten (1,439 → 1,430), tax
+ * included. null when the bill is already round or too small.
+ */
+export function roundOffDiscount(cart: CartLine[], discountRaw: string, taxRatePct: number): number | null {
+  const t = totals(cart, discountRaw, taxRatePct);
+  if (t.subtotal < 100 || t.total % 10 === 0) return null;
+  const target = Math.floor(t.total / 10) * 10;
+  const rate = Math.min(100, Math.max(0, taxRatePct || 0)) / 100;
+  const ideal = Math.floor((t.subtotal - target / (1 + rate)) * 100) / 100;
+  for (let k = 0; k <= 10; k++) {
+    for (const d of [roundMoney(ideal - k * 0.01), roundMoney(ideal + k * 0.01)]) {
+      if (d > 0 && totals(cart, d, taxRatePct).total === target) return d;
+    }
+  }
+  return null;
 }
 
 export function toTxnItems(cart: CartLine[]): TxnItem[] {

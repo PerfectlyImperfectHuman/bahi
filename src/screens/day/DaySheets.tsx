@@ -582,6 +582,10 @@ export function DayEntrySheet({ row, onClose, onEdit }: { row: Row | null; onClo
   const tr = useTr();
   const { lang } = useLanguage();
   const [busy, run] = useBusy();
+  // Hooks first, every render (React needs the same order each time).
+  const canDelete = useCan("delete");
+  const byName = useStaffName(row?.kind === "t" ? row.t.by : row?.kind === "e" ? row.e.by : undefined);
+  const canEdit = useCan(row?.kind === "t" ? "edit" : "cashOut");
   if (!row) return <Sheet open={false} onClose={onClose} title="">{null}</Sheet>;
   const amount = row.kind === "e" ? row.e.amount : row.kind === "m" ? row.m.amount : row.t.amount;
   const items = row.kind === "t" ? row.t.items ?? [] : [];
@@ -589,9 +593,6 @@ export function DayEntrySheet({ row, onClose, onEdit }: { row: Row | null; onClo
   const title =
     row.kind === "e" ? tr("expense") : row.kind === "m" ? tr(row.m.direction === "out" ? "cash_taken_out" : "cash_added") : tr("cash_sale");
   const out = row.kind === "e" || (row.kind === "m" && row.m.direction === "out");
-  const canDelete = useCan("delete");
-  const byName = useStaffName(row.kind === "t" ? row.t.by : row.kind === "e" ? row.e.by : undefined);
-  const canEdit = useCan(row.kind === "t" ? "edit" : "cashOut");
   return (
     <Sheet
       open

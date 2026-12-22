@@ -5,7 +5,7 @@
 import { formatCurrency, roundMoney, sumMoney } from "@/lib/utils";
 import { translate, type TrKey } from "@/lib/tr";
 import type { Settings, Transaction } from "@/types";
-import { lineFromItem, type CartLine, type Totals } from "./cart";
+import { lineAmount, lineFromItem, type CartLine, type Totals } from "./cart";
 import { qrDataUrl } from "@/lib/qr";
 
 export interface ReceiptData {
@@ -119,7 +119,7 @@ export function ReceiptDoc({ r, width, lang = "en" }: { r: ReceiptData; width: "
             <bdi dir="ltr">
               {lineQty(l)} x {l.unitPrice.toLocaleString("en-PK")}
             </bdi>
-            {n(roundMoney(l.qty * l.unitPrice))}
+            {n(lineAmount(l))}
           </div>
           {lineExtra(l) && (
             <div dir="ltr" style={{ fontSize: 8, wordBreak: "break-all" }}>
@@ -146,6 +146,12 @@ export function ReceiptDoc({ r, width, lang = "en" }: { r: ReceiptData; width: "
               {t("tax")} (<bdi dir="ltr">{r.taxRate}%</bdi>)
             </span>
             {n(r.totals.tax)}
+          </div>
+        )}
+        {!!r.totals.roundOff && (
+          <div style={row}>
+            <span>{t("rc_round")}</span>
+            {n(r.totals.roundOff)}
           </div>
         )}
       </div>
@@ -210,7 +216,7 @@ export function receiptText(r: ReceiptData, lang: "en" | "ur"): string {
   const t = (k: Parameters<typeof translate>[1], v?: Record<string, string | number>) => translate(lang, k, v);
   const lines = r.lines.map(
     (l) =>
-      `${l.name}  ${lineQty(l)} × ${l.unitPrice.toLocaleString("en-PK")} = ${roundMoney(l.qty * l.unitPrice).toLocaleString("en-PK")}` +
+      `${l.name}  ${lineQty(l)} × ${l.unitPrice.toLocaleString("en-PK")} = ${lineAmount(l).toLocaleString("en-PK")}` +
       (lineExtra(l) ? `\n   ${lineExtra(l)}` : ""),
   );
   const out: (string | null)[] = [
@@ -223,6 +229,7 @@ export function receiptText(r: ReceiptData, lang: "en" | "ur"): string {
     "———",
     r.totals.discount > 0 ? `${t("discount")}: −${formatCurrency(r.totals.discount)}` : null,
     r.totals.tax > 0 ? `${t("tax")}: ${formatCurrency(r.totals.tax)}` : null,
+    r.totals.roundOff ? `${t("rc_round")}: ${r.totals.roundOff.toLocaleString("en-PK")}` : null,
     `*${t(r.returning ? "refund_total" : "total")}: ${formatCurrency(r.totals.total)}*`,
   ];
   if (r.returning || r.mode === "online") out.push(payText(r, t));
@@ -258,20 +265,24 @@ export function receiptFromEntries(
   const bill = entries.find((t) => t.items?.length && (t.type === "sale" || t.type === "credit" || t.type === "return"));
   if (!bill) return null;
   const lines: CartLine[] = (bill.items ?? []).map((i, n) => ({ ...lineFromItem(i, n), key: `${i.productId}#${n}` }));
-  const subtotal = sumMoney(lines.map((l) => roundMoney(l.qty * l.unitPrice)));
-  const discount = bill.discount ?? 0;
+  const returning = bill.type === "return";
   const tax = bill.tax ?? 0;
+  // A return refunds what was paid: its lines already have the discount shared in.
+  const subtotal = returning ? roundMoney(bill.amount - tax) : sumMoney(lines.map((l) => roundMoney(l.qty * l.unitPrice)));
+  const discount = returning ? 0 : (bill.discount ?? 0);
   const base = roundMoney(subtotal - discount);
+  // Paisa dropped to make the bill whole rupees (bills from before this was saved: 0).
+  const ro = returning ? 0 : roundMoney(bill.amount - (base + tax));
+  const roundOff = ro < 0 && ro > -1 ? ro : 0;
   const paidNow = sumMoney(entries.filter((t) => t.type === "payment").map((t) => t.amount));
   const online = bill.method === "wallet" || bill.method === "bank";
-  const returning = bill.type === "return";
   const mode: ReceiptData["mode"] = returning ? (bill.toKhata ? "udhar" : online ? "online" : "cash") : bill.type === "credit" ? "udhar" : online ? "online" : "cash";
   const s = opts.settings;
   return {
     receiptNo: bill.receiptNo ?? "",
     at: bill.date,
     lines,
-    totals: { subtotal, discount, tax, total: bill.amount, count: lines.length },
+    totals: { subtotal, discount, tax, roundOff, total: bill.amount, count: lines.length },
     mode,
     method: online ? (bill.method as "wallet" | "bank") : undefined,
     returning: returning || undefined,
