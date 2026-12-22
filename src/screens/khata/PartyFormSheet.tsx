@@ -9,7 +9,7 @@ import { AmountField } from "@/ui/AmountField";
 import { useTr } from "@/lib/tr";
 import { useBusy } from "@/hooks/useBusy";
 import { addCustomer, addSupplier, db, updateCustomer, updateSupplier } from "@/lib/db";
-import { digitsOnly, parseNonNegative } from "@/lib/utils";
+import { cn, dateInputToISO, digitsOnly, parseNonNegative, toLocalDateInput, todayLocal } from "@/lib/utils";
 import { amountOf } from "@/lib/calc";
 import type { Customer, Supplier } from "@/types";
 import { useFeature } from "@/contexts/ModeContext";
@@ -54,6 +54,7 @@ export function PartyFormSheet({
   const [wholesale, setWholesale] = useState(false);
   const pro = useFeature("wholesale");
   const [opening, setOpening] = useState("");
+  const [since, setSince] = useState(() => todayLocal());
   const [showMore, setShowMore] = useState(false);
   const [nameError, setNameError] = useState("");
   const [dupe, setDupe] = useState("");
@@ -129,14 +130,14 @@ export function PartyFormSheet({
           const old = amountOf(opening);
           const c = await addCustomer(
             { ...base, cnic: cnic.trim(), email: "", isActive: true, creditLimit, priceList },
-            old ? { amount: old, description: tr("opening_balance") } : undefined,
+            old ? { amount: old, description: tr("opening_balance"), date: since < todayLocal() ? dateInputToISO(since) : undefined } : undefined,
           );
           newId = c.id;
         }
       } else {
         const openingBalance = opening.trim() ? amountOf(opening) ?? parseNonNegative(opening) ?? 0 : 0;
         if (party) await updateSupplier(party.id, { ...base, openingBalance });
-        else newId = (await addSupplier({ ...base, isActive: true, openingBalance })).id;
+        else newId = (await addSupplier({ ...base, isActive: true, openingBalance }, openingBalance && since < todayLocal() ? dateInputToISO(since) : undefined)).id;
       }
     });
     if (!ok) return;
@@ -227,6 +228,37 @@ export function PartyFormSheet({
             onChange={setOpening}
             tone={kind === "c" ? "gave" : "plain"}
           />
+        )}
+        {!editing && (amountOf(opening) ?? 0) > 0 && (
+          <div>
+            <label htmlFor="opening-since" className="mb-1.5 block text-sm font-medium text-muted-foreground">
+              {tr("opening_since")}
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                id="opening-since"
+                type="date"
+                value={since}
+                max={todayLocal()}
+                onChange={(e) => setSince(e.target.value || todayLocal())}
+                className="h-11 min-w-0 rounded-xl border border-input bg-card px-3 text-base"
+              />
+              {[1, 3, 6].map((m) => {
+                const d = toLocalDateInput(new Date(new Date().getFullYear(), new Date().getMonth() - m, new Date().getDate()));
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setSince(d)}
+                    className={cn("h-9 rounded-full border px-3 text-sm", since === d ? "border-primary bg-primary/10 text-primary" : "border-border")}
+                  >
+                    {tr("months_ago", { n: m })}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">{tr("opening_since_hint")}</p>
+          </div>
         )}
 
         <button

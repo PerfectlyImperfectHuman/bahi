@@ -632,9 +632,15 @@ export function udharAges(customers: { id: string; balance: number }[], txns: Tr
   for (const c of customers) {
     if (c.balance <= 0) continue;
     const st = khataStats("c", by.get(c.id) ?? [], 0, "", today);
-    const b = out[ageBucket(daysBetween(st.owedSince ? toLocalDateInput(st.owedSince) : today, today))];
-    b.amount = roundMoney(b.amount + c.balance);
-    b.people += 1;
+    // Each unpaid udhar counts in its own age group (old Rs 500 and last week's Rs 20,000 are not both "over 90 days").
+    const lots = st.lots.length ? st.lots : [{ date: st.owedSince ?? today, amount: c.balance }];
+    const hit = new Set<number>();
+    for (const l of lots) {
+      const k = ageBucket(daysBetween(l.date ? toLocalDateInput(l.date) : today, today));
+      out[k].amount = roundMoney(out[k].amount + l.amount);
+      hit.add(k);
+    }
+    for (const k of hit) out[k].people += 1;
   }
   return out;
 }

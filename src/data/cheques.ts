@@ -2,6 +2,7 @@
  * cheques.ts — received / issued cheques. Clearing a cheque linked to a
  * customer or supplier posts the payment to their ledger atomically.
  */
+import { settlePromises } from "./promises";
 import { requirePerm } from "./actor";
 import type { Cheque, ChequeStatus } from "@/types";
 import { db } from "./schema";
@@ -179,6 +180,7 @@ export async function clearCheque(chequeId: string): Promise<string | undefined>
       await putRecord("transactions", asRec(t));
       txnId = t.id;
     }
+    if (txnId) await settlePromises([(await db.transactions.get(txnId))!]);
     await putRecord(
       "cheques",
       asRec(stripUndefined({ ...cheque, status: "cleared", clearedTransactionId: txnId, clearedAt: nowIso(), updatedAt: nowIso() })),

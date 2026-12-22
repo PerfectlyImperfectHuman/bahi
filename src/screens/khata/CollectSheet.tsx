@@ -40,7 +40,14 @@ export function CollectSheet({ open, onClose, customers, today }: { open: boolea
         .filter((c) => c.balance > 0)
         .map((c) => {
           const days = daysSince(c.owedSince, today);
-          return { c, days, bucket: ageBucket(days), promised: !!c.promiseDate && c.promiseDate <= today, reminded: remindedToday(c, today) };
+          // How much of the balance sits in each age group (each unpaid udhar by its own date).
+          const inBucket = [0, 0, 0, 0];
+          for (const l of c.lots ?? []) {
+            const b = ageBucket(daysSince(l.date, today));
+            inBucket[b] = roundMoney(inBucket[b] + l.amount);
+          }
+          if (!c.lots?.length) inBucket[ageBucket(days)] = c.balance;
+          return { c, days, bucket: ageBucket(days), inBucket, promised: !!c.promiseDate && c.promiseDate <= today, reminded: remindedToday(c, today) };
         })
         .sort((a, b) => Number(b.promised) - Number(a.promised) || b.days - a.days || b.c.balance - a.c.balance),
     [customers, today],
@@ -49,17 +56,19 @@ export function CollectSheet({ open, onClose, customers, today }: { open: boolea
   const buckets = useMemo(() => {
     const amt = [0, 0, 0, 0];
     const n = [0, 0, 0, 0];
-    for (const o of owing) {
-      amt[o.bucket] = roundMoney(amt[o.bucket] + o.c.balance);
-      n[o.bucket]++;
-    }
+    for (const o of owing)
+      o.inBucket.forEach((a, b) => {
+        if (a <= 0) return;
+        amt[b] = roundMoney(amt[b] + a);
+        n[b]++;
+      });
     return { amt, n };
   }, [owing]);
   const total = roundMoney(buckets.amt.reduce((s, a) => s + a, 0));
   const promisedCount = owing.filter((o) => o.promised).length;
 
   const list = owing.filter(
-    (o) => (bucket === null || o.bucket === bucket) && (show === "all" || (show === "promised" ? o.promised : !o.reminded)),
+    (o) => (bucket === null || o.inBucket[bucket] > 0) && (show === "all" || (show === "promised" ? o.promised : !o.reminded)),
   );
   const left = list.filter((o) => !o.reminded);
 

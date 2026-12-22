@@ -28,7 +28,7 @@ import { buildTransaction } from "./transactions";
  */
 export async function addCustomer(
   c: Omit<Customer, "id" | "createdAt" | "updatedAt">,
-  openingDue?: { amount: number; description: string },
+  openingDue?: { amount: number; description: string; date?: string },
 ): Promise<Customer> {
   const now = nowIso();
   const n: Customer = {
@@ -46,7 +46,15 @@ export async function addCustomer(
     updatedAt: now,
   };
   const due = openingDue && openingDue.amount > 0
-    ? buildTransaction({ type: "credit", customerId: n.id, amount: openingDue.amount, description: openingDue.description, opening: true })
+    ? buildTransaction({
+        type: "credit",
+        customerId: n.id,
+        amount: openingDue.amount,
+        description: openingDue.description,
+        opening: true,
+        // Old dues from the paper register keep their real age (never in the future).
+        ...(openingDue.date && openingDue.date < now ? { date: openingDue.date } : {}),
+      })
     : null;
   await writeTx(["customers", "transactions"], async () => {
     await putRecord("customers", asRec(n));
@@ -121,6 +129,8 @@ export async function getCustomerBalance(customerId: string): Promise<number> {
 
 export async function addSupplier(
   s: Omit<Supplier, "id" | "createdAt" | "updatedAt">,
+  /** When the opening balance started (the khata with them began): ages it right. */
+  since?: string,
 ): Promise<Supplier> {
   const now = nowIso();
   const n: Supplier = {
@@ -131,7 +141,7 @@ export async function addSupplier(
     isActive: s.isActive !== false,
     openingBalance: roundMoney(Number(s.openingBalance) || 0),
     id: crypto.randomUUID(),
-    createdAt: now,
+    createdAt: since && since < now ? since : now,
     updatedAt: now,
   };
   await writeTx(["suppliers"], () => putRecord("suppliers", asRec(n)));

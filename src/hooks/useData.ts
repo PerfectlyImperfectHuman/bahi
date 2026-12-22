@@ -51,6 +51,8 @@ export interface KhataExtras {
   /** Added to / taken off the khata today. */
   todayPlus: number;
   todayMinus: number;
+  /** What is still unpaid, entry by entry (oldest first). */
+  lots: { date: string; amount: number }[];
 }
 
 function extrasOf(kind: Kind, list: Transaction[], opening: number, openingDate: string, today: string): KhataExtras {
@@ -63,7 +65,7 @@ function extrasOf(kind: Kind, list: Transaction[], opening: number, openingDate:
     if (d > 0) todayPlus += d;
     else todayMinus -= d;
   }
-  return { owedSince: st.owedSince, lastPayment: st.lastPayment, lastPaymentAmount: st.lastPaymentAmount, todayPlus, todayMinus };
+  return { owedSince: st.owedSince, lastPayment: st.lastPayment, lastPaymentAmount: st.lastPaymentAmount, todayPlus, todayMinus, lots: st.lots };
 }
 
 function groupBy(txns: Transaction[], key: "customerId" | "supplierId"): Map<string, Transaction[]> {

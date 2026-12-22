@@ -27,6 +27,7 @@ import {
   addTrash,
 } from "./core";
 import { recomputeKistProgress } from "./kists";
+import { settlePromises } from "./promises";
 
 const CUSTOMER_TYPES: TransactionType[] = ["credit", "payment", "sale", "return"];
 const SUPPLIER_TYPES: TransactionType[] = ["purchase", "supplier_payment"];
@@ -164,6 +165,7 @@ export async function addTransactions(inputs: NewTransactionInput[]): Promise<Tr
         throw new ValidationError("Supplier not found", "err_not_found");
       await putRecord("transactions", asRec(txn));
     }
+    await settlePromises(txns);
   });
   return txns;
 }

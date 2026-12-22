@@ -39,6 +39,8 @@ export interface KhataStats {
    */
   owedSince: string | null;
   balance: number;
+  /** What is still unpaid, entry by entry (oldest first): payments count against the oldest udhar. */
+  lots: { date: string; amount: number }[];
 }
 
 /**
@@ -96,6 +98,7 @@ export function khataStats(kind: Kind, txns: Transaction[], opening = 0, opening
     lastPayment,
     lastPaymentAmount,
     owedSince: owed > 0 && queue.length ? queue[0].date || openingDate || null : null,
+    lots: owed > 0 ? queue.filter((q) => q.left > 0).map((q) => ({ date: q.date || openingDate, amount: q.left / 100 })) : [],
     balance: roundMoney(o / 100 + plus / 100 - minus / 100),
   };
 }

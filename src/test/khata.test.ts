@@ -227,3 +227,36 @@ describe("changed entries", () => {
     expect(sanitizeRecord("transactions", { ...after } as never)?.editedAt).toBe(after?.editedAt);
   });
 });
+
+import { addCustomer as addC2, addTransaction as addT2, addCheque as addCq, clearCheque as clearCq, db as db2, khataStats as ks2 } from "@/lib/db";
+import { addDaysLocal as add2, dateInputToISO as d2iso, todayLocal as today2 } from "@/lib/utils";
+
+describe("promises, ageing, old dues", () => {
+  it("a cleared cheque that pays the dues clears the promise date", async () => {
+    const c = await addC2({ name: "Promise Pakka", phone: "", address: "", notes: "", cnic: "", email: "", isActive: true, creditLimit: 0 });
+    await addT2({ type: "credit", customerId: c.id, amount: 1000 });
+    await db2.customers.update(c.id, { promiseDate: add2(today2(), -1) });
+    const q = await addCq({ type: "received", chequeNo: "1", bankName: "", amount: 1000, dueDate: today2(), partyId: c.id, partyType: "customer", partyName: c.name, notes: "" } as never);
+    await clearCq(q.id);
+    expect((await db2.customers.get(c.id))?.promiseDate).toBe("");
+  });
+  it("a small part-payment long before the day keeps the promise", async () => {
+    const c = await addC2({ name: "Promise Later", phone: "", address: "", notes: "", cnic: "", email: "", isActive: true, creditLimit: 0 });
+    await addT2({ type: "credit", customerId: c.id, amount: 1000 });
+    await db2.customers.update(c.id, { promiseDate: add2(today2(), 20) });
+    await addT2({ type: "payment", customerId: c.id, amount: 100 });
+    expect((await db2.customers.get(c.id))?.promiseDate).toBe(add2(today2(), 20));
+  });
+  it("splits what is owed by the age of each udhar", () => {
+    const t = (amount: number, daysAgo: number) => ({ id: String(Math.random()), type: "credit", amount, customerId: "x", date: d2iso(add2(today2(), -daysAgo)), createdAt: "" }) as never;
+    const st = ks2("c", [t(500, 95), t(20000, 7)]);
+    expect(st.lots.map((l) => l.amount)).toEqual([500, 20000]);
+  });
+  it("old dues from the paper register keep their date", async () => {
+    const since = add2(today2(), -120);
+    const c = await addC2({ name: "Purana Khata", phone: "", address: "", notes: "", cnic: "", email: "", isActive: true, creditLimit: 0 }, { amount: 5000, description: "Opening", date: d2iso(since) });
+    const list = await db2.transactions.where("customerId").equals(c.id).toArray();
+    expect(list[0].date.slice(0, 10) <= since).toBe(true);
+    expect(ks2("c", list).owedSince).toBe(list[0].date);
+  });
+});

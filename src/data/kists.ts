@@ -1,6 +1,7 @@
 /**
  * kists.ts — installment (kist) plans.
  */
+import { settlePromises } from "./promises";
 import { requirePerm } from "./actor";
 import type { KistFrequency, KistInstallment, KistPlan } from "@/types";
 import { addMonthsClamped } from "@/lib/utils";
@@ -133,7 +134,7 @@ export async function recomputeKistProgress(planId: string): Promise<void> {
  * Returns the payment's id (so the screen can offer Undo), or null if it was already paid.
  */
 export async function markInstallmentPaid(installmentId: string): Promise<string | null> {
-  return writeTx(["kistInstallments", "kists", "transactions", "customers"], async () => {
+  return writeTx(["kistInstallments", "kists", "transactions", "customers", "suppliers"], async () => {
     const inst = await db.kistInstallments.get(installmentId);
     if (!inst || inst.isPaid) return null;
     const payment = buildTransaction({
@@ -143,6 +144,7 @@ export async function markInstallmentPaid(installmentId: string): Promise<string
       description: `Kist payment #${inst.installmentNumber}`,
     });
     await putRecord("transactions", asRec(payment));
+    await settlePromises([payment]);
     await putRecord(
       "kistInstallments",
       asRec({ ...inst, isPaid: true, paidDate: payment.date, transactionId: payment.id, updatedAt: nowIso() }),
