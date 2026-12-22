@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useLiveQuery } from "dexie-react-hooks";
 import { AlertTriangle, CalendarClock, MessageCircle, ReceiptText } from "lucide-react";
-import { addTransaction, db, deleteTransaction, updateCustomer, updateTransaction } from "@/lib/db";
+import { addTransaction, daysSince, db, deleteTransaction, khataStats, updateCustomer, updateTransaction } from "@/lib/db";
 import { useTr, type TrKey } from "@/lib/tr";
 import { amountOf } from "@/lib/calc";
 import { useBusy } from "@/hooks/useBusy";
@@ -12,7 +12,7 @@ import { useToday } from "@/hooks/useToday";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useMode } from "@/contexts/ModeContext";
 import { modeIncludes } from "@/lib/modeConfig";
-import { addDaysLocal, cn, dateInputToISO, formatCurrency, roundMoney, shareOnWhatsApp, toLocalDateInput } from "@/lib/utils";
+import { addDaysLocal, cn, dateInputToISO, formatCurrency, formatDate, parseLocalDate, roundMoney, shareOnWhatsApp, toLocalDateInput } from "@/lib/utils";
 import { Sheet } from "@/ui/Sheet";
 import { Button } from "@/ui/Button";
 import { AmountField } from "@/ui/AmountField";
@@ -113,8 +113,25 @@ export function EntrySheet({
     : roundMoney(type === "purchase" ? balance + (value ?? 0) : balance - (value ?? 0));
 
   // Same udhar-limit warning as the bill screen, before saving (never blocks).
-  const creditLimit = useLiveQuery(async () => (isCustomer && open ? (await db.customers.get(partyId))?.creditLimit ?? 0 : 0), [isCustomer, open, partyId]) ?? 0;
+  const who = useLiveQuery(async () => {
+    if (!isCustomer || !open) return null;
+    const c = await db.customers.get(partyId);
+    if (!c) return null;
+    const txns = await db.transactions.where("customerId").equals(partyId).toArray();
+    const st = khataStats("c", txns, 0, "", today);
+    return { creditLimit: c.creditLimit ?? 0, promiseDate: c.promiseDate || "", owedDays: st.owedSince && st.balance > 0 ? daysSince(st.owedSince, today) : 0 };
+  }, [isCustomer, open, partyId, today]);
+  const creditLimit = who?.creditLimit ?? 0;
   const overLimit = type === "credit" && creditLimit > 0 && !!value && balanceAfter > creditLimit;
+  // Before more udhar: a promise already broken, or dues that have sat for two months (never blocks).
+  const risk =
+    type === "credit" && !editing && who && balance > 0
+      ? who.promiseDate && who.promiseDate < today
+        ? tr("risk_promise", { date: formatDate(parseLocalDate(who.promiseDate)) })
+        : who.owedDays > 60
+          ? tr("risk_old", { amount: formatCurrency(balance), n: who.owedDays })
+          : ""
+      : "";
 
   const tone = OUT[type] ? "gave" : "got";
   const canBill = !editing && modeIncludes(mode, "advanced") && (type === "credit" || type === "purchase") && isCustomer;
@@ -231,6 +248,12 @@ export function EntrySheet({
             <p className="mt-2 flex items-start gap-2 rounded-xl bg-warning/15 px-3 py-2 text-sm text-warning">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               {tr("over_limit_warn", { limit: formatCurrency(creditLimit) })}
+            </p>
+          )}
+          {risk && (
+            <p className="mt-2 flex items-start gap-2 rounded-xl bg-warning/15 px-3 py-2 text-sm text-warning">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              {risk}
             </p>
           )}
         </div>

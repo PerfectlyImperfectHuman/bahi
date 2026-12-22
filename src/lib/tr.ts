@@ -1542,6 +1542,8 @@ const S = {
   msg_reminder_firm: ["Assalam o Alaikum {name},\nYour balance of {amount} at {shop} has been due for some time. Kindly pay it this week. Thank you!", "السلام علیکم {name}،\n{shop} پر آپ کا بقایا {amount} کافی دن سے باقی ہے۔ گزارش ہے کہ اس ہفتے ادا کر دیں۔ شکریہ!"],
   msg_reminder_late: ["Assalam o Alaikum {name},\nYour balance of {amount} at {shop} has been due for a long time. Kindly pay it as soon as you can, or talk to us to fix a date. Thank you!", "السلام علیکم {name}،\n{shop} پر آپ کا بقایا {amount} بہت عرصے سے باقی ہے۔ براہِ کرم جلد از جلد ادا کریں، یا ہم سے بات کر کے کوئی تاریخ طے کر لیں۔ شکریہ!"],
   cheque_covers: ["Cheque {amount} pending", "{amount} کا چیک باقی ہے"],
+  risk_promise: ["Promised to pay on {date} and hasn't yet", "{date} کو دینے کا وعدہ تھا، ابھی تک نہیں دیے"],
+  risk_old: ["Already owes {amount}, some of it for {n} days", "پہلے ہی {amount} باقی ہیں، کچھ {n} دن سے"],
   galla_negative: ["More went out than came in. Set the opening cash if the galla had money.", "جتنا آیا اس سے زیادہ گیا۔ اگر گلّے میں پیسے تھے تو شروع کی رقم لکھیں۔"],
   adding_to_day: ["New entries go on {day}", "نئے اندراج {day} میں جائیں گے"],
   edit_expense: ["Edit expense", "خرچہ تبدیل کریں"],
