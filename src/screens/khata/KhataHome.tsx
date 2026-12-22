@@ -1,6 +1,6 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ChevronRight, HandCoins, MoreVertical, Plus, Search, Users, Truck, X } from "lucide-react";
+import { ChevronRight, HandCoins, Mic, MoreVertical, Plus, Search, Users, Truck, X } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useTr } from "@/lib/tr";
 import { byName, cn, sumMoney } from "@/lib/utils";
@@ -20,6 +20,8 @@ import { PartyFormSheet, type PartyKind } from "./PartyFormSheet";
 import { CollectSheet } from "./CollectSheet";
 import { KhataToolsMenu, PeopleImportSheet } from "./KhataTools";
 import { ChequeAlert } from "../cheques/ChequeAlert";
+import { VoiceSheet } from "./VoiceSheet";
+import { useFeature } from "@/contexts/ModeContext";
 
 type Sort = "balance" | "name" | "recent" | "due" | "oldest";
 
@@ -52,6 +54,8 @@ export default function KhataHome() {
   const [sort, setSort] = useState<Sort>("balance");
   const [adding, setAdding] = useState(false);
   const [tools, setTools] = useState(false);
+  const voiceOn = useFeature("voice");
+  const [voice, setVoice] = useState(false);
   // Reports links here with ?collect=1 to open the collection list.
   const [collect, setCollect] = useState(() => params.get("collect") === "1");
   const [importing, setImporting] = useState(false);
@@ -131,6 +135,11 @@ export default function KhataHome() {
           <Button size="sm" variant="secondary" className="hidden lg:inline-flex" icon={<Plus className="w-4 h-4" />} onClick={() => setAdding(true)}>
             {tr(kind === "c" ? "new_customer" : "new_supplier")}
           </Button>
+          {voiceOn && (
+            <IconButton label={tr("voice_title")} onClick={() => setVoice(true)}>
+              <Mic className="h-5 w-5" />
+            </IconButton>
+          )}
           <IconButton label={tr("khata_tools")} onClick={() => setTools(true)}>
             <MoreVertical className="h-5 w-5" />
           </IconButton>
@@ -328,6 +337,7 @@ export default function KhataHome() {
             setParams(p, { replace: true });
           }
         }} customers={customers ?? []} today={today} />
+      {voiceOn && <VoiceSheet open={voice} onClose={() => setVoice(false)} />}
       <PeopleImportSheet open={importing} onClose={() => setImporting(false)} kind={kind} existing={(kind === "c" ? customers : suppliers) ?? []} />
     </>
   );

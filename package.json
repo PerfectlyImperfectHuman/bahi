@@ -18,6 +18,7 @@
     "test:rules": "npx -y firebase-tools@13 emulators:exec --only firestore --project demo-bahi \"node tests/rules/rules.test.mjs\""
   },
   "dependencies": {
+    "@capacitor-community/speech-recognition": "^8.0.0",
     "@capacitor/android": "^8.3.1",
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.3.1",
