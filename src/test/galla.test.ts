@@ -31,6 +31,7 @@ import { sanitizeRecord } from "@/data/sanitize";
 import { addDaysLocal, todayLocal } from "@/lib/utils";
 import type { CashMove, DayCash, Expense, Transaction } from "@/types";
 
+const last = <T,>(a: T[]): T => a[a.length - 1];
 const at = (ymd: string, h = 12) => new Date(`${ymd}T${String(h).padStart(2, "0")}:00:00`).toISOString();
 const tx = (type: Transaction["type"], amount: number, ymd: string, extra: Partial<Transaction> = {}) =>
   ({ id: crypto.randomUUID(), type, amount, date: at(ymd), description: "", customerId: "", createdAt: at(ymd), updatedAt: at(ymd), ...extra }) as Transaction;
@@ -181,17 +182,17 @@ describe("galla writes", () => {
     await addTransaction({ type: "sale", amount: 500, date: new Date(Date.now() - 3 * 3600_000).toISOString() });
     // Counted 1200 against 1500 expected: 300 short.
     await setDayCount(today, 1200, 1500);
-    let day = (await loadGalla(today, 1)).book.at(-1)!;
+    let day = last((await loadGalla(today, 1)).book);
     expect(day.diff).toBe(-300);
     expect(day.close).toBe(1200);
     // Remembered a 300 expense from earlier in the day.
     await addExpense({ amount: 300, note: "", category: "Other", date: new Date(Date.now() - 2 * 3600_000).toISOString() });
-    day = (await loadGalla(today, 1)).book.at(-1)!;
+    day = last((await loadGalla(today, 1)).book);
     expect(day.diff).toBe(0);
     expect(day.close).toBe(1200);
     // A sale after the count still adds to the cash.
     await addTransaction({ type: "sale", amount: 100, date: new Date(Date.now() + 60_000).toISOString() });
-    day = (await loadGalla(today, 1)).book.at(-1)!;
+    day = last((await loadGalla(today, 1)).book);
     expect(day.diff).toBe(0);
     expect(day.close).toBe(1300);
   });

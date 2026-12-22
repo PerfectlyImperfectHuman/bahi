@@ -3,7 +3,7 @@
  * as text. Pure functions: no database, easy to test.
  */
 import { cell } from "./itemsFile";
-import { formatCurrency, roundMoney } from "./utils";
+import { csvNumber, formatCurrency, headerKey, roundMoney } from "./utils";
 import type { PartyRow } from "@/data/khata";
 
 const COLUMNS = ["name", "phone", "balance", "address", "notes", "credit_limit"] as const;
@@ -24,21 +24,16 @@ const ALIASES: Record<(typeof COLUMNS)[number], RegExp> = {
   balance: /^(balance|due|dues|udhar|amount|outstanding|baqaya|بقایا|ادھار|رقم)$/i,
   address: /^(address|area|پتہ|علاقہ)$/i,
   notes: /^(notes?|remarks?|نوٹ)$/i,
-  credit_limit: /^(credit_limit|credit limit|limit|حد)$/i,
+  credit_limit: /^(credit limit|limit|حد)$/i,
 };
 
-const num = (s: string | undefined) => {
-  const t = (s ?? "").replace(/[,\s]|rs\.?|pkr|روپے/gi, "");
-  const neg = /^\(.*\)$/.test(t) || t.startsWith("-");
-  const n = Number(t.replace(/[()-]/g, ""));
-  return Number.isFinite(n) ? roundMoney(neg ? -n : n) : 0;
-};
+const num = (s: string | undefined) => roundMoney(csvNumber(s) ?? 0);
 const unText = (s: string | undefined) => (s ?? "").trim().replace(/^="(.*)"$/, "$1").replace(/^'/, "");
 
 /** Rows read from a CSV (header row needed: at least a name column). null when no name column is found. */
 export function csvToParties(rows: string[][]): PartyRow[] | null {
   if (!rows.length) return null;
-  const head = rows[0].map((h) => h.trim());
+  const head = rows[0].map(headerKey);
   const at = (c: (typeof COLUMNS)[number]) => head.findIndex((h) => ALIASES[c].test(h));
   const iName = at("name");
   if (iName < 0) return null;

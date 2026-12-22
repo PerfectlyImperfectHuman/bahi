@@ -13,7 +13,7 @@ import { useBusy } from "@/hooks/useBusy";
 import { useSettings, useSyncStatus } from "@/hooks/useData";
 import { addProducts, setPrices, updateSettings } from "@/lib/db";
 import { saveTextFile } from "@/lib/fileShare";
-import { cn, formatCurrency, formatDate, shareOnWhatsApp } from "@/lib/utils";
+import { cn, digitsOnly, formatCurrency, formatDate, shareOnWhatsApp } from "@/lib/utils";
 import { csvToItems, parseCsv, planImport, planPrices, priceListText, productsToCsv, type ImportPlan, type PriceRule } from "@/lib/itemsFile";
 import { sharingOf } from "@/lib/lookup/share";
 import { Sheet } from "@/ui/Sheet";
@@ -172,7 +172,7 @@ export function BulkPriceSheet({ open, onClose, products }: { open: boolean; onC
               id="bp-amount"
               inputMode="decimal"
               value={amount}
-              onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, "").slice(0, 8))}
+              onChange={(e) => setAmount(digitsOnly(e.target.value).slice(0, 8))}
               placeholder="0"
               dir="ltr"
               className={cn(inputClass, "num min-w-0 flex-1 text-lg")}

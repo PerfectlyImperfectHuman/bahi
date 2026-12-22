@@ -44,6 +44,41 @@ export function latinDigits(s: string): string {
     .replace(/[٬،]/g, ",");
 }
 
+/** What a number box keeps of what was typed: digits (Urdu ones too) and one dot. */
+export function digitsOnly(v: string): string {
+  return latinDigits(v).replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1");
+}
+
+/**
+ * A number from a spreadsheet cell, the way Pakistani files write them:
+ * "Rs. 1,200", "1200/-", "PKR 1200", "۱۲۰۰", "(500)" for minus 500.
+ * null when the cell holds no clear number (so it is never read as 0 by mistake).
+ */
+export function csvNumber(raw: string | number | null | undefined): number | null {
+  if (raw === null || raw === undefined) return null;
+  let t = latinDigits(String(raw)).trim().toLowerCase();
+  if (!t) return null;
+  t = t.replace(/^(rs\.?|pkr|rupees?)\s*/, "").replace(/\s*(rs\.?|pkr|rupees?|روپے|\/-|=\/?-)\s*$/, "").replace(/روپے/g, "");
+  const neg = /^\(.*\)$/.test(t);
+  t = t.replace(/[()\s,]/g, "");
+  if (!/^-?\d+(\.\d+)?$|^-?\.\d+$/.test(t)) return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? (neg ? -n : n) : null;
+}
+
+/** A spreadsheet header as a plain key: "Price (Rs)" → "price", "Qty." → "qty". */
+export function headerKey(h: string): string {
+  return String(h ?? "")
+    .replace(/^\uFEFF/, "")
+    .trim()
+    .replace(/^"|"$/g, "")
+    .toLowerCase()
+    .replace(/\((rs\.?|pkr|kg|pcs|%)\)|\[(rs\.?|pkr)\]/g, "")
+    .replace(/[()[\]:.#*]/g, " ")
+    .replace(/[_\s]+/g, " ")
+    .trim();
+}
+
 export function parseAmount(raw: string | number | null | undefined): number | null {
   if (raw === null || raw === undefined) return null;
   const s = latinDigits(String(raw)).replace(/,/g, "").trim();

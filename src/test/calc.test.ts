@@ -31,3 +31,28 @@ describe("amounts as people type them", () => {
     expect(evaluate("10%")).toBeNull();
   });
 });
+
+import { csvNumber, headerKey } from "@/lib/utils";
+import { csvToItems } from "@/lib/itemsFile";
+
+describe("numbers and headers from spreadsheet files", () => {
+  it("reads Pakistani price formats", () => {
+    expect(csvNumber("Rs. 120")).toBe(120);
+    expect(csvNumber("Rs.1,200")).toBe(1200);
+    expect(csvNumber("120/-")).toBe(120);
+    expect(csvNumber("۱۲۰")).toBe(120);
+    expect(csvNumber("1,200.50")).toBe(1200.5);
+    expect(csvNumber("PKR 99")).toBe(99);
+    expect(csvNumber("(500)")).toBe(-500);
+    expect(csvNumber("500 روپے")).toBe(500);
+    expect(csvNumber("abc")).toBeNull();
+    expect(csvNumber("")).toBeNull();
+  });
+  it("matches headers written in many ways", () => {
+    expect(headerKey("Price (Rs)")).toBe("price");
+    expect(headerKey("Qty.")).toBe("qty");
+    expect(headerKey("\uFEFFName")).toBe("name");
+    const items = csvToItems([["Item Name", "Price (Rs)", "Qty."], ["Sugar", "Rs. 160", "12"]])!;
+    expect(items[0]).toMatchObject({ name: "Sugar", price: 160, stock: 12 });
+  });
+});

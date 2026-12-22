@@ -9,7 +9,7 @@ import { AmountField } from "@/ui/AmountField";
 import { useTr } from "@/lib/tr";
 import { useBusy } from "@/hooks/useBusy";
 import { addCustomer, addSupplier, db, updateCustomer, updateSupplier } from "@/lib/db";
-import { parseNonNegative } from "@/lib/utils";
+import { digitsOnly, parseNonNegative } from "@/lib/utils";
 import { amountOf } from "@/lib/calc";
 import type { Customer, Supplier } from "@/types";
 import { useFeature } from "@/contexts/ModeContext";
@@ -246,7 +246,7 @@ export function PartyFormSheet({
                 inputMode="decimal"
                 dir="ltr"
                 value={limit}
-                onChange={(e) => setLimit(e.target.value.replace(/[^\d.]/g, ""))}
+                onChange={(e) => setLimit(digitsOnly(e.target.value))}
                 hint={tr("limit_hint")}
                 placeholder="0"
               />

@@ -37,7 +37,7 @@ import { Sheet } from "@/ui/Sheet";
 import { Switch } from "@/ui/Switch";
 import { Money } from "@/ui/Money";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { cn, formatDate, roundMoney } from "@/lib/utils";
+import { cn, digitsOnly, formatDate, roundMoney } from "@/lib/utils";
 
 const showErr = (tr: ReturnType<typeof useTr>, e: unknown) =>
   toast.error(e instanceof ValidationError && e.key ? tr(e.key, e.vars) : e instanceof Error ? e.message : String(e));
@@ -435,7 +435,7 @@ function MoveStock({ branches, here, onClose }: { branches: { id: string; name: 
             <Field
               label={tr("branch_how_many")}
               value={qty}
-              onChange={(e) => setQty(e.target.value.replace(/[^\d.]/g, "").slice(0, 9))}
+              onChange={(e) => setQty(digitsOnly(e.target.value).slice(0, 9))}
               inputMode="decimal"
               dir="ltr"
               className="num text-lg"

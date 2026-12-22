@@ -15,7 +15,7 @@ import { useHardwareScanner } from "@/lib/scan";
 import { addProducts } from "@/lib/db";
 import { categoryOf, lookupProduct, normalizeCode } from "@/lib/lookup";
 import { shareProduct } from "@/lib/lookup/share";
-import { cn, getDefaultCurrency, parseNonNegative } from "@/lib/utils";
+import { cn, digitsOnly, getDefaultCurrency, parseNonNegative } from "@/lib/utils";
 import { Sheet } from "@/ui/Sheet";
 import { Button } from "@/ui/Button";
 import { Scanner, type ScanFeedback } from "@/ui/Scanner";
@@ -301,7 +301,7 @@ function SmallMoney({ label, value, onChange, strong }: { label: string; value: 
         value={value}
         aria-label={label}
         placeholder={label}
-        onChange={(e) => onChange(e.target.value.replace(/[^\d.]/g, "").slice(0, 10))}
+        onChange={(e) => onChange(digitsOnly(e.target.value).slice(0, 10))}
         className={cn("num min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-xs placeholder:text-muted-foreground/60", strong && "font-semibold")}
       />
     </label>

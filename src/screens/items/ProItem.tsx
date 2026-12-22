@@ -23,7 +23,7 @@ import {
 import { useTr } from "@/lib/tr";
 import { useBusy } from "@/hooks/useBusy";
 import { useToday } from "@/hooks/useToday";
-import { addDaysLocal, cn, formatCurrency, formatDate, parseNonNegative, roundMoney } from "@/lib/utils";
+import { addDaysLocal, cn, digitsOnly, formatCurrency, formatDate, parseNonNegative, roundMoney } from "@/lib/utils";
 import { MoneyInput } from "@/ui/MoneyInput";
 import { Segmented } from "@/ui/Segmented";
 import { Sheet } from "@/ui/Sheet";
@@ -135,7 +135,7 @@ export function ProItemFields({
                   <input
                     value={pk.qty}
                     inputMode="decimal"
-                    onChange={(e) => setPack(i, { qty: e.target.value.replace(/[^\d.]/g, "").slice(0, 7) })}
+                    onChange={(e) => setPack(i, { qty: digitsOnly(e.target.value).slice(0, 7) })}
                     placeholder="12"
                     aria-label={tr("pack_qty")}
                     dir="ltr"
@@ -227,7 +227,7 @@ export function ProItemFields({
           <input
             id="item-pct"
             value={d.pct}
-            onChange={(e) => set({ ...d, pct: e.target.value.replace(/[^\d.]/g, "").slice(0, 9) })}
+            onChange={(e) => set({ ...d, pct: digitsOnly(e.target.value).slice(0, 9) })}
             placeholder="0000.0000"
             inputMode="decimal"
             dir="ltr"
@@ -431,7 +431,7 @@ export function BatchSheet({ open, onClose, product }: { open: boolean; onClose:
             id="batch-qty"
             inputMode="decimal"
             value={qty}
-            onChange={(e) => setQty(e.target.value.replace(/[^\d.]/g, "").slice(0, 9))}
+            onChange={(e) => setQty(digitsOnly(e.target.value).slice(0, 9))}
             dir="ltr"
             className="num h-14 w-full rounded-2xl border-2 border-input bg-background px-4 text-2xl font-bold outline-none focus:border-ring"
           />

@@ -16,7 +16,7 @@ import { Button } from "@/ui/Button";
 import { Field } from "@/ui/Field";
 import { Segmented } from "@/ui/Segmented";
 import { Switch } from "@/ui/Switch";
-import { cn } from "@/lib/utils";
+import { cn, digitsOnly } from "@/lib/utils";
 import { DEFAULT_FBR, FbrError, buildFbrInvoice, fbrProblems, postFbrInvoice, sendFbrQueue } from "@/lib/fbr";
 
 export function FbrPage() {
@@ -177,7 +177,7 @@ export function FbrPage() {
           <Field
             label={tr("fbr_pct")}
             value={cfg.pct}
-            onChange={(e) => set("pct", e.target.value.replace(/[^\d.]/g, "").slice(0, 9))}
+            onChange={(e) => set("pct", digitsOnly(e.target.value).slice(0, 9))}
             placeholder="0000.0000"
             inputMode="decimal"
             dir="ltr"
@@ -188,7 +188,7 @@ export function FbrPage() {
           <Field
             label={tr("fbr_incl")}
             value={cfg.inclusiveRate ? String(cfg.inclusiveRate) : ""}
-            onChange={(e) => set("inclusiveRate", Math.min(100, Number(e.target.value.replace(/[^\d.]/g, "")) || 0))}
+            onChange={(e) => set("inclusiveRate", Math.min(100, Number(digitsOnly(e.target.value)) || 0))}
             placeholder="18"
             inputMode="decimal"
             dir="ltr"

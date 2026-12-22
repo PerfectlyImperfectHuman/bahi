@@ -4,14 +4,14 @@ import { useBranchId } from "@/hooks/useBranch";
 import { useEffect, useMemo, useState } from "react";
 import { useCan } from "@/hooks/useActor";
 import { AlertTriangle, ChevronRight, Eye, UserRound } from "lucide-react";
-import { db, addTransaction, addTransactions, baseQty, checkReturn, makeReceiptNo } from "@/lib/db";
+import { db, addTransaction, addTransactions, baseQty, checkReturn, nextReceiptNo } from "@/lib/db";
 import { notifyIfNewlyLowStock } from "@/lib/notifications";
 import { useTr } from "@/lib/tr";
 import { balanceText } from "@/screens/shared";
 import { useBusy } from "@/hooks/useBusy";
 import type { CustomerWithBalance } from "@/hooks/useData";
 import { useSettings } from "@/hooks/useData";
-import { cn, formatCurrency, getDefaultCurrency, parseNonNegative, roundMoney } from "@/lib/utils";
+import { cn, digitsOnly, formatCurrency, getDefaultCurrency, parseNonNegative, roundMoney } from "@/lib/utils";
 import { Sheet } from "@/ui/Sheet";
 import { Button } from "@/ui/Button";
 import { Chips, Segmented } from "@/ui/Segmented";
@@ -126,7 +126,7 @@ export function PaySheet({
       let receiptNo: string;
       if (returning) {
         if (returnOf) await checkReturn(returnOf, items);
-        receiptNo = makeReceiptNo("R");
+        receiptNo = await nextReceiptNo("R");
         await addTransaction({
           type: "return",
           customerId: customer?.id,
@@ -140,7 +140,7 @@ export function PaySheet({
           date: at,
         });
       } else if (pay !== "udhar") {
-        receiptNo = makeReceiptNo("B");
+        receiptNo = await nextReceiptNo("B");
         await addTransaction({
           type: "sale",
           customerId: customer?.id,
@@ -154,7 +154,7 @@ export function PaySheet({
           date: at,
         });
       } else {
-        receiptNo = makeReceiptNo("B");
+        receiptNo = await nextReceiptNo("B");
         await addTransactions([
           {
             type: "credit",
@@ -172,12 +172,15 @@ export function PaySheet({
             : []),
         ]);
       }
-      if (!returning)
-        for (const l of cart) {
-          if (isCustom(l)) continue;
-          const p = products.find((x) => x.id === l.productId);
-          if (p) notifyIfNewlyLowStock(p.name, roundMoney(p.stock - baseQty(l)), p.minStock, p.unit);
+      if (!returning) {
+        // All lines of one item together (pieces and a carton of the same thing).
+        const sold = new Map<string, number>();
+        for (const l of cart) if (!isCustom(l)) sold.set(l.productId, (sold.get(l.productId) ?? 0) + baseQty(l));
+        for (const [id, q] of sold) {
+          const p = products.find((x) => x.id === id);
+          if (p) notifyIfNewlyLowStock(p.name, roundMoney(p.stock - q), p.minStock, p.unit);
         }
+      }
       onSaved({
         receiptNo,
         at,
@@ -285,7 +288,7 @@ export function PaySheet({
                       inputMode="decimal"
                       value={discountNum}
                       onChange={(e) => {
-                        const v = e.target.value.replace(/[^\d.]/g, "").slice(0, 10);
+                        const v = digitsOnly(e.target.value).slice(0, 10);
                         setDiscount(pct && v ? v + "%" : v);
                       }}
                       placeholder="0"

@@ -35,7 +35,7 @@ import { useBusy } from "@/hooks/useBusy";
 import { beep, useHardwareScanner } from "@/lib/scan";
 import { amountOf } from "@/lib/calc";
 import { deleteBill, updateSettings } from "@/lib/db";
-import { cn, formatCurrency, parseNonNegative, roundMoney, shareOnWhatsApp, todayLocal } from "@/lib/utils";
+import { cn, digitsOnly, formatCurrency, parseNonNegative, roundMoney, shareOnWhatsApp, todayLocal } from "@/lib/utils";
 import { TopBar, IconButton } from "@/ui/TopBar";
 import { Button } from "@/ui/Button";
 import { Money } from "@/ui/Money";
@@ -362,7 +362,7 @@ export default function BillScreen() {
   // ── held bills ─────────────────────────────────────────────────────────
   function currentAsHeld(): HeldBill | null {
     if (!cart.length) return null;
-    return { id: crypto.randomUUID(), at: new Date().toISOString(), cart, customerId, discount, returning: returning || undefined, returnOf };
+    return { id: crypto.randomUUID(), at: new Date().toISOString(), cart, customerId, discount, returning: returning || undefined, returnOf, wholesale: wholesale || undefined };
   }
   function putHeld(list: HeldBill[]) {
     setHeld(list);
@@ -385,13 +385,16 @@ export default function BillScreen() {
     setDiscount(h.discount);
     setReturning(!!h.returning);
     setReturnOf(h.returnOf);
+    // Keep the held bill's rates: new lines at wholesale if it was a wholesale bill.
+    lastCustomer.current = h.customerId;
+    setWholesale(!!h.wholesale);
     setUnknown([]);
     setHeldOpen(false);
     if (cur) toast(tr("bill_held"));
   }
 
   // ── from a saved bill ──────────────────────────────────────────────────
-  function loadLines(lines: CartLine[], opts: { customerId: string; returning: boolean; returnOf?: string; udhar?: boolean }) {
+  function loadLines(lines: CartLine[], opts: { customerId: string; returning: boolean; returnOf?: string; udhar?: boolean; wholesale?: boolean }) {
     const cur = currentAsHeld();
     if (cur) {
       putHeld([cur, ...held]);
@@ -403,6 +406,8 @@ export default function BillScreen() {
     setUnknown([]);
     setReturning(opts.returning);
     setReturnOf(opts.returnOf);
+    lastCustomer.current = opts.customerId;
+    setWholesale(!!opts.wholesale);
     setStartUdhar(!!opts.udhar);
     setViewBill(null);
     setReturnBill(null);
@@ -411,11 +416,12 @@ export default function BillScreen() {
   function repeat(lines: CartLine[], cid: string) {
     // Today's prices, not the old bill's.
     const byId = new Map(products.map((p) => [p.id, p]));
+    const ws = pro && customers?.find((x) => x.id === cid)?.priceList === "wholesale";
     const fresh = lines.map((l) => {
       const p = byId.get(l.productId);
-      return p ? lineFromProduct(p, l.qty) : l;
+      return p ? lineFromProduct(p, l.qty, ws) : l;
     });
-    loadLines(fresh, { customerId: cid, returning: false });
+    loadLines(fresh, { customerId: cid, returning: false, wholesale: ws });
     toast.success(tr("repeat_loaded"));
   }
   /** The phone's print screen (any printer, PDF). */
@@ -546,6 +552,15 @@ export default function BillScreen() {
             setDiscount(r.totals.discount > 0 ? String(r.totals.discount) : "");
             setReturning(!!r.returning);
             setReturnOf(r.returnOf);
+            // Back at the rates it was billed at.
+            lastCustomer.current = r.customerId ?? "";
+            setWholesale(
+              pro &&
+                r.lines.some((l) => {
+                  const p = products.find((x) => x.id === l.productId);
+                  return !!p?.wholesalePrice && p.wholesalePrice !== p.price && l.unitPrice === p.wholesalePrice;
+                }),
+            );
             setStartUdhar(r.mode === "udhar");
             setDone(null);
             toast.success(tr("bill_undone"));
@@ -1038,7 +1053,9 @@ function CartList({
         <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
           {cart.map((l) => {
             const p = isCustom(l) ? undefined : products.find((x) => x.id === l.productId);
-            const short = !returning && p && tracksStock(p) && p.stock < baseQty(l);
+            // All lines of the item together (pieces and a carton of the same thing).
+            const inCart = p ? cart.filter((x) => x.productId === p.id).reduce((n, x) => n + baseQty(x), 0) : 0;
+            const short = !returning && p && tracksStock(p) && p.stock < inCart - 1e-9;
             return (
               <li key={l.key} className="flex items-center gap-2 px-3 py-2.5">
                 <button type="button" onClick={() => onEdit(l)} className="min-w-0 flex-1 rounded-lg px-1 py-1 text-start hover:bg-muted/50">
@@ -1195,7 +1212,7 @@ function LineSheet({
               inputMode="decimal"
               value={qty}
               onChange={(e) => {
-                setQty(e.target.value.replace(/[^\d.]/g, "").slice(0, 9));
+                setQty(digitsOnly(e.target.value).slice(0, 9));
                 setByAmount("");
               }}
               className="num h-14 min-w-0 flex-1 rounded-xl border-2 border-input bg-background text-center text-2xl font-bold outline-none focus:border-ring"
@@ -1219,14 +1236,14 @@ function LineSheet({
             <label htmlFor="line-by-amount" className="mb-1.5 block text-sm font-medium text-muted-foreground">
               {tr("sell_by_amount")}
             </label>
-            <input id="line-by-amount" inputMode="decimal" value={byAmount} onChange={(e) => fromAmount(e.target.value.replace(/[^\d.]/g, ""))} placeholder="0" className={cn(inputClass, "num")} dir="ltr" />
+            <input id="line-by-amount" inputMode="decimal" value={byAmount} onChange={(e) => fromAmount(digitsOnly(e.target.value))} placeholder="0" className={cn(inputClass, "num")} dir="ltr" />
           </div>
         )}
         <div>
           <label htmlFor="line-price" className="mb-1.5 block text-sm font-medium text-muted-foreground">
             {tr("price_each")}
           </label>
-          <input id="line-price" inputMode="decimal" value={price} readOnly={!canPrice} onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, "").slice(0, 12))} className={cn(inputClass, "num")} dir="ltr" />
+          <input id="line-price" inputMode="decimal" value={price} readOnly={!canPrice} onChange={(e) => setPrice(digitsOnly(e.target.value).slice(0, 12))} className={cn(inputClass, "num")} dir="ltr" />
           {!returning && line && line.costPrice > 0 && p > 0 && p < line.costPrice && (
             <p className="mt-2 flex items-start gap-2 rounded-xl bg-warning/15 px-3 py-2 text-sm text-warning">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />

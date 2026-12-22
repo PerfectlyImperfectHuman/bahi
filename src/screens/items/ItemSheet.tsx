@@ -13,7 +13,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { normalizeCode } from "@/lib/lookup";
 import { fillFromLookup, type AutoField } from "@/lib/lookup/fill";
 import { canShare, sharingOf, shareProduct } from "@/lib/lookup/share";
-import { formatDate } from "@/lib/utils";
+import { digitsOnly, formatDate } from "@/lib/utils";
 import { LookupCard, NameSuggestions, ProductThumb, useLookup, useNameSuggestions } from "./ProductLookup";
 import { cn, formatCurrency, parseNonNegative, roundMoney } from "@/lib/utils";
 import { MoneyInput } from "@/ui/MoneyInput";
@@ -438,7 +438,7 @@ export function ItemSheet({
                 id="item-stock"
                 inputMode="decimal"
                 value={f.stock}
-                onChange={(e) => set("stock", e.target.value.replace(/[^\d.]/g, "").slice(0, 10))}
+                onChange={(e) => set("stock", digitsOnly(e.target.value).slice(0, 10))}
                 placeholder="0"
                 className={cn(inputClass, "num")}
                 dir="ltr"
@@ -506,7 +506,7 @@ export function ItemSheet({
                   id="item-min"
                   inputMode="decimal"
                   value={f.minStock}
-                  onChange={(e) => set("minStock", e.target.value.replace(/[^\d.]/g, "").slice(0, 8))}
+                  onChange={(e) => set("minStock", digitsOnly(e.target.value).slice(0, 8))}
                   placeholder="0"
                   className={cn(inputClass, "num")}
                   dir="ltr"
@@ -636,7 +636,7 @@ function StockSheet({ mode, onClose, product }: { mode: "in" | "out" | "count" |
         data-autofocus=""
         inputMode="decimal"
         value={qty}
-        onChange={(e) => setQty(e.target.value.replace(/[^\d.]/g, "").slice(0, 10))}
+        onChange={(e) => setQty(digitsOnly(e.target.value).slice(0, 10))}
         className="num h-16 w-full rounded-2xl border-2 border-input bg-background px-4 text-3xl font-bold outline-none focus:border-ring"
         dir="ltr"
       />

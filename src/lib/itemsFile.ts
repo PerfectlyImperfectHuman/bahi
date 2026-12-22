@@ -3,7 +3,7 @@
  * changes for many items at once. Pure functions: no database, easy to test.
  */
 import type { Product } from "@/types";
-import { roundMoney } from "./utils";
+import { csvNumber, headerKey, roundMoney } from "./utils";
 
 // ── CSV ──────────────────────────────────────────────────────────────────────
 
@@ -87,7 +87,7 @@ const HEADER_ALIASES: Record<(typeof COLUMNS)[number], RegExp> = {
   cost: /^(cost|cost price|purchase price|buy price|purchase|trade price|tp|خرید|لاگت)$/i,
   unit: /^(unit|uom|اکائی|یونٹ)$/i,
   stock: /^(stock|qty|quantity|on hand|اسٹاک|تعداد)$/i,
-  low_alert: /^(low_alert|low alert|min|min stock|minimum|reorder|reorder level|کم اسٹاک)$/i,
+  low_alert: /^(low alert|min|min stock|minimum|reorder|reorder level|کم اسٹاک)$/i,
 };
 
 export interface CsvItem {
@@ -102,8 +102,8 @@ export interface CsvItem {
 }
 
 const num = (s: string | undefined) => {
-  const n = Number(String(s ?? "").replace(/[^\d.\-]/g, ""));
-  return Number.isFinite(n) && n > 0 ? n : 0;
+  const n = csvNumber(s);
+  return n !== null && n > 0 ? n : 0;
 };
 
 /** Clean a barcode cell: Excel's ="…", a leading ', spaces and "8.96E+12" forms. */
@@ -117,7 +117,7 @@ export function cleanBarcode(raw: string | undefined): string {
 /** Rows → items. Needs a header row with at least a name column. */
 export function csvToItems(rows: string[][]): CsvItem[] | null {
   if (rows.length < 2) return null;
-  const head = rows[0].map((h) => h.trim().replace(/^"|"$/g, ""));
+  const head = rows[0].map(headerKey);
   const col = {} as Record<(typeof COLUMNS)[number], number>;
   for (const k of COLUMNS) col[k] = head.findIndex((h) => HEADER_ALIASES[k].test(h));
   if (col.name < 0) return null;

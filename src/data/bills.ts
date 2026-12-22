@@ -15,14 +15,16 @@ export const isBill = (t: Transaction) => (t.type === "sale" || t.type === "cred
 /** Every entry saved as part of this bill (the bill itself and the part paid on it). */
 export async function billEntries(receiptNo: string): Promise<Transaction[]> {
   if (!receiptNo) return [];
-  return db.transactions
-    .filter(
-      (t) =>
-        t.receiptNo === receiptNo ||
-        // Older "paid on bill" payments carry the number only in their note.
-        (t.type === "payment" && !t.receiptNo && !!t.description && t.description.endsWith(" " + receiptNo)),
-    )
-    .toArray();
+  const direct = await db.transactions.where("receiptNo").equals(receiptNo).toArray();
+  // Older "paid on bill" payments carry the number only in their note (bills made before the number was saved on them).
+  const main = direct.find((t) => t.items?.length);
+  const legacy =
+    main && main.customerId && !direct.some((t) => t.type === "payment")
+      ? (await db.transactions.where("customerId").equals(main.customerId).toArray()).filter(
+          (t) => t.type === "payment" && !t.receiptNo && !!t.description && t.description.endsWith(" " + receiptNo),
+        )
+      : [];
+  return [...direct, ...legacy];
 }
 
 /** One kind of line on a bill: the item, or the item in a pack ("Tea#Carton"). */

@@ -286,7 +286,58 @@ export async function getSupplierTransactions(supplierId: string): Promise<Trans
   return sortNewestFirst(await db.transactions.where("supplierId").equals(supplierId).toArray());
 }
 
-/** Short human-readable receipt number, e.g. RCP-K3F9Q2. */
+/** This phone's 3-letter tag, so two phones of one shop never make the same bill number. */
+function deviceTag(): string {
+  let id = "";
+  try {
+    id = localStorage.getItem("bahi_device_id") ?? "";
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem("bahi_device_id", id);
+    }
+  } catch {
+    id = "x";
+  }
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  return ((h >>> 0) % 46656).toString(36).toUpperCase().padStart(3, "0");
+}
+
+/**
+ * The next bill number on this phone: B-K3F-000123. Counts up (easy to say
+ * "bill 123"), never repeats: it continues from the highest number this phone
+ * has saved, even after the app's storage is cleared, and skips any number
+ * already in use.
+ */
+const issued = new Map<string, number>();
+export async function nextReceiptNo(prefix: string): Promise<string> {
+  const tag = deviceTag();
+  const head = `${prefix}-${tag}-`;
+  const key = `bahi:rcpt:${head}`;
+  let n = 0;
+  try {
+    n = Number(localStorage.getItem(key)) || 0;
+  } catch {
+    /* private mode */
+  }
+  const last = await db.transactions.where("receiptNo").between(head, head + "\uffff").last();
+  const fromDb = last?.receiptNo ? Number(last.receiptNo.slice(head.length)) || 0 : 0;
+  n = Math.max(n, fromDb, issued.get(key) ?? 0);
+  for (let tries = 0; tries < 50; tries++) {
+    n += 1;
+    const no = head + String(n).padStart(6, "0");
+    issued.set(key, n);
+    try {
+      localStorage.setItem(key, String(n));
+    } catch {
+      /* private mode */
+    }
+    if (!(await db.transactions.where("receiptNo").equals(no).count())) return no;
+  }
+  return makeReceiptNo(prefix);
+}
+
+/** Short random receipt number, e.g. RCP-K3F9Q2 (older bills; fallback). */
 export function makeReceiptNo(prefix: string): string {
   const rand = crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase();
   return `${prefix}-${Date.now().toString(36).toUpperCase().slice(-4)}${rand.slice(0, 3)}`;
