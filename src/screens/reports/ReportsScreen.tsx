@@ -1,3 +1,5 @@
+import { useBranchId, useBranches } from "@/hooks/useBranch";
+import { inBranch, splitDayKey } from "@/data/branchState";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -105,12 +107,26 @@ export default function ReportsScreen() {
     setParams(p, { replace: true });
   };
 
-  const txns = useLiveQuery(() => db.transactions.toArray(), []);
-  const expenses = useLiveQuery(() => db.expenses.toArray(), []);
-  const dayCash = useLiveQuery(() => db.dayCash.toArray(), []);
+  // Pro branches: the whole shop, or one branch ("b" in the address).
+  const branchOn = useBranchId() !== null;
+  const branches = useBranches();
+  const rawB = params.get("b");
+  const rb = branchOn && rawB && branches?.some((x) => x.id === rawB) ? rawB : null;
+  const txns = useLiveQuery(async () => {
+    const all = await db.transactions.toArray();
+    return rb ? all.filter(inBranch(rb)) : all;
+  }, [rb]);
+  const expenses = useLiveQuery(async () => {
+    const all = await db.expenses.toArray();
+    return rb ? all.filter(inBranch(rb)) : all;
+  }, [rb]);
+  const dayCash = useLiveQuery(async () => {
+    const all = await db.dayCash.toArray();
+    return rb ? all.filter((c) => splitDayKey(c.id).branch === rb) : all;
+  }, [rb]);
   const customers = useCustomersWithBalance();
   const suppliers = useSuppliersWithBalance();
-  const products = useProducts();
+  const products = useProducts(branchOn ? rb : undefined);
 
   const d: ReportData | null = useMemo(() => {
     if (!txns || !expenses || !customers || !suppliers || !products || !dayCash) return null;
@@ -228,6 +244,13 @@ export default function ReportsScreen() {
             options={PERIODS.map((p) => ({ value: p, label: p === "custom" && period === "custom" ? rangeText : tr(PERIOD_KEY[p]) }))}
           />
           {d && period !== "custom" && <p className="px-1 text-sm text-muted-foreground">{rangeText}</p>}
+          {branchOn && branches && (
+            <Chips
+              value={rb ?? "all"}
+              onChange={(b) => set({ b: b === "all" ? null : b })}
+              options={[{ value: "all", label: tr("branch_all") }, ...branches.map((b) => ({ value: b.id, label: b.name }))]}
+            />
+          )}
         </div>
 
         <div

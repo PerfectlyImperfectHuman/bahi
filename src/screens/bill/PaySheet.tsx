@@ -1,7 +1,9 @@
+import { useLiveQuery } from "dexie-react-hooks";
+import { useBranchId } from "@/hooks/useBranch";
 import { useEffect, useMemo, useState } from "react";
 import { useCan } from "@/hooks/useActor";
 import { AlertTriangle, ChevronRight, Eye, UserRound } from "lucide-react";
-import { addTransaction, addTransactions, baseQty, checkReturn, makeReceiptNo } from "@/lib/db";
+import { db, addTransaction, addTransactions, baseQty, checkReturn, makeReceiptNo } from "@/lib/db";
 import { notifyIfNewlyLowStock } from "@/lib/notifications";
 import { useTr } from "@/lib/tr";
 import { balanceText } from "@/screens/shared";
@@ -73,6 +75,9 @@ export function PaySheet({
 }) {
   const tr = useTr();
   const settings = useSettings();
+  // Pro branches: this branch's address and phone go on the bill.
+  const branchId = useBranchId();
+  const branch = useLiveQuery(async () => (branchId ? ((await db.branches.get(branchId)) ?? null) : null), [branchId]);
   const [busy, run] = useBusy();
   const [pay, setPay] = useState<Pay>("cash");
   const [via, setVia] = useState<Via>("wallet");
@@ -189,8 +194,8 @@ export function PaySheet({
         customerPhone: customer?.phone ?? "",
         balanceAfter: pay === "udhar" ? balanceAfter : customer?.balance ?? 0,
         shopName: settings?.shopName ?? "",
-        shopPhone: settings?.phone ?? "",
-        shopAddress: settings?.address ?? "",
+        shopPhone: branch?.phone || settings?.phone || "",
+        shopAddress: branch?.address || settings?.address || "",
         footer: settings?.receiptFooter ?? "",
         paymentInfo: settings?.paymentInfo ?? "",
         taxRate: t.tax > 0 ? Number(settings?.taxRate) || 0 : 0,

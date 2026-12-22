@@ -15,6 +15,7 @@
  * and restoring it from the Recycle Bin takes it out again — no special code.
  */
 import { requirePerm } from "./actor";
+import { MAIN_BRANCH, branchStamp, getBranch, inBranch } from "./branchState";
 import type { Product, StockAdjustment, Transaction } from "@/types";
 import { db } from "./schema";
 import {
@@ -55,12 +56,44 @@ export function stockSign(type: Transaction["type"]): -1 | 0 | 1 {
 /**
  * Compute current stock for every product in one pass over entries and
  * adjustments. O(products + item lines + adjustments).
+ *
+ * `branch` (Pro branches): only that branch's stock. Left out, it is the
+ * branch this phone is at, or the whole shop when branches are not in use.
+ * `null` is always the whole shop: each branch worked out on its own (a
+ * stock count at one branch only resets that branch) and added up.
  */
 export function computeStockMap(
   products: Product[],
   txns: Transaction[],
   adjustments: StockAdjustment[],
+  branch: string | null = getBranch(),
 ): Map<string, number> {
+  if (branch) return stockOf(products, txns.filter(inBranch(branch)), adjustments.filter(inBranch(branch)), branch === MAIN_BRANCH);
+  const others = new Set<string>();
+  for (const t of txns) if (t.branchId && t.branchId !== MAIN_BRANCH) others.add(t.branchId);
+  for (const a of adjustments) if (a.branchId && a.branchId !== MAIN_BRANCH) others.add(a.branchId);
+  if (!others.size) return stockOf(products, txns, adjustments, true);
+  const total = stockOf(products, txns.filter(inBranch(MAIN_BRANCH)), adjustments.filter(inBranch(MAIN_BRANCH)), true);
+  for (const b of others) {
+    const m = stockOf(products, txns.filter(inBranch(b)), adjustments.filter(inBranch(b)), false);
+    m.forEach((v, k) => total.set(k, Math.round(((total.get(k) ?? 0) + v) * 1000) / 1000));
+  }
+  return total;
+}
+
+/** Stock of every branch at once (Pro branches): branch id → product id → stock. */
+export function stockByBranch(
+  products: Product[],
+  txns: Transaction[],
+  adjustments: StockAdjustment[],
+  branchIds: string[],
+): Map<string, Map<string, number>> {
+  const out = new Map<string, Map<string, number>>();
+  for (const b of [MAIN_BRANCH, ...branchIds.filter((x) => x !== MAIN_BRANCH)]) out.set(b, computeStockMap(products, txns, adjustments, b));
+  return out;
+}
+
+function stockOf(products: Product[], txns: Transaction[], adjustments: StockAdjustment[], withOpening: boolean): Map<string, number> {
   const milli = new Map<string, number>(); // thousandths, to avoid float drift
   // The latest stock count per product is the new starting point; only what
   // moved after it is added on top.
@@ -72,7 +105,7 @@ export function computeStockMap(
   }
   for (const p of products) {
     const c = lastCount.get(p.id);
-    milli.set(p.id, Math.round((c ? c.setTo! : openingStockOf(p)) * 1000));
+    milli.set(p.id, Math.round((c ? c.setTo! : withOpening ? openingStockOf(p) : 0) * 1000));
   }
   // "After the count" means recorded after it (createdAt), not the date the
   // entry is filed under: a sale typed in later but dated earlier today was
@@ -107,9 +140,10 @@ export function withComputedStock(
   products: Product[],
   txns: Transaction[],
   adjustments: StockAdjustment[],
+  branch: string | null = getBranch(),
 ): Product[] {
-  const map = computeStockMap(products, txns, adjustments);
-  return products.map((p) => ({ ...p, stock: map.get(p.id) ?? openingStockOf(p) }));
+  const map = computeStockMap(products, txns, adjustments, branch);
+  return products.map((p) => ({ ...p, stock: map.get(p.id) ?? 0 }));
 }
 
 export async function getProductsWithStock(activeOnly = false): Promise<Product[]> {
@@ -342,6 +376,7 @@ export async function adjustStock(productId: string, delta: number, reason = "Ad
         reason: reason.trim().slice(0, 120) || "Adjustment",
         date: now,
         createdAt: now,
+        ...branchStamp(),
       } satisfies StockAdjustment),
     );
   });

@@ -1,3 +1,4 @@
+import { useBranchSync } from "./hooks/useBranch";
 import { normaliseMode } from "./lib/modeConfig";
 import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
 import { Toaster, toast } from "sonner";
@@ -78,6 +79,12 @@ async function requestPersistentStorage() {
   } catch {
     /* not supported */
   }
+}
+
+/** Pro branches: which branch this phone is at (renders nothing). */
+function BranchSync() {
+  useBranchSync();
+  return null;
 }
 
 export default function App() {
@@ -318,6 +325,7 @@ export default function App() {
           ) : (
             <BrowserRouter>
               <Suspense fallback={null}>
+                <BranchSync />
                 <Routes>
                   <Route element={<AppShell />}>
                     <Route path="/" element={<KhataHome />} />

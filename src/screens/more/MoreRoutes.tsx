@@ -1,3 +1,5 @@
+import { hasFeature } from "@/lib/modeConfig";
+import { useBranchId, useBranchNames } from "@/hooks/useBranch";
 import { useEffect, useState } from "react";
 import { Switch } from "@/ui/Switch";
 import { Navigate, Route, Routes } from "react-router-dom";
@@ -18,6 +20,7 @@ import {
   Moon,
   Printer,
   RefreshCw,
+  Building2,
   Receipt,
   Store,
   UserCog,
@@ -55,6 +58,7 @@ import { AccountSheet, AccountSafety } from "./Account";
 import { BackupPage, BinPage } from "./DataPages";
 import { StaffPage } from "./StaffPage";
 import { FbrPage } from "./FbrPage";
+import { BranchesPage } from "./BranchesPage";
 import { PrinterPage, usePrintPrefs } from "./PrinterPage";
 import { Need } from "@/shell/Need";
 import { useActor } from "@/hooks/useActor";
@@ -75,6 +79,7 @@ export default function MoreRoutes() {
       <Route path="staff" element={<Need><StaffPage /></Need>} />
       <Route path="printer" element={<PrinterPage />} />
       <Route path="fbr" element={<Need><FbrPage /></Need>} />
+      <Route path="branches" element={<BranchesPage />} />
       <Route path="help" element={<HelpPage />} />
       <Route path="*" element={<Navigate to="/more" replace />} />
     </Routes>
@@ -113,6 +118,9 @@ function MoreHub() {
   const isOwner = actor.role === "owner";
   const pro = modeIncludes(mode, "pro");
   const staffMode = pro && !!settings?.staffMode && !!settings?.pinEnabled;
+  const branchesOn = hasFeature(mode, "branches");
+  const branchId = useBranchId();
+  const branchNames = useBranchNames();
   const [user, setUser] = useState<User | null>(getCurrentUser());
   useEffect(() => onAuthChange(setUser), []);
 
@@ -159,6 +167,15 @@ function MoreHub() {
             <>
               {can("profit", actor) && <Row to="/reports" icon={<Icon><BarChart3 className="h-5 w-5" /></Icon>} title={tr("reports")} subtitle={tr("reports_sub")} chevron />}
               {can("cheques", actor) && <Row to="/cheques" icon={<Icon><FileCheck2 className="h-5 w-5" /></Icon>} title={tr("cheques")} subtitle={chequesDue ? <span className="font-medium text-primary">{tr("chq_due_count", { n: chequesDue })}</span> : tr("cheques_sub")} chevron />}
+              {branchesOn && (
+                <Row
+                  to="/more/branches"
+                  icon={<Icon tone={branchId ? "ok" : "plain"}><Building2 className="h-5 w-5" /></Icon>}
+                  title={tr("branches")}
+                  subtitle={branchId ? tr("branch_at", { name: branchNames.get(branchId) ?? "" }) : tr("branches_sub")}
+                  chevron
+                />
+              )}
               {can("settings", actor) && (
                 <Row
                   to="/more/fbr"

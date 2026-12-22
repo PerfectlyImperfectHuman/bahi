@@ -154,11 +154,13 @@ export function BillDetailSheet({
     const returns = bill?.type === "return" ? [] : await db.transactions.filter((t) => t.type === "return" && t.returnOf === no).toArray();
     const main = entries.find((t) => t.items?.length);
     const balance = main?.customerId ? await balanceAt(main.customerId, main.date) : 0;
-    return { entries, back, returns, balance };
+    // Pro branches: the bill shows the address of the branch it was made at.
+    const branch = main?.branchId ? await db.branches.get(main.branchId) : undefined;
+    return { entries, back, returns, balance, branch };
   }, [no]);
   const customer = customers.find((c) => c.id === bill?.customerId);
   const r = data?.entries.length
-    ? receiptFromEntries(data.entries, { customerName: customer?.name, customerPhone: customer?.phone, balanceAfter: data.balance, settings })
+    ? receiptFromEntries(data.entries, { customerName: customer?.name, customerPhone: customer?.phone, balanceAfter: data.balance, settings, branch: data.branch })
     : null;
   const isReturn = bill?.type === "return";
   const backTotal = sumMoney((data?.returns ?? []).map((t) => t.amount));

@@ -14,6 +14,7 @@
  * sold, a return or a purchase → back in the shop). Undoing a bill therefore
  * puts its IMEIs back in stock with no special code.
  */
+import { branchStamp } from "./branchState";
 import { requirePerm } from "./actor";
 import type { Batch, Product, Serial, StockAdjustment, Transaction } from "@/types";
 import { db } from "./schema";
@@ -119,6 +120,7 @@ export async function addBatch(
           reason: `Batch ${batch.batchNo || "—"} received (exp ${batch.expiry})`.slice(0, 120),
           date: now,
           createdAt: now,
+          ...branchStamp(),
         } satisfies StockAdjustment),
       );
   });
@@ -144,6 +146,7 @@ export async function writeOffBatch(batchId: string, left: number): Promise<void
           reason: `Expired batch ${b.batchNo || "—"} removed`.slice(0, 120),
           date: now,
           createdAt: now,
+          ...branchStamp(),
         } satisfies StockAdjustment),
       );
     await putRecord("batches", asRec({ ...b, writtenOff: true, updatedAt: now }));
@@ -227,6 +230,7 @@ export async function addSerials(productId: string, codes: string[], note = "", 
           reason: `${clean.length} IMEI/serial added`,
           date: now,
           createdAt: now,
+          ...branchStamp(),
         } satisfies StockAdjustment),
       );
   });

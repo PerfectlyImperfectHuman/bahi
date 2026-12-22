@@ -202,6 +202,7 @@ function usableSettings(s: Partial<Settings>): Partial<Settings> {
   // This phone's own setup stays as it is (FBR login, staff sign-in).
   delete out.fbr;
   delete out.staffMode;
+  delete out.branchId;
   return out as Partial<Settings>;
 }
 

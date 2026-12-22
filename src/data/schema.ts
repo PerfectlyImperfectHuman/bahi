@@ -21,8 +21,7 @@ import type {
   CashMove,
   Batch,
   Serial,
-  Staff,
-} from "@/types";
+  Staff, Branch } from "@/types";
 
 /** A bill on its way to FBR (local to this phone). */
 export interface FbrQueued {
@@ -53,6 +52,7 @@ export const SYNC_TABLES = [
   "batches",
   "serials",
   "staff",
+  "branches",
 ] as const;
 
 export type SyncableTable = (typeof SYNC_TABLES)[number];
@@ -107,6 +107,7 @@ class ShopDatabase extends Dexie {
   batches!: Table<Batch, string>;
   serials!: Table<Serial, string>;
   staff!: Table<Staff, string>;
+  branches!: Table<Branch, string>;
   fbrQueue!: Table<FbrQueued, string>;
   syncQueue!: Table<SyncQueueItem, string>;
   trash!: Table<TrashEntry, string>;
@@ -196,6 +197,10 @@ class ShopDatabase extends Dexie {
     this.version(14).stores({
       fbrQueue: "id, status, createdAt",
       transactions: "id, customerId, supplierId, partyType, type, date, createdAt, productId, receiptNo",
+    });
+    // v15 (Pro branches): the shop's other branches.
+    this.version(15).stores({
+      branches: "id",
     });
   }
 }

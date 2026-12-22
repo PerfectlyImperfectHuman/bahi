@@ -12,6 +12,7 @@
  * opening or a count, the galla starts at 0.
  */
 import { requirePerm } from "./actor";
+import { branchStamp, dayKey, getBranch, inBranch, splitDayKey } from "./branchState";
 import type { CashMove, DayCash, Expense, PaymentMethod, Transaction } from "@/types";
 import { addDaysLocal, isWithin, roundMoney, startOfLocalDay, endOfLocalDay, sumMoney, toLocalDateInput } from "@/lib/utils";
 import { db } from "./schema";
@@ -148,7 +149,7 @@ export function gallaBook(
   cash: (DayCash | undefined)[],
 ): GallaDay[] {
   const byDay = new Map<string, DayCash>();
-  for (const c of cash) if (c) byDay.set(c.id, c);
+  for (const c of cash) if (c) byDay.set(splitDayKey(c.id).day, c);
   // Group once so a long range stays fast.
   const group = <T extends { date: string }>(list: T[]) => {
     const m = new Map<string, T[]>();
@@ -193,21 +194,31 @@ export function gallaBook(
   return out;
 }
 
-/** Everything the Roznamcha needs for `ymd` and the days before it, read through the date indexes. */
-export async function loadGalla(ymd: string, days = CARRY_DAYS) {
+/**
+ * Everything the Roznamcha needs for `ymd` and the days before it, read
+ * through the date indexes. With Pro branches, only this phone's branch:
+ * each branch has its own galla.
+ */
+export async function loadGalla(ymd: string, days = CARRY_DAYS, branch: string | null = getBranch()) {
   if (!DAY_RE.test(ymd)) throw new ValidationError("Bad day");
   const from = addDaysLocal(ymd, -days);
   // Padded a day each side so entries saved with an offset are still caught.
   const lo = startOfLocalDay(addDaysLocal(from, -1)).toISOString();
   const hi = endOfLocalDay(addDaysLocal(ymd, 1)).toISOString();
   const ids: string[] = [];
-  for (let d = from; d <= ymd; d = addDaysLocal(d, 1)) ids.push(d);
-  const [txns, expenses, moves, cash] = await Promise.all([
+  for (let d = from; d <= ymd; d = addDaysLocal(d, 1)) ids.push(dayKey(d, branch));
+  let [txns, expenses, moves, cash] = await Promise.all([
     db.transactions.where("date").between(lo, hi, true, true).toArray(),
     db.expenses.where("date").between(lo, hi, true, true).toArray(),
     db.cashMoves.where("date").between(lo, hi, true, true).toArray(),
     db.dayCash.bulkGet(ids),
   ]);
+  if (branch) {
+    const mine = inBranch(branch);
+    txns = txns.filter(mine);
+    expenses = expenses.filter(mine);
+    moves = moves.filter(mine);
+  }
   return { from, txns, expenses, moves, cash, book: gallaBook(from, ymd, txns, expenses, moves, cash) };
 }
 
@@ -217,10 +228,11 @@ export async function loadGalla(ymd: string, days = CARRY_DAYS) {
 export async function setDayCount(day: string, counted: number | null, expected: number, notes = ""): Promise<void> {
   if (!DAY_RE.test(day)) throw new ValidationError("Bad day");
   if (counted !== null && (!Number.isFinite(counted) || counted < 0)) throw new ValidationError("Bad amount");
+  const id = dayKey(day);
   await writeTx(["dayCash"], async () => {
     const now = nowIso();
-    const prev = await db.dayCash.get(day);
-    const next: DayCash = { ...(prev ?? { id: day, createdAt: now }), updatedAt: now };
+    const prev = await db.dayCash.get(id);
+    const next: DayCash = { ...(prev ?? { id, createdAt: now }), updatedAt: now };
     if (counted === null) {
       delete next.counted;
       delete next.countedExpected;
@@ -247,6 +259,7 @@ export async function addCashMove(m: { direction: "in" | "out"; amount: number; 
     direction: m.direction,
     amount: requireAmount(m.amount),
     note: (m.note ?? "").trim().slice(0, 300),
+    ...branchStamp(),
     createdAt: now,
     updatedAt: now,
   };

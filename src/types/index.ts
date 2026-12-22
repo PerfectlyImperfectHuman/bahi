@@ -180,6 +180,22 @@ export interface Transaction {
   fbrNo?: string;
   /** Staff id of who wrote it (missing = the owner). */
   by?: string;
+  /** Pro branches: the branch it happened at (none = main branch). */
+  branchId?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+/**
+ * Pro: another branch (outlet) of the same shop. The first shop is the main
+ * branch and has no record; entries without `branchId` belong to it.
+ */
+export interface Branch {
+  id: string;
+  name: string;
+  address?: string;
+  phone?: string;
+  isActive: boolean;
   createdAt: string;
   updatedAt?: string;
 }
@@ -208,6 +224,7 @@ export interface Expense {
   method?: "cash" | "bank" | "wallet";
   /** Staff id of who wrote it (missing = the owner). */
   by?: string;
+  branchId?: string;
   createdAt: string;
   updatedAt?: string;
 }
@@ -286,6 +303,8 @@ export interface Settings {
   fbr?: FbrConfig;
   /** Pro, this phone only: staff sign in with their own PIN and get only what their role allows. */
   staffMode?: boolean;
+  /** Pro branches: the branch this phone works at (none = main). This phone only. */
+  branchId?: string;
   /** Hour of the day reminders ring (5–22, default 9). */
   remindHour?: number;
 }
@@ -393,7 +412,8 @@ export interface TrashEntry {
 
 /**
  * The galla on one day: the cash it started with and, once counted, what was
- * really in it. `id` is the local date (YYYY-MM-DD).
+ * really in it. `id` is the local date (YYYY-MM-DD); another branch's galla
+ * has its id after it ("YYYY-MM-DD__branchId").
  */
 export interface DayCash {
   id: string;
@@ -418,6 +438,7 @@ export interface CashMove {
   direction: "in" | "out";
   amount: number;
   note: string;
+  branchId?: string;
   createdAt: string;
   updatedAt?: string;
 }
@@ -437,6 +458,10 @@ export interface StockAdjustment {
   setTo?: number;
   reason: string;
   date: string;
+  /** Pro branches: the branch whose stock changed (none = main). */
+  branchId?: string;
+  /** Pro branches: both halves of a stock transfer share this id. */
+  transferId?: string;
   createdAt: string;
   updatedAt?: string;
 }

@@ -1,3 +1,4 @@
+import { useBranchId, useBranchNames } from "@/hooks/useBranch";
 import { useCan } from "@/hooks/useActor";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -61,6 +62,9 @@ export default function DayScreen() {
   const { mode } = useMode();
   const settings = useSettings();
   const today = useToday();
+  // Pro branches: this phone's branch has its own galla and day book.
+  const branch = useBranchId();
+  const branchNames = useBranchNames();
   const navigate = useNavigate();
   const [date, setDate] = useState(today);
   const [sheet, setSheet] = useState<"sale" | "expense" | "move" | "opening" | "count" | "past" | null>(null);
@@ -78,13 +82,13 @@ export default function DayScreen() {
 
   // This day and the 62 before it (for the galla carried over), through the date indexes.
   const data = useLiveQuery(async () => {
-    const g = await loadGalla(date);
+    const g = await loadGalla(date, undefined, branch);
     const ids = Array.from(new Set(g.txns.filter((t) => toLocalDateInput(t.date) === date).map((t) => t.customerId || t.supplierId || "").filter(Boolean)));
     const [customers, suppliers] = await Promise.all([db.customers.bulkGet(ids), db.suppliers.bulkGet(ids)]);
     const names = new Map<string, string>();
     for (const p of [...customers, ...suppliers]) if (p) names.set(p.id, p.name);
     return { ...g, names, dayCash: g.cash[g.cash.length - 1] };
-  }, [date]);
+  }, [date, branch]);
 
   const view = useMemo(() => {
     if (!data) return null;
@@ -191,6 +195,7 @@ export default function DayScreen() {
     <>
       <TopBar
         title={tr("nav_day")}
+        subtitle={branch ? tr("branch_at", { name: branchNames.get(branch) ?? "" }) : undefined}
         actions={
           <>
             <IconButton label={tr("past_days")} onClick={() => setSheet("past")}>

@@ -227,6 +227,7 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     opening: (v) => (v === true ? true : undefined),
     toKhata: (v, rec) => (v === true && rec.type === "return" ? true : undefined),
     by: optStr(80),
+    branchId: optStr(40),
     fbrNo: optStr(60),
     returnOf: optStr(40),
     editedAt: optDate,
@@ -241,6 +242,7 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     note: str(500),
     method: oneOf(["cash", "bank", "wallet"] as const),
     by: optStr(80),
+    branchId: optStr(40),
   },
   kists: {
     ...common,
@@ -285,7 +287,8 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
   dayCash: {
     ...common,
     id: (v) => {
-      if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+      // A day, or a day at another branch ("YYYY-MM-DD__branchId").
+      if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}(__[A-Za-z0-9_-]{1,40})?$/.test(v)) return v;
       throw new Reject();
     },
     opening: optMoney,
@@ -300,6 +303,7 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     direction: oneOf(["in", "out"] as const, true),
     amount: money({ required: true, positive: true }),
     note: str(300),
+    branchId: optStr(40),
   },
   batches: {
     ...common,
@@ -337,6 +341,15 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     setTo: qtyNum(),
     reason: str(200),
     date: date(),
+    branchId: optStr(40),
+    transferId: optStr(80),
+  },
+  branches: {
+    ...common,
+    name: str(80, true),
+    address: optStr(200),
+    phone: optStr(30),
+    isActive: bool(true),
   },
 };
 

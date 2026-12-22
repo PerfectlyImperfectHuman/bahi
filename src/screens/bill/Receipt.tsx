@@ -238,7 +238,7 @@ export function payText(r: ReceiptData, t: T): string {
  */
 export function receiptFromEntries(
   entries: Transaction[],
-  opts: { customerName?: string; customerPhone?: string; balanceAfter?: number; settings?: Settings },
+  opts: { customerName?: string; customerPhone?: string; balanceAfter?: number; settings?: Settings; branch?: { address?: string; phone?: string } },
 ): ReceiptData | null {
   const bill = entries.find((t) => t.items?.length && (t.type === "sale" || t.type === "credit" || t.type === "return"));
   if (!bill) return null;
@@ -269,8 +269,8 @@ export function receiptFromEntries(
     customerPhone: opts.customerPhone ?? "",
     balanceAfter: opts.balanceAfter ?? 0,
     shopName: s?.shopName ?? "",
-    shopPhone: s?.phone ?? "",
-    shopAddress: s?.address ?? "",
+    shopPhone: opts.branch?.phone || s?.phone || "",
+    shopAddress: opts.branch?.address || s?.address || "",
     footer: s?.receiptFooter ?? "",
     paymentInfo: s?.paymentInfo ?? "",
     taxRate: tax > 0 && base > 0 ? Math.round((tax / base) * 10000) / 100 : 0,

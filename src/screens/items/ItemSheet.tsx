@@ -1,3 +1,5 @@
+import { useBranchId, useBranches } from "@/hooks/useBranch";
+import { stockByBranch } from "@/data/inventory";
 import { useCan } from "@/hooks/useActor";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -301,6 +303,7 @@ export function ItemSheet({
               >
                 {stockText(live)}
               </p>
+              <OtherBranches productId={live.id} unit={live.unit} />
               {canItems && <div className="mt-3 grid grid-cols-3 gap-2">
                 <StockBtn
                   icon={<PackagePlus className="h-5 w-5" />}
@@ -651,5 +654,36 @@ function StockSheet({ mode, onClose, product }: { mode: "in" | "out" | "count" |
         </p>
       )}
     </Sheet>
+  );
+}
+
+/** Pro branches: this item's stock at the shop's other branches. */
+function OtherBranches({ productId, unit }: { productId: string; unit: string }) {
+  const tr = useTr();
+  const here = useBranchId();
+  const branches = useBranches();
+  const stock = useLiveQuery(async () => {
+    if (!here) return null;
+    const [p, txns, adjustments, list] = await Promise.all([
+      db.products.get(productId),
+      db.transactions.toArray(),
+      db.stockAdjustments.toArray(),
+      db.branches.toArray(),
+    ]);
+    return p ? stockByBranch([p], txns, adjustments, list.map((b) => b.id)) : null;
+  }, [here, productId]);
+  if (!here || !stock || !branches) return null;
+  const others = branches.filter((b) => b.id !== here && (b.branch?.isActive !== false || (stock.get(b.id)?.get(productId) ?? 0) !== 0));
+  if (!others.length) return null;
+  return (
+    <p className="mt-1 text-sm text-muted-foreground">
+      {tr("branch_others")}{" "}
+      {others.map((b, i) => (
+        <span key={b.id}>
+          {i > 0 && " · "}
+          {b.name} <span className="num font-medium text-foreground">{stock.get(b.id)?.get(productId) ?? 0}</span> {unitLabel(unit)}
+        </span>
+      ))}
+    </p>
   );
 }

@@ -422,7 +422,8 @@ export function gallaCounts(rows: DayCash[], r: Range): { days: number; short: n
   let short = 0;
   let over = 0;
   for (const c of rows) {
-    if (c.id < r.start || c.id > r.end || typeof c.counted !== "number" || typeof c.countedExpected !== "number") continue;
+    const day = c.id.slice(0, 10); // another branch's row is "YYYY-MM-DD__branch"
+    if (day < r.start || day > r.end || typeof c.counted !== "number" || typeof c.countedExpected !== "number") continue;
     days += 1;
     const d = Math.round((c.counted - c.countedExpected) * 100);
     if (d < 0) short -= d;

@@ -4,7 +4,8 @@
  * Pages should read derived values (stock, balances) through these hooks so
  * every screen shows the same numbers, computed by the same functions.
  */
-import { useEffect, useMemo, useState } from "react";
+import { getBranch, subscribeBranch } from "@/data/branchState";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
   db,
@@ -20,15 +21,18 @@ import type { Customer, Product, Supplier, Transaction } from "@/types";
 import { getSyncStatus, subscribeSyncStatus, type SyncStatus } from "@/lib/syncStatus";
 
 /** Products with computed current stock. `undefined` while loading. */
-export function useProducts(): Product[] | undefined {
+export function useProducts(at?: string | null): Product[] | undefined {
+  // With Pro branches, the stock at this phone's branch (or at `at`; null = whole shop).
+  const mine = useSyncExternalStore(subscribeBranch, getBranch, getBranch);
+  const branch = at === undefined ? mine : at;
   return useLiveQuery(async () => {
     const [products, txns, adjustments] = await Promise.all([
       db.products.toArray(),
       db.transactions.toArray(),
       db.stockAdjustments.toArray(),
     ]);
-    return withComputedStock(products, txns, adjustments);
-  }, []);
+    return withComputedStock(products, txns, adjustments, branch);
+  }, [branch]);
 }
 
 export interface KhataExtras {

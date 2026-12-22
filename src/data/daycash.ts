@@ -6,6 +6,7 @@
 import type { DayCash } from "@/types";
 import { roundMoney } from "@/lib/utils";
 import { db } from "./schema";
+import { dayKey } from "./branchState";
 import { writeTx, putRecord, nowIso, asRec, ValidationError } from "./core";
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -18,10 +19,11 @@ function checkDay(day: string): void {
 export async function setDayCash(day: string, field: "opening" | "counted", amount: number | null): Promise<void> {
   checkDay(day);
   if (amount !== null && (!Number.isFinite(amount) || amount < 0)) throw new ValidationError("Bad amount");
+  const id = dayKey(day);
   await writeTx(["dayCash"], async () => {
     const now = nowIso();
-    const prev = await db.dayCash.get(day);
-    const next: DayCash = { ...(prev ?? { id: day, createdAt: now }), updatedAt: now };
+    const prev = await db.dayCash.get(id);
+    const next: DayCash = { ...(prev ?? { id, createdAt: now }), updatedAt: now };
     if (amount === null) delete next[field];
     else next[field] = roundMoney(amount);
     await putRecord("dayCash", asRec(next));

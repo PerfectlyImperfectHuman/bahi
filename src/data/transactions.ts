@@ -6,6 +6,7 @@
  * entry is saved with a single record write — nothing else has to be kept in
  * step, and nothing can drift out of step.
  */
+import { branchStamp } from "./branchState";
 import { byStamp, requirePerm } from "./actor";
 import type { Expense, Transaction, TransactionType, TxnItem, PaymentMethod } from "@/types";
 import { roundMoney, startOfLocalDay, endOfLocalDay, isWithin } from "@/lib/utils";
@@ -129,6 +130,7 @@ export function buildTransaction(input: NewTransactionInput): Transaction {
     toKhata: type === "return" && input.toKhata ? true : undefined,
     returnOf: type === "return" && input.returnOf ? String(input.returnOf).slice(0, 40) : undefined,
     by: byStamp(),
+    ...branchStamp(),
     createdAt: now,
     updatedAt: now,
   } as Transaction);
@@ -313,6 +315,7 @@ export async function addExpense(e: Omit<Expense, "id" | "createdAt" | "updatedA
     method: e.method === "bank" || e.method === "wallet" ? e.method : undefined,
     id: crypto.randomUUID(),
     by: byStamp(),
+    ...branchStamp(),
     createdAt: now,
     updatedAt: now,
   };
