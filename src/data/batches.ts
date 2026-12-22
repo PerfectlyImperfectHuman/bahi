@@ -56,6 +56,35 @@ export function sellingBatch(stock: number, batches: Batch[]): BatchLeft | undef
   return batchesLeft(stock, batches).list.find((b) => b.left > 0);
 }
 
+/**
+ * How a sale of `qty` is taken from the batches: earliest expiry first,
+ * skipping expired ones, after what is already on the bill (`taken` per batch
+ * id). Whatever no batch covers comes back as `rest`.
+ */
+export function splitSale(
+  stock: number,
+  batches: Batch[],
+  qty: number,
+  today: string,
+  taken: Map<string, number> = new Map(),
+): { parts: { batch: BatchLeft; qty: number }[]; rest: number; skippedExpired: BatchLeft[] } {
+  const parts: { batch: BatchLeft; qty: number }[] = [];
+  const skippedExpired: BatchLeft[] = [];
+  let rest = qty;
+  for (const b of batchesLeft(stock, batches).list) {
+    const free = roundQty(b.left - (taken.get(b.id) ?? 0));
+    if (free <= 0 || rest <= 0) continue;
+    if (b.expiry < today) {
+      skippedExpired.push(b);
+      continue;
+    }
+    const q = Math.min(free, rest);
+    parts.push({ batch: b, qty: roundQty(q) });
+    rest = roundQty(rest - q);
+  }
+  return { parts, rest, skippedExpired };
+}
+
 /** Days from `today` to the expiry (negative = expired). */
 export function daysToExpiry(expiry: string, today: string): number {
   const [y1, m1, d1] = today.split("-").map(Number);

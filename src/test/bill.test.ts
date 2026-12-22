@@ -151,9 +151,9 @@ describe("bill shortcuts", () => {
   });
   it("reads weighing-scale labels", () => {
     // 21 | item 00012 | 01250 g | check digit
-    const r = readScaleLabel("2100012012504", "weight")!;
+    const r = readScaleLabel("2100012012508", "weight")!;
     expect(r).toEqual({ itemCode: "12", value: 1250 });
-    expect(readScaleLabel("2100012012504", "off")).toBeNull();
+    expect(readScaleLabel("2100012012508", "off")).toBeNull();
     expect(readScaleLabel("8961103600707", "weight")).toBeNull();
     const items = [{ sku: "8961103600707", unit: "kg", price: 100 }, { sku: "012", unit: "kg", price: 160 }];
     expect(scaleProduct(items, "12")).toBe(items[1]);

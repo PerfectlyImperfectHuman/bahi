@@ -615,6 +615,7 @@ export function BillOptionsSheet({
                   { value: "off", label: tr("scale_off") },
                   { value: "weight", label: tr("scale_weight") },
                   { value: "price", label: tr("scale_price") },
+                  { value: "price2", label: tr("scale_price2") },
                 ]}
               />
               <p className="text-sm text-muted-foreground">{tr("scale_help")}</p>

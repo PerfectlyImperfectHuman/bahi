@@ -294,7 +294,7 @@ export interface Settings {
    * Labels printed by the shop's weighing scale (EAN-13 starting with 2):
    * the 5-digit value is the weight in grams, or the price in rupees.
    */
-  scaleLabels?: "off" | "weight" | "price";
+  scaleLabels?: "off" | "weight" | "price" | "price2";
   /** Pro: phone reminders for cheques (default on). */
   chequeReminders?: boolean;
   /** Pro: how many days before a cheque's date to remind (0–7, default 1). */

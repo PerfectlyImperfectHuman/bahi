@@ -406,7 +406,7 @@ export function sanitizeImportedSettings(raw: unknown): Partial<Settings> {
   if (s.language === "en" || s.language === "ur") out.language = s.language;
   if (s.printerWidth === "58mm" || s.printerWidth === "80mm") out.printerWidth = s.printerWidth;
   if (typeof s.autoBackup === "boolean") out.autoBackup = s.autoBackup;
-  if (s.scaleLabels === "off" || s.scaleLabels === "weight" || s.scaleLabels === "price") out.scaleLabels = s.scaleLabels;
+  if (s.scaleLabels === "off" || s.scaleLabels === "weight" || s.scaleLabels === "price" || s.scaleLabels === "price2") out.scaleLabels = s.scaleLabels;
   if (["simple", "advanced", "pro", "kiryana"].includes(s.shopType as string)) {
     out.shopType = s.shopType as Settings["shopType"];
     if (typeof s.modeScheme === "number") out.modeScheme = s.modeScheme;

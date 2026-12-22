@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Flashlight, FlashlightOff, Keyboard, RefreshCw, X, ZoomIn } from "lucide-react";
 import { useTr } from "@/lib/tr";
-import { beep, getDetector, readConfidence } from "@/lib/scan";
+import { beep, getDetector, pickHit, ReadVoter } from "@/lib/scan";
 import { cn } from "@/lib/utils";
 
 export interface ScanFeedback {
@@ -26,15 +26,18 @@ export function Scanner({
   onScan,
   continuous = false,
   title,
+  isKnown,
 }: {
   open: boolean;
   onClose: () => void;
   onScan: (code: string) => ScanFeedback | void | Promise<ScanFeedback | void>;
   continuous?: boolean;
   title?: string;
+  /** A code that is an item in the shop: one clean frame is enough for it. */
+  isKnown?: (code: string) => boolean;
 }) {
   if (!open) return null;
-  return createPortal(<ScannerBody onClose={onClose} onScan={onScan} continuous={continuous} title={title} />, document.body);
+  return createPortal(<ScannerBody onClose={onClose} onScan={onScan} continuous={continuous} title={title} isKnown={isKnown} />, document.body);
 }
 
 function ScannerBody({
@@ -42,12 +45,16 @@ function ScannerBody({
   onScan,
   continuous,
   title,
+  isKnown,
 }: {
   onClose: () => void;
   onScan: (code: string) => ScanFeedback | void | Promise<ScanFeedback | void>;
   continuous: boolean;
   title?: string;
+  isKnown?: (code: string) => boolean;
 }) {
+  const knownRef = useRef(isKnown);
+  knownRef.current = isKnown;
   const tr = useTr();
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -128,7 +135,7 @@ function ScannerBody({
       const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
       let lastCode = "";
       let lastAt = 0;
-      let pending = "";
+      const voter = new ReadVoter();
       let busy = false;
 
       const loop = async () => {
@@ -145,12 +152,11 @@ function ScannerBody({
             canvas.height = Math.round(ch * scale);
             ctx.drawImage(v, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, canvas.width, canvas.height);
             const found = await detector.detect(canvas);
-            const hit = found.find((f) => readConfidence(f.rawValue, f.format) !== "bad");
+            const hit = pickHit(found, canvas.width, canvas.height);
             if (!live()) return;
             if (hit) {
               const value = hit.rawValue.trim();
-              const sure = readConfidence(value, hit.format) === "sure" || pending === value;
-              pending = sure ? "" : value;
+              const sure = voter.accept(value, hit.format, !!knownRef.current?.(value));
               const now = performance.now();
               if (sure && !(value === lastCode && now - lastAt < 1500)) {
                 lastCode = value;
@@ -161,7 +167,7 @@ function ScannerBody({
                 lastAt = now; // still looking at the same pack: keep it suppressed
               }
             } else {
-              pending = "";
+              voter.miss();
             }
           } catch {
             /* a bad frame — keep going */

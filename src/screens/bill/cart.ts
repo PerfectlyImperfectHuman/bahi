@@ -2,6 +2,7 @@
  * Bill (POS) state that is not UI: cart lines, totals, the saved draft,
  * and which items this shop sells most (for the quick-pick grid).
  */
+import { gs1CheckDigitOk } from "@/lib/scan";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/lib/db";
 import { roundMoney, sumMoney } from "@/lib/utils";
@@ -358,7 +359,7 @@ export function splitQty(input: string): { qty: number; rest: string } {
   return qty > 0 && qty <= 100000 ? { qty: roundQty(qty), rest: m[2].trim() } : { qty: 1, rest: input.trim() };
 }
 
-export type ScaleMode = "off" | "weight" | "price";
+export type ScaleMode = "off" | "weight" | "price" | "price2";
 
 /**
  * Labels printed by a shop's weighing scale: EAN-13 "2F IIIII VVVVV C" with a
@@ -366,9 +367,11 @@ export type ScaleMode = "off" | "weight" | "price";
  * or the price in rupees. Returns the item code and quantity/price read.
  */
 export function readScaleLabel(code: string, mode: ScaleMode): { itemCode: string; value: number } | null {
-  if (mode === "off" || !/^2\d{12}$/.test(code)) return null;
+  // The last digit checks the rest: a misread or mistyped sticker is refused, never a wrong amount.
+  if (mode === "off" || !/^2\d{12}$/.test(code) || !gs1CheckDigitOk(code)) return null;
   const itemCode = code.slice(2, 7).replace(/^0+/, "");
-  const value = Number(code.slice(7, 12));
+  // "price2": scales that print the price with paisa (13750 = Rs 137.50).
+  const value = Number(code.slice(7, 12)) / (mode === "price2" ? 100 : 1);
   if (!itemCode || !(value > 0)) return null;
   return { itemCode, value };
 }
@@ -380,7 +383,7 @@ export function scaleProduct<T extends { sku: string }>(products: T[], itemCode:
 
 /** Quantity on a scale label: grams → the item's unit, or price ÷ price per unit. */
 export function scaleQty(value: number, mode: ScaleMode, p: { unit: string; price: number }): number {
-  if (mode === "price") return p.price > 0 ? roundQty(value / p.price) : 0;
+  if (mode === "price" || mode === "price2") return p.price > 0 ? roundQty(value / p.price) : 0;
   const grams = value;
   if (p.unit === "g") return grams;
   return roundQty(grams / 1000);

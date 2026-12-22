@@ -32,7 +32,7 @@ import { useTr } from "@/lib/tr";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useCustomersWithBalance, useProducts, useSettings } from "@/hooks/useData";
 import { useBusy } from "@/hooks/useBusy";
-import { beep, useHardwareScanner } from "@/lib/scan";
+import { beep, gtinKeys, innerGtin, parseGs1, useHardwareScanner } from "@/lib/scan";
 import { amountOf } from "@/lib/calc";
 import { deleteBill, updateSettings } from "@/lib/db";
 import { cn, digitsOnly, formatCurrency, parseNonNegative, roundMoney, shareOnWhatsApp, todayLocal } from "@/lib/utils";
@@ -52,29 +52,59 @@ import { BillDetailSheet, BillOptionsSheet, HeldSheet, RecentBillsSheet, ReturnP
 import { addLine, clearDraft, customLine, isCustom, lineFromProduct, loadDraft, loadHeld, readScaleLabel, roundQty, saveDraft, saveHeld, scaleProduct, scaleQty, splitQty, totals, useCustomerUsual, useTopSellers, type CartLine, type HeldBill, type ScaleMode, lineFromPack, lineQtyLabel, priceFor, repriceCart, lineAmount } from "./cart";
 import { SerialPickSheet, useSerialsInShop } from "./ProBill";
 import { useFeature } from "@/contexts/ModeContext";
-import { baseQty, cleanSerial, db, sellingBatch } from "@/lib/db";
+import { baseQty, batchesLeft, cleanSerial, db, splitSale } from "@/lib/db";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Chips } from "@/ui/Segmented";
 import type { Batch, Pack, Product, Transaction } from "@/types";
 
 /** Match a scanned code to an item. EAN-13 "0…" and UPC-A are the same code. */
-function findByCode(products: Product[], code: string): Product | undefined {
+/**
+ * Barcodes → items, built once per list. Exact text first; then every
+ * spelling of the same GTIN (UPC-A ⇄ EAN-13, UPC-E on small cans, EAN-8,
+ * GTIN-14), so a can saved one way is found when read another way.
+ */
+interface CodeIndex {
+  exact: Map<string, Product>;
+  lower: Map<string, Product>;
+  gtin: Map<string, Product>;
+  packs: Map<string, { p: Product; pack: Pack }>;
+}
+function codeIndex(products: Product[]): CodeIndex {
+  const idx: CodeIndex = { exact: new Map(), lower: new Map(), gtin: new Map(), packs: new Map() };
+  for (const p of products) {
+    if (p.sku) {
+      if (!idx.exact.has(p.sku)) idx.exact.set(p.sku, p);
+      if (!idx.lower.has(p.sku.toLowerCase())) idx.lower.set(p.sku.toLowerCase(), p);
+      for (const k of gtinKeys(p.sku)) if (!idx.gtin.has(k)) idx.gtin.set(k, p);
+    }
+    for (const pack of p.packs ?? [])
+      if (pack.sku) {
+        if (!idx.packs.has(pack.sku)) idx.packs.set(pack.sku, { p, pack });
+        for (const k of gtinKeys(pack.sku)) if (!idx.packs.has(k)) idx.packs.set(k, { p, pack });
+      }
+  }
+  return idx;
+}
+/** Units a weighing scale can print a weight for. */
+const isWeighed = (unit: string) => unit === "kg" || unit === "g" || unit === "litre" || unit === "ml";
+
+function findByCode(idx: CodeIndex, code: string): Product | undefined {
   const c = code.trim();
   if (!c) return undefined;
-  return (
-    products.find((p) => p.sku === c) ??
-    products.find((p) => p.sku && (p.sku === "0" + c || "0" + p.sku === c)) ??
-    products.find((p) => p.sku && p.sku.toLowerCase() === c.toLowerCase())
-  );
+  const hit = idx.exact.get(c) ?? idx.lower.get(c.toLowerCase());
+  if (hit) return hit;
+  for (const k of gtinKeys(c)) {
+    const p = idx.gtin.get(k);
+    if (p) return p;
+  }
+  return undefined;
 }
 
 /** Pro: a carton's own barcode. */
-function findPackByCode(products: Product[], code: string): { p: Product; pack: Pack } | undefined {
+function findPackByCode(idx: CodeIndex, code: string): { p: Product; pack: Pack } | undefined {
   const c = code.trim();
   if (!c) return undefined;
-  for (const p of products)
-    for (const pack of p.packs ?? []) if (pack.sku && (pack.sku === c || pack.sku === "0" + c || "0" + pack.sku === c)) return { p, pack };
-  return undefined;
+  return idx.packs.get(c) ?? gtinKeys(c).map((k) => idx.packs.get(k)).find(Boolean);
 }
 
 const typing = (el: EventTarget | null) =>
@@ -182,12 +212,40 @@ export default function BillScreen() {
     toast(tr(on ? "wholesale_on" : "wholesale_off"));
   }
   /** Pro: batch + expiry of the stock a sale takes now; warns when it has expired. */
-  function withBatch(p: Product, line: CartLine): CartLine {
-    if (!pro || p.track !== "expiry" || returning) return line;
-    const b = sellingBatch(p.stock, (batches ?? []).filter((x) => x.productId === p.id));
-    if (!b) return line;
-    if (b.expiry < todayLocal()) toast.error(tr("batch_expired_sale", { name: p.name, batch: b.batchNo || "—" }), { id: `exp-${p.id}` });
-    return { ...line, batch: b.batchNo || undefined, exp: b.expiry };
+  /**
+   * Pro medicines: the sale is taken from batches earliest-expiry first, one bill
+   * line per batch (so the bill names the right batch for each strip), and an
+   * expired batch is never sold: it is skipped with a note to write it off.
+   */
+  function byBatch(p: Product, line: CartLine, cart: CartLine[]): CartLine[] {
+    if (!pro || p.track !== "expiry" || returning) return [line];
+    const mine = (batches ?? []).filter((x) => x.productId === p.id);
+    if (!mine.length) return [line];
+    const per = line.perPack && line.pack ? line.perPack : 1;
+    const taken = new Map<string, number>();
+    const left = batchesLeft(p.stock, mine).list;
+    for (const l of cart)
+      if (l.productId === p.id && l.batch !== undefined) {
+        const b = left.find((x) => (x.batchNo || undefined) === l.batch && x.expiry === l.exp);
+        if (b) taken.set(b.id, (taken.get(b.id) ?? 0) + baseQty(l));
+      }
+    const { parts, rest, skippedExpired } = splitSale(p.stock, mine, roundQty(line.qty * per), todayLocal(), taken);
+    if (skippedExpired.length)
+      toast.error(tr("batch_expired_sale", { name: p.name, batch: skippedExpired.map((b) => b.batchNo || "—").join(", ") }), { id: `exp-${p.id}` });
+    if (!parts.length) return [line];
+    const out: CartLine[] = parts.map(({ batch, qty }) => ({
+      ...line,
+      key: `${line.key}~${batch.batchNo || batch.expiry}`,
+      qty: per > 1 ? roundQty(qty / per) : qty,
+      batch: batch.batchNo || undefined,
+      exp: batch.expiry,
+    }));
+    if (rest > 0) out.push({ ...line, qty: per > 1 ? roundQty(rest / per) : rest });
+    return out.filter((l) => l.qty > 0);
+  }
+  function addLines(p: Product, line: CartLine) {
+    setCart((c) => byBatch(p, line, c).reduce(addLine, c));
+    flashItem(p.id);
   }
   function add(p: Product, qty = 1) {
     // Pro: a phone is sold by its IMEI — pick which one.
@@ -195,12 +253,10 @@ export default function BillScreen() {
       setSerialFor(p);
       return;
     }
-    setCart((c) => addLine(c, withBatch(p, lineFromProduct(p, qty, pro && wholesale))));
-    flashItem(p.id);
+    addLines(p, lineFromProduct(p, qty, pro && wholesale));
   }
   function addPack(p: Product, pack: Pack, qty = 1) {
-    setCart((c) => addLine(c, withBatch(p, lineFromPack(p, pack, qty))));
-    flashItem(p.id);
+    addLines(p, lineFromPack(p, pack, qty));
   }
   function addSerials(p: Product, codes: string[]) {
     setCart((c) => {
@@ -242,26 +298,22 @@ export default function BillScreen() {
       });
   }
 
-  function onCode(code: string, qty = 1): ScanFeedback {
-    // A weighing-scale sticker: item number + weight (or price) in one code.
-    const label = readScaleLabel(code.trim(), scale);
-    if (label) {
-      const p = scaleProduct(products, label.itemCode);
-      const q = p ? scaleQty(label.value, scale, p) : 0;
-      if (p && q > 0) {
-        const line = lineFromProduct(p, q);
-        if (scale === "price") {
-          // The sticker's price is what the customer pays; keep each sticker its own line.
-          line.key = `${p.id}@${code.trim()}`;
-          line.unitPrice = roundMoney(label.value / q);
-        }
-        setCart((c) => addLine(c, line));
-        flashItem(p.id);
-        return { ok: true, text: `${p.name} ${roundQty(q)} ${unitLabel(p.unit)}` };
-      }
-    }
+  const codes = useMemo(() => codeIndex(products), [products]);
+  // Pro medicines: the same pack (its 2D code's serial) can't go on one bill twice.
+  const packSerials = useRef(new Set<string>());
+  useEffect(() => {
+    if (!cart.length) packSerials.current.clear();
+  }, [cart.length]);
+
+  function onCode(raw: string, qty = 1): ScanFeedback {
+    let code = raw.trim();
+    // A medicine's GS1 2D code: product number, expiry, batch and pack serial in one.
+    const gs1 = /^\]|^\u001d|^\(01\)|^01\d{14}/.test(code) ? parseGs1(code) : null;
+    if (gs1?.gtin) code = gs1.gtin;
+
+    // 1. The code exactly as saved (or the same GTIN spelt another way): a carton, an IMEI, an item.
     if (pro) {
-      const hit = findPackByCode(products, code);
+      const hit = findPackByCode(codes, code);
       if (hit) {
         addPack(hit.p, hit.pack, qty);
         return { ok: true, text: `${hit.p.name} · ${hit.pack.name}` };
@@ -275,13 +327,57 @@ export default function BillScreen() {
         return { ok: true, text: `${sp.name} · ${cleanSerial(code)}` };
       }
     }
-    const p = findByCode(products, code);
+    const p = findByCode(codes, code);
     if (p) {
+      if (gs1 && pro && p.track === "expiry" && !returning) {
+        if (gs1.exp && gs1.exp < todayLocal()) return { ok: false, text: tr("batch_expired_sale", { name: p.name, batch: gs1.batch || "—" }) };
+        if (gs1.serial) {
+          const key = `${p.id}|${gs1.serial}`;
+          if (packSerials.current.has(key)) return { ok: false, text: tr("pack_scanned_twice") };
+          packSerials.current.add(key);
+        }
+        // The pack in hand says its own batch and expiry: use them.
+        if (gs1.batch || gs1.exp) {
+          const line = { ...lineFromProduct(p, qty, pro && wholesale), batch: gs1.batch, exp: gs1.exp };
+          line.key = `${p.id}~${gs1.batch || gs1.exp}`;
+          setCart((c) => addLine(c, line));
+          flashItem(p.id);
+          return { ok: true, text: `${p.name}${gs1.batch ? ` · ${gs1.batch}` : ""}` };
+        }
+      }
       add(p, qty);
       const n = roundQty(qtyInCart(p.id) + qty);
       return { ok: true, text: n > 1 ? `${p.name} ×${n}` : p.name };
     }
-    if (label) return { ok: false, text: tr("scale_unknown", { code: label.itemCode }) };
+
+    // 2. A weighing-scale sticker: item number + weight (or price) in one code.
+    const label = readScaleLabel(code, scale);
+    if (label) {
+      const sp = scaleProduct(products, label.itemCode);
+      if (sp && scale === "weight" && !isWeighed(sp.unit)) return { ok: false, text: tr("scale_not_weighed", { name: sp.name }) };
+      const q = sp ? scaleQty(label.value, scale, sp) : 0;
+      if (sp && q > 0) {
+        const line = lineFromProduct(sp, q);
+        if (scale !== "weight") {
+          // The sticker's price is what the customer pays; keep each sticker its own line.
+          line.key = `${sp.id}@${code}`;
+          line.unitPrice = roundMoney(label.value / q);
+        }
+        setCart((c) => addLine(c, line));
+        flashItem(sp.id);
+        return { ok: true, text: `${sp.name} ${roundQty(q)} ${unitLabel(sp.unit)}` };
+      }
+      return { ok: false, text: tr("scale_unknown", { code: label.itemCode }) };
+    }
+
+    // 3. Pro: a carton's GTIN-14 (1 + the item's number) for an item with one pack size.
+    const inner = pro ? innerGtin(code) : null;
+    const ip = inner ? codes.gtin.get(inner) : undefined;
+    if (ip && ip.packs?.length === 1) {
+      addPack(ip, ip.packs[0], qty);
+      return { ok: true, text: `${ip.name} · ${ip.packs[0].name}` };
+    }
+
     setUnknown((u) => (u.includes(code) ? u : [...u, code]));
     return { ok: false, text: tr("not_found_code", { code }) };
   }
@@ -621,7 +717,7 @@ export default function BillScreen() {
                   e.preventDefault();
                   const { qty, rest } = splitQty(query);
                   if (!rest) return;
-                  const exact = findByCode(products, rest);
+                  const exact = findByCode(codes, rest);
                   const pick = exact ?? (results.length === 1 ? results[0] : undefined);
                   if (pick) {
                     add(pick, qty);
@@ -892,7 +988,14 @@ export default function BillScreen() {
         }}
       />
       <CustomerPicker open={picking} onClose={() => setPicking(false)} customers={customers ?? []} onPick={setCustomerId} allowNone={!!customerId} />
-      <Scanner open={scanning} onClose={() => setScanning(false)} onScan={(c) => onCode(c)} continuous title={tr("scan_to_bill")} />
+      <Scanner
+        open={scanning}
+        onClose={() => setScanning(false)}
+        onScan={(c) => onCode(c)}
+        continuous
+        title={tr("scan_to_bill")}
+        isKnown={(c) => !!findByCode(codes, c) || !!findPackByCode(codes, c)}
+      />
       <LineSheet
         line={editLine}
         onClose={() => setEditLine(null)}
