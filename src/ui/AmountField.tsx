@@ -1,8 +1,8 @@
 import { useId } from "react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { amountInWords, useTr } from "@/lib/tr";
-import { amountOf, hasOperator } from "@/lib/calc";
-import { cn, formatCurrency, getDefaultCurrency } from "@/lib/utils";
+import { amountOf, hasOperator, typedShort } from "@/lib/calc";
+import { cn, formatCurrency, getDefaultCurrency, latinDigits } from "@/lib/utils";
 
 /**
  * The big amount box. Number keypad on phones, grouped with commas while
@@ -39,9 +39,11 @@ export function AmountField({
   const isSum = calculator && hasOperator(value);
   const parsed = amountOf(value);
 
-  function handle(raw: string) {
-    if (calculator && /[+\-×÷*/x]/.test(raw.replace(/,/g, "").slice(1))) {
-      onChange(raw.replace(/[^\d.+\-×÷*/x]/g, "").replace(/[*x]/g, "×").replace(/\//g, "÷").slice(0, 80));
+  function handle(input: string) {
+    // Urdu-keyboard digits count; "5k" / "2l" typed at the end mean thousand / lakh.
+    const raw = typedShort(latinDigits(input));
+    if (calculator && /[+\-×÷*/x%]/.test(raw.replace(/,/g, "").slice(1))) {
+      onChange(raw.replace(/[^\d.+\-×÷*/x%]/g, "").replace(/[*x]/g, "×").replace(/\//g, "÷").slice(0, 80));
       return;
     }
     // Plain number: keep digits and one dot; group thousands as they type.

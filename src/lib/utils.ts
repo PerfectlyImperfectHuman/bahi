@@ -32,9 +32,21 @@ export function sumMoney(values: Iterable<number>): number {
  * Parse a user-typed amount. Returns null when the input is not a valid,
  * positive, finite amount (or exceeds MAX_AMOUNT). Accepts "1,500" and " 200 ".
  */
+/**
+ * Urdu (۰-۹) and Arabic (٠-٩) digits and separators as plain 0-9 . , —
+ * an Urdu keyboard types these, and a number should mean the same either way.
+ */
+export function latinDigits(s: string): string {
+  return s
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/٫/g, ".")
+    .replace(/[٬،]/g, ",");
+}
+
 export function parseAmount(raw: string | number | null | undefined): number | null {
   if (raw === null || raw === undefined) return null;
-  const s = String(raw).replace(/,/g, "").trim();
+  const s = latinDigits(String(raw)).replace(/,/g, "").trim();
   if (s === "" || !/^\d*\.?\d+$/.test(s)) return null;
   const n = Number(s);
   if (!Number.isFinite(n) || n <= 0 || n > MAX_AMOUNT) return null;
@@ -44,7 +56,7 @@ export function parseAmount(raw: string | number | null | undefined): number | n
 /** Like parseAmount but allows 0 and returns 0 for empty input. For optional fields. */
 export function parseNonNegative(raw: string | number | null | undefined): number | null {
   if (raw === null || raw === undefined) return 0;
-  const s = String(raw).replace(/,/g, "").trim();
+  const s = latinDigits(String(raw)).replace(/,/g, "").trim();
   if (s === "") return 0;
   if (!/^\d*\.?\d+$/.test(s)) return null;
   const n = Number(s);

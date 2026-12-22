@@ -1,4 +1,5 @@
-import { cn, getDefaultCurrency } from "@/lib/utils";
+import { cn, getDefaultCurrency, latinDigits } from "@/lib/utils";
+import { typedShort } from "@/lib/calc";
 
 /** A plain money box (no calculator) for prices and counted cash. */
 export function MoneyInput({
@@ -28,7 +29,8 @@ export function MoneyInput({
           inputMode="decimal"
           value={value}
           onChange={(e) => {
-            const c = e.target.value.replace(/[^\d.]/g, "");
+            // Urdu-keyboard digits count; "5k" / "2l" typed at the end mean thousand / lakh.
+            const c = typedShort(latinDigits(e.target.value)).replace(/[^\d.]/g, "");
             const [i, ...d] = c.split(".");
             onChange((i.slice(0, 10) || (d.length ? "0" : "")) + (c.includes(".") ? "." + d.join("").slice(0, 2) : ""));
           }}
