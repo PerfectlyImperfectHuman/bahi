@@ -413,7 +413,10 @@ smoke test served with the production CSP (no violations, no console errors).
    outside the repo (a password manager plus an offline copy). Losing it means
    existing installs can never be updated.
 6. **Pro features on real devices:** Urdu voice on an Android phone; one
-   classic and one BLE thermal printer (58 and 80 mm, cutter, drawer); FBR's
+   classic and one BLE thermal printer (58 and 80 mm, cutter, drawer; pull the
+   paper mid-print to see the "stopped part way" message); a medicine box with
+   a GS1 DataMatrix; a weighing scale's stickers; reminders for a promise date
+   and a kist on an Android phone with Bahi closed; FBR's
    sandbox with a real POS ID and token before turning on Live; two phones at two
    branches signed into one account; a staff PIN on a shared phone. Set
    `VITE_PUBLIC_URL` if balance links should use another domain than the one the
@@ -443,7 +446,9 @@ smoke test served with the production CSP (no violations, no console errors).
 
 ## 5. Feature roadmap (what makes Bahi stand out)
 
-**Status, December 2026 (branch `claude/app-redesign`).** Built: voice entry
+**Status, December 2026 (branch `claude/app-redesign`).** The latest
+feature-by-feature upgrade round is described in `docs/REDESIGN.md`, "Every
+feature taken further". Built: voice entry
 in Urdu, customer balance link, WhatsApp reminders and statements, held bills,
 returns, Bluetooth ESC/POS printing, order list to the supplier on WhatsApp,
 staff with roles (PINs on the shop's phones, enforced in the data layer),

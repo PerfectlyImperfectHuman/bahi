@@ -49,6 +49,15 @@ Sonner, React Router 7. Tests use Vitest and fake-indexeddb.
 - `khata.ts`: dues age (`khataStats`, oldest udhar paid first), `markReminded`,
   `mergeParties` (one Recycle-bin entry undoes it), CSV import plan and
   `importParties`. `src/lib/partiesFile.ts` reads and writes the people CSV.
+- `promises.ts`: `settlePromises` clears a kept "will pay on" date; called from
+  every place money comes in (`addTransactions`, cleared cheque, kist paid).
+- `liveStore.ts`: one shared live copy of each big table (transactions,
+  customers, suppliers, products, adjustments) for all screens, plus
+  `memoLast`. `src/hooks/useGrowingList.ts` renders long lists 60 rows at a time.
+- `batches.ts`: `splitSale` takes a medicine sale from batches, earliest expiry
+  first, skipping expired ones.
+- Bill numbers: `nextReceiptNo` in `transactions.ts` (`B-<phone tag>-000123`,
+  never repeats).
 
 **UI (redesign, see docs/REDESIGN.md):**
 - `src/shell/`: AppShell (bottom bar / left rail), `Need` (level gate).
@@ -63,14 +72,21 @@ Sonner, React Router 7. Tests use Vitest and fake-indexeddb.
   key is a type error. Outside React use `translate(lang, key)`. `i18n.ts`
   is only used by `LanguageContext`.
 - `src/lib/scan.ts` + `src/ui/Scanner.tsx`: barcode camera (native or ZXing
-  WASM) and hardware-scanner hook.
+  WASM) and hardware-scanner hook. `gtinKeys` (one product, every barcode
+  spelling), `innerGtin` (carton → item), `parseGs1` (medicine DataMatrix),
+  `pickHit` (code nearest the guide box), `ReadVoter` (second read for codes
+  that aren't items in the shop).
+- `src/lib/reminders.ts`: Android notifications for cheques, promise dates,
+  supplier pay-by dates and kists (Pro).
 - `src/lib/lookup/`: barcode → product. `index.ts` asks every source at once
   (this phone's saved answers in `lookupCache`, the built-in Pakistan list
   `src/data/seed/pk-products.json`, the shared Bahi catalog, Open Food / Beauty /
   Pet Food / Products Facts, Open Prices) and merges them; `share.ts` gives a
   saved item back to the catalog. `src/lib/itemsFile.ts`: CSV, price list,
   bulk price rules (pure).
-- `src/lib/calc.ts`: `amountOf()` reads amount fields that may hold a sum.
+- `src/lib/calc.ts`: `amountOf()` reads amount fields that may hold a sum,
+  "5k", "2 lakh", percentages. `src/lib/utils.ts`: `latinDigits` (Urdu digits),
+  `digitsOnly`, `toIntlPhone`, `csvNumber`.
 - Pro modules: `src/lib/voice/` (Urdu speech → entry), `src/lib/print/`
   (receipt picture → ESC/POS, Bluetooth), `src/lib/fbr.ts` (FBR invoices and
   queue), `src/lib/logo.ts` (bill logo), `src/lib/entriesFile.ts` (all-entries

@@ -629,10 +629,120 @@ backup downloads, first run in English and Urdu, and the level gate in all three
 levels. The Android debug APK builds (`./gradlew assembleDebug`), so the native
 plugins compile.
 
+## Every feature taken further (December 2026)
+
+A feature-by-feature pass: each feature was audited (three read-only review
+agents plus reading the code), researched, and upgraded. One commit per area
+on `claude/app-redesign`.
+
+**Voice entry (Pro).** Up to five guesses from the recogniser, the one that
+reads as a whole khata line with a known name wins (others one tap away). The
+shop's names are passed as hints (own Android plugin with
+`EXTRA_BIASING_STRINGS` on Android 13+, Chrome contextual biasing). Who gave
+whom is read from Urdu grammar (ko / ne / se around the verb). Numbers:
+saadhe, Roman Urdu 1–99, "1.5 lakh", "5k", "500/-". Names match across Urdu
+and Roman spelling and by sound. 64 real-style sentences in tests.
+
+**Search everywhere.** One ranked search (whole name > starts with > word
+start > inside > other script > spelling slip / same sound). "علی" finds "Ali
+Khan", "sugr" finds "Sugar", Urdu digits find phone numbers.
+
+**Order list (Pro).** Demand from the last 8 weeks, recent weeks weighted
+(14-day half-life), days the shelf was empty left out, Croston/SBA for slow
+items, safety stock 1.65·σ·√lead time, lead time learnt per supplier.
+
+**Money boxes.** Urdu digits (۰–۹), "5k", "2 lakh", "1.5 crore", percentages
+("+10%", "×15%") in every amount box.
+
+**Speed for big shops.** Shared live tables and lists that render 60 rows at a
+time. Measured with 2,000 customers, 800 items and 40,000 entries on a 4×
+slowed CPU: items 2.1 s → 0.43 s, khata search 3.5 s → 0.45 s, a customer's
+page 0.26 s → 0.03 s, the bill 0.30 s → 0.03 s, cold start 3.8 s → 3.1 s.
+
+**Phone numbers.** Foreign numbers, "+92 0300…", "0092…", two numbers in one
+box (the first is used), landlines; WhatsApp falls back to the share screen
+when a number can't be used.
+
+**Statements and galla (bug fixes).** A statement showed an advance as owed:
+fixed in the picture, the text and print. The galla now carries an opening
+from any time back (not only 60 days), and a count is compared only with
+entries dated before it: an expense written after the count fixes the
+difference instead of hiding it.
+
+**Bill numbers.** Never repeat, even with two phones or after restoring a
+backup: `B-K3F-000123` (a short tag for the phone + a sequence checked against
+the database).
+
+**Exact money.** Bills are whole rupees, rounded down, with a "Round off" row
+on the receipt, in FBR and in reports. Refunds are exact to the paisa, split
+fairly over the lines of the old bill, and the tax in a refund comes off the
+tax collected. Also fixed: opening an entry in Roznamcha crashed the screen
+(React error #310).
+
+**Khata.** A promise date is cleared when it is kept, whichever screen the
+money came in through (bill, khata, voice, cleared cheque, kist). Ageing
+counts each unpaid udhar by its own date (oldest paid first). New customers
+and suppliers with old dues can say since when ("Owed since", 1 / 3 / 6
+months ago).
+
+**Scanning.**
+- One product, many spellings: UPC-A ⇄ EAN-13, UPC-E on small cans, EAN-8,
+  GTIN-14 all find the same item (an index built once).
+- The exact barcode is tried before a weighing-scale sticker. Stickers must pass
+  their check digit; a weight sticker for a by-piece item is refused; new
+  "Price .00" mode for scales that print paisa.
+- Camera: the code nearest the guide box wins; one frame is enough only for an
+  EAN-13/UPC-A that is an item in the shop, anything else must read the same
+  twice.
+- Pro medicines: GS1 DataMatrix (GTIN, expiry, batch, serial). The pack's own
+  batch/expiry go on the bill, an expired pack is refused, the same pack can't
+  go on one bill twice. A sale bigger than one batch is split across batches,
+  earliest expiry first, skipping expired ones.
+- Pro cartons: a carton's GTIN-14 adds the carton of the item inside.
+
+**Bluetooth printing (Pro).** Jobs queue one at a time. A printer that stops
+part way is not sent the whole job again (that printed garbage or the slip
+twice): "stopped part way, tear off and print again". BLE: the phone's own
+name/info services are skipped and known printer channels tried first. Android
+BLE asks for a fast link, keeps it open a minute, and paces by paper speed.
+
+**Bill and khata together.** "Paid now" on an udhar bill can be more than the
+bill: the extra clears old udhar (or is kept as advance). On a cash bill, one
+tap keeps the change on the customer's khata.
+
+**Reminders (Pro).** The Android app now also rings on the morning a customer
+promised to pay, a supplier is to be paid, or a kist is due (tap opens the
+khata). WhatsApp reminders get firmer (still polite) for dues over a month or
+a broken promise, and over three months. In Collect dues, a customer whose
+pending cheque covers what they owe isn't chased.
+
+**Udhar warning.** Writing more udhar for someone who broke a promise, or
+whose dues are over two months old, shows a note (never blocks).
+
+**Profit.** Old bill lines saved without a purchase price are costed at
+today's purchase price, and the report says how much is such an estimate.
+Stock in takes an optional "Bought at" price; the cost becomes the average of
+old and new stock.
+
+**Checked:** 392 unit tests, typecheck, React hooks lint, production build, 19
+browser probes at 360 px and desktop (English, and Urdu for the khata), and the
+Android debug APK builds.
+
+**Looked at and deliberately not done:**
+- Blank-band compaction for printing: feeding blank paper with `ESC J` depends
+  on each printer's motion unit, which would stretch or squeeze receipts on
+  some printers. Receipts are already trimmed at the bottom.
+- Raast QR: needs checking with a real bank app before shops rely on it.
+- Purchase bills with items from a supplier, kist ↔ khata payment linking, a
+  predicted pay date for each customer, "day ends at" for late-night shops,
+  ABC item classes, shortage tracking, and a beep when a USB scanner is used
+  while a sheet is open. Each is a feature of its own; listed for a next round.
+
 ## Still to do
 
-- Unchecked here: the camera on a real phone, a real weighing scale's stickers
-  (only the common 2-IIIII-VVVVV-C layout is read), real Bluetooth printers,
+- Unchecked here: the camera on a real phone (and a real medicine DataMatrix),
+  a real weighing scale's stickers (the common 2-IIIII-VVVVV-C layout, weight,
+  price or price with paisa), real Bluetooth printers,
   Urdu speech on a real Android phone, FBR's sandbox with a real POS ID and
   token, two phones at two branches through the cloud.
 
