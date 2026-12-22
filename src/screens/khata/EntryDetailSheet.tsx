@@ -126,7 +126,7 @@ export function EntryDetailSheet({
                       <span className="min-w-0">
                         <span className="block truncate">{it.name}</span>
                         <span className="num text-xs text-muted-foreground" dir="ltr">
-                          {it.qty} {it.unit ? unitLabel(it.unit) : ""} × {formatCurrency(it.unitPrice)}
+                          {it.qty} {it.pack ?? (it.unit ? unitLabel(it.unit) : "")} × {formatCurrency(it.unitPrice)}
                         </span>
                       </span>
                       <Money value={roundMoney(it.qty * it.unitPrice)} className="shrink-0 font-medium" />

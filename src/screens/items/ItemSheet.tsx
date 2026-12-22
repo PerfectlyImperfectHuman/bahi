@@ -20,6 +20,8 @@ import { inputClass } from "@/ui/Field";
 import { Scanner } from "@/ui/Scanner";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { Product } from "@/types";
+import { useFeature } from "@/contexts/ModeContext";
+import { AddSerialsSheet, BatchSheet, BatchesCard, ProItemFields, SerialsCard, emptyPro, proFromProduct, proToFields, type ProDraft } from "./ProItem";
 
 export const UNITS = ["pcs", "kg", "g", "litre", "ml", "dozen", "pack", "box", "meter"] as const;
 
@@ -90,6 +92,10 @@ export function ItemSheet({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [zeroOk, setZeroOk] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
+  const isPro = useFeature("packs");
+  const [pro, setPro] = useState<ProDraft>(emptyPro);
+  const [showPro, setShowPro] = useState(false);
+  const [proStock, setProStock] = useState(false);
   const editing = !!product;
   const live = product ? products.find((p) => p.id === product.id) ?? product : null;
 
@@ -113,7 +119,11 @@ export function ItemSheet({
       });
       setImage(product.imageUrl);
       setShowMore(false);
+      setPro(proFromProduct(product));
+      setShowPro(!!(product.wholesalePrice || product.packs?.length || product.track || product.supplierId));
     } else {
+      setPro(emptyPro);
+      setShowPro(false);
       setF({ ...blank, sku: initialBarcode ?? "", name: initialName ?? "" });
       setImage(undefined);
       setShowMore(false);
@@ -211,6 +221,7 @@ export function ItemSheet({
       sku: f.sku.trim(),
       isActive: f.active,
       imageUrl: image,
+      ...(isPro ? proToFields(pro) : {}),
     };
     const giveBack = (saved: Pick<Product, "sku" | "name" | "category" | "price" | "costPrice">) =>
       void shareProduct(saved, settings, { brand: info?.brand, size: info?.size });
@@ -283,12 +294,19 @@ export function ItemSheet({
                 {stockText(live)}
               </p>
               <div className="mt-3 grid grid-cols-3 gap-2">
-                <StockBtn icon={<PackagePlus className="h-5 w-5" />} label={tr("stock_in")} onClick={() => setStockMode("in")} />
+                <StockBtn
+                  icon={<PackagePlus className="h-5 w-5" />}
+                  label={tr("stock_in")}
+                  onClick={() => (isPro && (live.track === "expiry" || live.track === "serial") ? setProStock(true) : setStockMode("in"))}
+                />
                 <StockBtn icon={<PackageMinus className="h-5 w-5" />} label={tr("stock_out")} onClick={() => setStockMode("out")} />
                 <StockBtn icon={<PackageCheck className="h-5 w-5" />} label={tr("stock_count")} onClick={() => setStockMode("count")} />
               </div>
             </div>
           )}
+
+          {isPro && live?.track === "expiry" && <BatchesCard product={live} />}
+          {isPro && live?.track === "serial" && <SerialsCard product={live} />}
 
           {/* Barcode first when there is one — it may fill the name */}
           {(f.sku || !editing) && (
@@ -492,6 +510,20 @@ export function ItemSheet({
               )}
             </div>
           )}
+          {isPro && (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowPro((v) => !v)}
+                aria-expanded={showPro}
+                className="flex items-center gap-1 text-sm font-medium text-primary"
+              >
+                {tr("pro_item_more")}
+                <ChevronDown className={cn("h-4 w-4 transition-transform", showPro && "rotate-180")} />
+              </button>
+              {showPro && <ProItemFields d={pro} set={setPro} unit={unitLabel(f.unit)} price={price} cost={cost} editing={editing} />}
+            </>
+          )}
           <button type="submit" hidden />
         </form>
       </Sheet>
@@ -506,6 +538,8 @@ export function ItemSheet({
       />
 
       {live && <StockSheet mode={stockMode} onClose={() => setStockMode(null)} product={live} />}
+      {live && isPro && live.track === "expiry" && <BatchSheet open={proStock} onClose={() => setProStock(false)} product={live} />}
+      {live && isPro && live.track === "serial" && <AddSerialsSheet open={proStock} onClose={() => setProStock(false)} product={live} />}
 
       <ConfirmDialog
         open={confirmDelete}

@@ -393,6 +393,10 @@ const KIND_KEY: Record<TrashEntry["kind"], TrKey> = {
   cheque: "kind_cheque",
   kist: "kind_kist",
   cash: "kind_cash",
+  batch: "kind_batch",
+  serial: "kind_serial",
+  staff: "kind_staff",
+  branch: "kind_branch",
 };
 
 const TXN_KEY: Record<TransactionType, TrKey> = {

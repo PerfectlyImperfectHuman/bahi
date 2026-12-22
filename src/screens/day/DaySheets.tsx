@@ -645,7 +645,7 @@ export function DayEntrySheet({ row, onClose, onEdit }: { row: Row | null; onClo
           {items.map((it, i) => (
             <li key={i} className="flex justify-between gap-3 px-4 py-2.5">
               <span className="min-w-0 truncate">
-                {it.name} <span className="num text-sm text-muted-foreground">×{it.qty}</span>
+                {it.name} <span className="num text-sm text-muted-foreground">×{it.qty}{it.pack ? ` ${it.pack}` : ""}</span>
               </span>
               <Money value={roundMoney(it.qty * it.unitPrice)} />
             </li>

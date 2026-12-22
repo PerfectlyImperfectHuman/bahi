@@ -19,6 +19,8 @@ import type {
   StockAdjustment,
   DayCash,
   CashMove,
+  Batch,
+  Serial,
 } from "@/types";
 
 /** Tables whose records are synced to the cloud and included in backups. */
@@ -34,6 +36,8 @@ export const SYNC_TABLES = [
   "stockAdjustments",
   "dayCash",
   "cashMoves",
+  "batches",
+  "serials",
 ] as const;
 
 export type SyncableTable = (typeof SYNC_TABLES)[number];
@@ -85,6 +89,8 @@ class ShopDatabase extends Dexie {
   stockAdjustments!: Table<StockAdjustment, string>;
   dayCash!: Table<DayCash, string>;
   cashMoves!: Table<CashMove, string>;
+  batches!: Table<Batch, string>;
+  serials!: Table<Serial, string>;
   syncQueue!: Table<SyncQueueItem, string>;
   trash!: Table<TrashEntry, string>;
   meta!: Table<MetaRow, string>;
@@ -159,6 +165,11 @@ class ShopDatabase extends Dexie {
     // v11 — cash put into / taken out of the galla (home, bank)
     this.version(11).stores({
       cashMoves: "id, date, createdAt",
+    });
+    // v12 — Pro: medicine batches with expiry, IMEI / serial numbers
+    this.version(12).stores({
+      batches: "id, productId, expiry",
+      serials: "id, productId, code",
     });
   }
 }

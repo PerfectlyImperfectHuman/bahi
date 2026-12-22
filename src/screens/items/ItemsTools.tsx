@@ -5,7 +5,9 @@
  */
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Copy, FileDown, FileUp, Globe2, ListOrdered, Percent, ScanLine, Send } from "lucide-react";
+import { CalendarClock, Copy, FileDown, FileUp, Globe2, ListOrdered, Percent, ScanLine, Send, Truck } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { useFeature } from "@/contexts/ModeContext";
 import { useTr } from "@/lib/tr";
 import { useBusy } from "@/hooks/useBusy";
 import { useSettings, useSyncStatus } from "@/hooks/useData";
@@ -32,6 +34,8 @@ function ToolIcon({ children }: { children: React.ReactNode }) {
 export function ToolsMenu({ open, onClose, onPick, products }: { open: boolean; onClose: () => void; onPick: (t: Tool) => void; products: Product[] }) {
   const tr = useTr();
   const has = products.length > 0;
+  const pro = useFeature("reorder");
+  const navigate = useNavigate();
   async function exportFile() {
     const name = `bahi-items-${new Date().toISOString().slice(0, 10)}.csv`;
     const r = await saveTextFile(name, productsToCsv(products), "text/csv");
@@ -45,6 +49,12 @@ export function ToolsMenu({ open, onClose, onPick, products }: { open: boolean; 
         {has && <Row icon={<ToolIcon><Percent className="h-5 w-5" /></ToolIcon>} title={tr("tool_prices")} subtitle={tr("tool_prices_hint")} onClick={() => onPick("prices")} chevron />}
         {has && <Row icon={<ToolIcon><Send className="h-5 w-5" /></ToolIcon>} title={tr("tool_price_list")} subtitle={tr("tool_price_list_hint")} onClick={() => onPick("price_list")} chevron />}
       </Group>
+      {pro && has && (
+        <Group className="mt-4">
+          <Row icon={<ToolIcon><Truck className="h-5 w-5" /></ToolIcon>} title={tr("reorder_title")} subtitle={tr("tool_reorder_hint")} onClick={() => { onClose(); navigate("/reorder"); }} chevron />
+          <Row icon={<ToolIcon><CalendarClock className="h-5 w-5" /></ToolIcon>} title={tr("watch_title")} subtitle={tr("tool_watch_hint")} onClick={() => { onClose(); navigate("/stock-watch"); }} chevron />
+        </Group>
+      )}
       <Group className="mt-4">
         {has && <Row icon={<ToolIcon><FileDown className="h-5 w-5" /></ToolIcon>} title={tr("tool_export")} subtitle={tr("tool_export_hint")} onClick={() => void exportFile()} />}
         <Row icon={<ToolIcon><FileUp className="h-5 w-5" /></ToolIcon>} title={tr("tool_import")} subtitle={tr("tool_import_hint")} onClick={() => onPick("import")} chevron />

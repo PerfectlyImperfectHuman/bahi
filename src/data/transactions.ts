@@ -9,6 +9,7 @@
 import type { Expense, Transaction, TransactionType, TxnItem, PaymentMethod } from "@/types";
 import { roundMoney, startOfLocalDay, endOfLocalDay, isWithin } from "@/lib/utils";
 import { db } from "./schema";
+import { cleanSerial, serialStates } from "./batches";
 import {
   writeTx,
   putRecord,
@@ -72,6 +73,10 @@ function cleanItems(items: TxnItem[] | undefined): TxnItem[] | undefined {
         unitPrice: nonNegative(i.unitPrice),
         costPrice: nonNegative(i.costPrice),
         unit: i.unit ? String(i.unit) : undefined,
+        ...(i.pack && Number(i.perPack) > 0 ? { pack: String(i.pack).slice(0, 30), perPack: roundQty(Number(i.perPack)) } : {}),
+        serials: Array.isArray(i.serials) && i.serials.length ? i.serials.map((c) => String(c).trim().slice(0, 40)).filter(Boolean) : undefined,
+        batch: i.batch ? String(i.batch).slice(0, 40) : undefined,
+        exp: i.exp && /^\d{4}-\d{2}-\d{2}$/.test(i.exp) ? i.exp : undefined,
       }),
     );
   return out.length ? out : undefined;
@@ -139,6 +144,15 @@ export async function addTransaction(input: NewTransactionInput): Promise<Transa
 export async function addTransactions(inputs: NewTransactionInput[]): Promise<Transaction[]> {
   const txns = inputs.map(buildTransaction);
   await writeTx(["transactions", "customers", "suppliers"], async () => {
+    // Pro: a phone (IMEI) can be sold only while it is in the shop — another
+    // counter may have sold it a minute ago.
+    const selling = txns.filter((t) => t.type === "sale" || t.type === "credit").flatMap((t) => (t.items ?? []).flatMap((i) => i.serials ?? []));
+    if (selling.length) {
+      const states = serialStates(await db.transactions.where("type").anyOf("sale", "credit", "return", "purchase").toArray());
+      const gone = selling.map(cleanSerial).find((c) => states.get(c)?.sold);
+      if (gone) throw new ValidationError(`${gone} is already sold`, "err_serial_sold", { code: gone });
+      if (new Set(selling.map(cleanSerial)).size !== selling.length) throw new ValidationError("The same IMEI is on the bill twice", "err_serial_twice");
+    }
     for (const txn of txns) {
       if (txn.customerId && !(await db.customers.get(txn.customerId)))
         throw new ValidationError("Customer not found", "err_not_found");

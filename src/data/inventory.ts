@@ -35,6 +35,15 @@ export function openingStockOf(p: Product): number {
   return Number.isFinite(Number(v)) ? Number(v) : 0;
 }
 
+/**
+ * Base units on a bill line. A pack line ("2 Carton" of 12) counts 24 pieces
+ * of stock while its price and cost stay per carton, so money adds up exactly.
+ */
+export function baseQty(it: { qty: number; perPack?: number }): number {
+  const per = Number(it.perPack);
+  return Number.isFinite(per) && per > 0 ? Math.round(it.qty * per * 1000) / 1000 : it.qty;
+}
+
 /** Stock direction of a transaction type: -1 goods out, +1 goods in, 0 none. */
 export function stockSign(type: Transaction["type"]): -1 | 0 | 1 {
   if (type === "sale" || type === "credit") return -1;
@@ -78,7 +87,7 @@ export function computeStockMap(
     if (!sign || !t.items) continue;
     for (const it of t.items) {
       if (!milli.has(it.productId) || !after(it.productId, t.createdAt || t.date)) continue;
-      milli.set(it.productId, milli.get(it.productId)! + sign * Math.round(it.qty * 1000));
+      milli.set(it.productId, milli.get(it.productId)! + sign * Math.round(baseQty(it) * 1000));
     }
   }
   for (const a of adjustments) {
@@ -145,7 +154,28 @@ function cleanProductFields<T extends Partial<Product>>(p: T): T {
     category: (p.category ?? "").toString().trim(),
     sku: (p.sku ?? "").toString().trim(),
     imageUrl: safeImageUrl(p.imageUrl),
+    wholesalePrice: Number(p.wholesalePrice) > 0 ? nonNegative(p.wholesalePrice) : undefined,
+    packs: cleanPacks(p.packs),
+    track: p.track === "expiry" || p.track === "serial" ? p.track : undefined,
+    supplierId: p.supplierId ? String(p.supplierId) : undefined,
   };
+}
+
+/** Packs as saved: a name, more than one base unit, a price ≥ 0; at most 6, names unique. */
+export function cleanPacks(list: Product["packs"]): Product["packs"] {
+  if (!Array.isArray(list)) return undefined;
+  const seen = new Set<string>();
+  const out: NonNullable<Product["packs"]> = [];
+  for (const pk of list) {
+    const name = String(pk?.name ?? "").trim().slice(0, 30);
+    const qty = roundQty(Number(pk?.qty));
+    if (!name || !Number.isFinite(qty) || qty <= 0 || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    const sku = String(pk?.sku ?? "").trim().slice(0, 60);
+    out.push({ name, qty, price: nonNegative(pk?.price), ...(sku ? { sku } : {}) });
+    if (out.length >= 6) break;
+  }
+  return out.length ? out : undefined;
 }
 
 /** Product photos come only from the open product databases' image servers. */
@@ -153,11 +183,23 @@ export function safeImageUrl(v: unknown): string | undefined {
   return typeof v === "string" && v.length <= 300 && /^https:\/\/images\.open(food|beauty|petfood|products)facts\.org\//.test(v) ? v : undefined;
 }
 
-async function assertSkuFree(sku: string, selfId?: string) {
-  if (!sku) return;
-  const dups = await db.products.where("sku").equals(sku).toArray();
-  const dup = dups.find((d) => d.id !== selfId);
-  if (dup) throw new ValidationError(`Barcode/SKU "${sku}" is already used by ${dup.name}`, "err_sku_dup", { sku, name: dup.name });
+async function assertSkuFree(sku: string, selfId?: string, packs?: Product["packs"]) {
+  const codes = [sku, ...(packs ?? []).map((pk) => pk.sku ?? "")].filter(Boolean);
+  if (!codes.length) return;
+  if (new Set(codes).size !== codes.length) throw new ValidationError(`Barcode/SKU "${codes[0]}" is used twice`, "err_sku_dup", { sku: codes[0], name: "" });
+  if (sku) {
+    const dups = await db.products.where("sku").equals(sku).toArray();
+    const dup = dups.find((d) => d.id !== selfId);
+    if (dup) throw new ValidationError(`Barcode/SKU "${sku}" is already used by ${dup.name}`, "err_sku_dup", { sku, name: dup.name });
+  }
+  // A carton's barcode may not be another item's (or another carton's) code.
+  const withPacks = await db.products.filter((p) => !!p.packs?.length || codes.includes(p.sku)).toArray();
+  for (const other of withPacks) {
+    if (other.id === selfId) continue;
+    const theirs = [other.sku, ...(other.packs ?? []).map((pk) => pk.sku ?? "")].filter(Boolean);
+    const clash = codes.find((c) => theirs.includes(c));
+    if (clash) throw new ValidationError(`Barcode/SKU "${clash}" is already used by ${other.name}`, "err_sku_dup", { sku: clash, name: other.name });
+  }
 }
 
 /** `stock` in the input is the opening stock of the new product. */
@@ -177,7 +219,7 @@ export async function addProduct(
     updatedAt: now,
   };
   await writeTx(["products"], async () => {
-    await assertSkuFree(n.sku);
+    await assertSkuFree(n.sku, undefined, n.packs);
     await putRecord("products", asRec(n));
   });
   return n;
@@ -265,7 +307,7 @@ export async function updateProduct(id: string, updates: Partial<Product>): Prom
       updatedAt: nowIso(),
     });
     updated.name = requireName(updated.name);
-    await assertSkuFree(updated.sku, id);
+    await assertSkuFree(updated.sku, id, updated.packs);
     await putRecord("products", asRec(updated));
   });
 }

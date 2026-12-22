@@ -5,7 +5,7 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/lib/db";
 import { roundMoney, sumMoney } from "@/lib/utils";
-import type { Product, TxnItem } from "@/types";
+import type { Pack, Product, TxnItem } from "@/types";
 
 export interface CartLine {
   key: string;
@@ -16,20 +16,78 @@ export interface CartLine {
   qty: number;
   unitPrice: number;
   costPrice: number;
+  /** Pro: sold in a pack — `qty` counts packs of `perPack` base units. */
+  pack?: string;
+  perPack?: number;
+  /** Pro: IMEI / serial codes of the pieces (qty = how many codes). */
+  serials?: string[];
+  /** Pro: batch and expiry of what is sold (medicines). */
+  batch?: string;
+  exp?: string;
+  /** The price was typed by hand: a wholesale/retail switch leaves it alone. */
+  manualPrice?: boolean;
 }
 
 export const isCustom = (l: CartLine) => l.productId.startsWith("custom:");
 
-export function lineFromProduct(p: Product, qty = 1): CartLine {
+/** The price an item sells at: its wholesale rate on a wholesale bill (when it has one). */
+export function priceFor(p: Pick<Product, "price" | "wholesalePrice">, wholesale = false): number {
+  return wholesale && (p.wholesalePrice ?? 0) > 0 ? p.wholesalePrice! : p.price;
+}
+
+export function lineFromProduct(p: Product, qty = 1, wholesale = false): CartLine {
   return {
     key: p.id,
     productId: p.id,
     name: p.name,
     unit: p.unit || "pcs",
     qty,
-    unitPrice: p.price,
+    unitPrice: priceFor(p, wholesale),
     costPrice: p.costPrice || 0,
   };
+}
+
+/** A pack of an item ("Carton" of 12): priced and costed per pack, stock moves 12 at a time. */
+export function lineFromPack(p: Product, pack: Pack, qty = 1): CartLine {
+  return {
+    key: `${p.id}#${pack.name}`,
+    productId: p.id,
+    name: p.name,
+    unit: p.unit || "pcs",
+    qty,
+    unitPrice: pack.price > 0 ? pack.price : roundMoney(p.price * pack.qty),
+    costPrice: roundMoney((p.costPrice || 0) * pack.qty),
+    pack: pack.name,
+    perPack: pack.qty,
+  };
+}
+
+/** A line copied from an old bill (repeat it, or bring goods back). */
+export function lineFromItem(i: TxnItem, n: number): CartLine {
+  return {
+    key: i.productId.startsWith("custom:") ? `${i.productId}#${n}` : i.pack ? `${i.productId}#${i.pack}` : i.productId,
+    productId: i.productId,
+    name: i.name,
+    unit: i.unit ?? "",
+    qty: i.qty,
+    unitPrice: i.unitPrice,
+    costPrice: i.costPrice ?? 0,
+    pack: i.pack,
+    perPack: i.perPack,
+    serials: i.serials,
+    batch: i.batch,
+    exp: i.exp,
+  };
+}
+
+/** Reprice item lines for a wholesale or retail bill (hand-typed prices stay). */
+export function repriceCart(cart: CartLine[], products: Product[], wholesale: boolean): CartLine[] {
+  const byId = new Map(products.map((p) => [p.id, p]));
+  return cart.map((l) => {
+    const p = byId.get(l.productId);
+    if (!p || l.manualPrice || l.pack) return l;
+    return { ...l, unitPrice: priceFor(p, wholesale) };
+  });
 }
 
 export function customLine(name: string, amount: number): CartLine {
@@ -83,7 +141,18 @@ export function toTxnItems(cart: CartLine[]): TxnItem[] {
     unitPrice: l.unitPrice,
     costPrice: l.costPrice,
     unit: l.unit || undefined,
+    ...(l.pack && l.perPack ? { pack: l.pack, perPack: l.perPack } : {}),
+    ...(l.serials?.length ? { serials: l.serials } : {}),
+    ...(l.batch ? { batch: l.batch } : {}),
+    ...(l.exp ? { exp: l.exp } : {}),
   }));
+}
+
+/** "2 Carton", "3 kg" — the quantity as the line was sold. */
+export function lineQtyLabel(l: { qty: number; unit?: string; pack?: string }, unitText: (u: string) => string): string {
+  const n = Math.round(l.qty * 1000) / 1000;
+  if (l.pack) return `${n} ${l.pack}`;
+  return l.unit && l.unit !== "pcs" ? `${n} ${unitText(l.unit)}` : String(n);
 }
 
 /** Notes a cashier is likely to be handed for this total (exact, next 100, 500, 1000, 5000). */
@@ -109,6 +178,8 @@ export interface Draft {
   returning?: boolean;
   /** Receipt number of the bill being returned against. */
   returnOf?: string;
+  /** Pro: wholesale rates on this bill. */
+  wholesale?: boolean;
 }
 export interface HeldBill extends Draft {
   id: string;
@@ -126,6 +197,7 @@ function cleanDraft(d: Partial<Draft> | null | undefined): Draft | null {
     discount: typeof d.discount === "string" ? d.discount : "",
     returning: d.returning === true || undefined,
     returnOf: typeof d.returnOf === "string" ? d.returnOf : undefined,
+    wholesale: d.wholesale === true || undefined,
   };
 }
 

@@ -47,6 +47,8 @@ const TRASH_KIND: Record<SyncableTable, TrashEntry["kind"]> = {
   stockAdjustments: "product",
   dayCash: "expense",
   cashMoves: "cash",
+  batches: "batch",
+  serials: "serial",
 };
 
 export function versionOf(r: Record<string, unknown> | undefined): string {

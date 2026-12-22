@@ -24,12 +24,15 @@ export async function billEntries(receiptNo: string): Promise<Transaction[]> {
     .toArray();
 }
 
-/** Quantity already brought back per product line of a bill. */
+/** One kind of line on a bill: the item, or the item in a pack ("Tea#Carton"). */
+export const lineKey = (i: Pick<TxnItem, "productId" | "pack">) => (i.pack ? `${i.productId}#${i.pack}` : i.productId);
+
+/** Quantity already brought back per product line of a bill (keyed by lineKey). */
 export async function returnedQty(receiptNo: string): Promise<Map<string, number>> {
   const out = new Map<string, number>();
   if (!receiptNo) return out;
   const rets = await db.transactions.filter((t) => t.type === "return" && t.returnOf === receiptNo).toArray();
-  for (const r of rets) for (const i of r.items ?? []) out.set(i.productId, Math.round(((out.get(i.productId) ?? 0) + i.qty) * 1000) / 1000);
+  for (const r of rets) for (const i of r.items ?? []) out.set(lineKey(i), Math.round(((out.get(lineKey(i)) ?? 0) + i.qty) * 1000) / 1000);
   return out;
 }
 
@@ -72,12 +75,12 @@ export async function checkReturn(returnOf: string, items: TxnItem[]): Promise<v
   const bill = (await db.transactions.filter((t) => t.receiptNo === returnOf && (t.type === "sale" || t.type === "credit")).toArray())[0];
   if (!bill) throw new ValidationError("Bill not found", "err_not_found");
   const sold = new Map<string, number>();
-  for (const i of bill.items ?? []) sold.set(i.productId, (sold.get(i.productId) ?? 0) + i.qty);
+  for (const i of bill.items ?? []) sold.set(lineKey(i), (sold.get(lineKey(i)) ?? 0) + i.qty);
   const back = await returnedQty(returnOf);
   const asked = new Map<string, { qty: number; name: string }>();
   for (const i of items) {
-    const a = asked.get(i.productId);
-    asked.set(i.productId, { qty: (a?.qty ?? 0) + i.qty, name: i.name });
+    const a = asked.get(lineKey(i));
+    asked.set(lineKey(i), { qty: (a?.qty ?? 0) + i.qty, name: i.name });
   }
   for (const [id, a] of asked) {
     const left = Math.round(((sold.get(id) ?? 0) - (back.get(id) ?? 0)) * 1000) / 1000;

@@ -1,6 +1,7 @@
 import { useDeferredValue, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { ArrowDownUp, MoreVertical, Package, Plus, ScanLine, Search, X } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { ArrowDownUp, MoreVertical, Package, Plus, ScanLine, Search, Truck, X } from "lucide-react";
+import { useFeature } from "@/contexts/ModeContext";
 import { toast } from "sonner";
 import { useTr } from "@/lib/tr";
 import { useProducts } from "@/hooks/useData";
@@ -65,6 +66,7 @@ export default function ItemsHome() {
   const active = all.filter((p) => p.isActive !== false);
   const isOut = (p: Product) => isOutOfStock(p);
   const isLow = (p: Product) => p.stock > 0 && p.minStock > 0 && p.stock <= p.minStock;
+  const proReorder = useFeature("reorder");
   const counts = {
     low: active.filter(isLow).length,
     out: active.filter(isOut).length,
@@ -189,6 +191,13 @@ export default function ItemsHome() {
               </select>
             </label>
             </div>
+            {proReorder && counts.low + counts.out > 0 && (
+              <Link to="/reorder" className="flex items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm font-medium">
+                <Truck className="h-4 w-4 shrink-0" />
+                <span className="min-w-0 flex-1">{tr("reorder_banner", { n: counts.low + counts.out })}</span>
+                <span className="shrink-0 text-primary">{tr("open")}</span>
+              </Link>
+            )}
             {categories.length > 1 && (
               <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
                 {["", ...categories].map((c) => (

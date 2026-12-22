@@ -7,12 +7,14 @@ export function MoneyInput({
   value,
   onChange,
   strong,
+  placeholder = "0",
 }: {
   id: string;
   label: string;
   value: string;
   onChange: (v: string) => void;
   strong?: boolean;
+  placeholder?: string;
 }) {
   return (
     <div className="min-w-0">
@@ -30,7 +32,7 @@ export function MoneyInput({
             const [i, ...d] = c.split(".");
             onChange((i.slice(0, 10) || (d.length ? "0" : "")) + (c.includes(".") ? "." + d.join("").slice(0, 2) : ""));
           }}
-          placeholder="0"
+          placeholder={placeholder}
           className={cn("num min-w-0 flex-1 bg-transparent text-lg outline-none placeholder:text-muted-foreground/50", strong && "font-semibold")}
         />
       </div>

@@ -25,6 +25,8 @@ const BillScreen = lazy(() => retryImport(() => import("./screens/bill/BillScree
 const MoreRoutes = lazy(() => retryImport(() => import("./screens/more/MoreRoutes")));
 const Reports = lazy(() => retryImport(() => import("./screens/reports/ReportsScreen")));
 const Cheques = lazy(() => retryImport(() => import("./screens/cheques/ChequesScreen")));
+const Reorder = lazy(() => retryImport(() => import("./screens/items/ReorderScreen")));
+const StockWatch = lazy(() => retryImport(() => import("./screens/items/StockWatch")));
 
 /**
  * A tab left open across an update may ask for a screen file that no longer
@@ -282,6 +284,8 @@ export default function App() {
                     <Route path="/more/*" element={<MoreRoutes />} />
                     <Route path="/reports" element={<Need><Reports /></Need>} />
                     <Route path="/cheques" element={<Need><Cheques /></Need>} />
+                    <Route path="/reorder" element={<Need><Reorder /></Need>} />
+                    <Route path="/stock-watch" element={<Need><StockWatch /></Need>} />
 
                     {/* old addresses */}
                     <Route path="/customers" element={<Navigate to="/" replace />} />

@@ -64,6 +64,7 @@ export const ROUTE_LEVEL: Record<string, AppMode> = {
   reports: "pro",
   cheques: "pro",
   reorder: "pro",
+  "stock-watch": "pro",
   staff: "pro",
 };
 

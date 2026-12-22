@@ -4,6 +4,7 @@
  * calendar days (YYYY-MM-DD, both inclusive).
  */
 import type { DayCash, Expense, Product, Transaction } from "@/types";
+import { baseQty } from "@/data/inventory";
 import { profitOf } from "@/data/ledger";
 import { ageBucket, khataStats } from "@/data/khata";
 import {
@@ -250,7 +251,7 @@ export function itemStats(txns: Transaction[], r: Range): ItemStat[] {
         belowCost: 0,
       };
       const line = sign * roundMoney(i.qty * i.unitPrice);
-      row.qty = Math.round((row.qty + sign * i.qty) * 1000) / 1000;
+      row.qty = Math.round((row.qty + sign * baseQty(i)) * 1000) / 1000;
       row.revenue = roundMoney(row.revenue + line);
       if (i.costPrice > 0) {
         const cost = sign * roundMoney(i.qty * i.costPrice);
@@ -557,7 +558,7 @@ export function runningOut(products: Product[], txns: Transaction[], today: stri
     if (!sign || !t.items) continue;
     const ymd = toLocalDateInput(t.date);
     if (ymd < from || ymd > today) continue;
-    for (const i of t.items) sold.set(i.productId, (sold.get(i.productId) ?? 0) + sign * i.qty);
+    for (const i of t.items) sold.set(i.productId, (sold.get(i.productId) ?? 0) + sign * baseQty(i));
   }
   const out: RunningOut[] = [];
   for (const p of products) {

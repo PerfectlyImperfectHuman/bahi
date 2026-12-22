@@ -5,7 +5,7 @@
 import { formatCurrency, roundMoney, sumMoney } from "@/lib/utils";
 import { translate, type TrKey } from "@/lib/tr";
 import type { Settings, Transaction } from "@/types";
-import type { CartLine, Totals } from "./cart";
+import { lineFromItem, type CartLine, type Totals } from "./cart";
 
 export interface ReceiptData {
   receiptNo: string;
@@ -37,6 +37,11 @@ export interface ReceiptData {
 }
 
 const qtyText = (n: number) => (Math.round(n * 1000) / 1000).toLocaleString("en-PK");
+/** "2 Carton", "1.5 kg", "3" on a printed line. */
+const lineQty = (l: CartLine) => `${qtyText(l.qty)}${l.pack ? " " + l.pack : l.unit && l.unit !== "pcs" ? " " + l.unit : ""}`;
+/** IMEIs, batch and expiry printed under a line (Pro). */
+const lineExtra = (l: CartLine) =>
+  [l.serials?.length ? `IMEI ${l.serials.join(", ")}` : "", l.batch ? `B ${l.batch}` : "", l.exp ? `Exp ${l.exp}` : ""].filter(Boolean).join(" · ");
 
 export function ReceiptDoc({ r, width, lang = "en" }: { r: ReceiptData; width: "58mm" | "80mm"; lang?: "en" | "ur" }) {
   const t = (k: TrKey, v?: Record<string, string | number>) => translate(lang, k, v);
@@ -95,11 +100,15 @@ export function ReceiptDoc({ r, width, lang = "en" }: { r: ReceiptData; width: "
           </div>
           <div style={{ ...row, fontSize: 10 }}>
             <bdi dir="ltr">
-              {qtyText(l.qty)}
-              {l.unit && l.unit !== "pcs" ? " " + l.unit : ""} x {l.unitPrice.toLocaleString("en-PK")}
+              {lineQty(l)} x {l.unitPrice.toLocaleString("en-PK")}
             </bdi>
             {n(roundMoney(l.qty * l.unitPrice))}
           </div>
+          {lineExtra(l) && (
+            <div dir="ltr" style={{ fontSize: 8, wordBreak: "break-all" }}>
+              {lineExtra(l)}
+            </div>
+          )}
         </div>
       ))}
       {rule("dashed")}
@@ -167,7 +176,11 @@ export function ReceiptDoc({ r, width, lang = "en" }: { r: ReceiptData; width: "
 /** The bill as a WhatsApp message. */
 export function receiptText(r: ReceiptData, lang: "en" | "ur"): string {
   const t = (k: Parameters<typeof translate>[1], v?: Record<string, string | number>) => translate(lang, k, v);
-  const lines = r.lines.map((l) => `${l.name}  ${qtyText(l.qty)} × ${l.unitPrice.toLocaleString("en-PK")} = ${roundMoney(l.qty * l.unitPrice).toLocaleString("en-PK")}`);
+  const lines = r.lines.map(
+    (l) =>
+      `${l.name}  ${lineQty(l)} × ${l.unitPrice.toLocaleString("en-PK")} = ${roundMoney(l.qty * l.unitPrice).toLocaleString("en-PK")}` +
+      (lineExtra(l) ? `\n   ${lineExtra(l)}` : ""),
+  );
   const out: (string | null)[] = [
     `*${r.shopName || t("app_name")}*`,
     `${t("receipt_no")}: ${r.receiptNo}`,
@@ -210,15 +223,7 @@ export function receiptFromEntries(
 ): ReceiptData | null {
   const bill = entries.find((t) => t.items?.length && (t.type === "sale" || t.type === "credit" || t.type === "return"));
   if (!bill) return null;
-  const lines: CartLine[] = (bill.items ?? []).map((i, n) => ({
-    key: `${i.productId}#${n}`,
-    productId: i.productId,
-    name: i.name,
-    unit: i.unit ?? "",
-    qty: i.qty,
-    unitPrice: i.unitPrice,
-    costPrice: i.costPrice ?? 0,
-  }));
+  const lines: CartLine[] = (bill.items ?? []).map((i, n) => ({ ...lineFromItem(i, n), key: `${i.productId}#${n}` }));
   const subtotal = sumMoney(lines.map((l) => roundMoney(l.qty * l.unitPrice)));
   const discount = bill.discount ?? 0;
   const tax = bill.tax ?? 0;

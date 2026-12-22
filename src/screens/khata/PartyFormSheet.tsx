@@ -12,6 +12,8 @@ import { addCustomer, addSupplier, db, updateCustomer, updateSupplier } from "@/
 import { parseNonNegative } from "@/lib/utils";
 import { amountOf } from "@/lib/calc";
 import type { Customer, Supplier } from "@/types";
+import { useFeature } from "@/contexts/ModeContext";
+import { Switch } from "@/ui/Switch";
 
 /** Android Chrome can open the phone's contact list (Contact Picker API). */
 const canPickContact = typeof navigator !== "undefined" && "contacts" in navigator && typeof window !== "undefined" && "ContactsManager" in window;
@@ -49,6 +51,8 @@ export function PartyFormSheet({
   const [notes, setNotes] = useState("");
   const [cnic, setCnic] = useState("");
   const [limit, setLimit] = useState("");
+  const [wholesale, setWholesale] = useState(false);
+  const pro = useFeature("wholesale");
   const [opening, setOpening] = useState("");
   const [showMore, setShowMore] = useState(false);
   const [nameError, setNameError] = useState("");
@@ -63,6 +67,7 @@ export function PartyFormSheet({
     setCnic((party as Customer | undefined)?.cnic ?? "");
     const lim = (party as Customer | undefined)?.creditLimit;
     setLimit(lim ? String(lim) : "");
+    setWholesale((party as Customer | undefined)?.priceList === "wholesale");
     const ob = (party as Supplier | undefined)?.openingBalance;
     setOpening(kind === "s" && ob ? ob.toLocaleString("en-PK") : "");
     setShowMore(false);
@@ -118,11 +123,12 @@ export function PartyFormSheet({
       const base = { name: name.trim(), phone: phone.trim(), address: address.trim(), notes: notes.trim() };
       if (kind === "c") {
         const creditLimit = parseNonNegative(limit) ?? 0;
-        if (party) await updateCustomer(party.id, { ...base, cnic: cnic.trim(), creditLimit });
+        const priceList = pro ? (wholesale ? ("wholesale" as const) : undefined) : (party as Customer | undefined)?.priceList;
+        if (party) await updateCustomer(party.id, { ...base, cnic: cnic.trim(), creditLimit, priceList });
         else {
           const old = amountOf(opening);
           const c = await addCustomer(
-            { ...base, cnic: cnic.trim(), email: "", isActive: true, creditLimit },
+            { ...base, cnic: cnic.trim(), email: "", isActive: true, creditLimit, priceList },
             old ? { amount: old, description: tr("opening_balance") } : undefined,
           );
           newId = c.id;
@@ -244,6 +250,15 @@ export function PartyFormSheet({
                 hint={tr("limit_hint")}
                 placeholder="0"
               />
+            )}
+            {kind === "c" && pro && (
+              <div className="flex items-center gap-3 rounded-xl border border-border px-4 py-3">
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium">{tr("wholesale_buyer")}</span>
+                  <span className="block text-sm text-muted-foreground">{tr("wholesale_buyer_hint")}</span>
+                </span>
+                <Switch on={wholesale} onChange={() => setWholesale((v) => !v)} label={tr("wholesale_buyer")} />
+              </div>
             )}
             <Field label={tr("address")} value={address} onChange={(e) => setAddress(e.target.value)} />
             {kind === "c" && (

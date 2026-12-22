@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { toast } from "sonner";
 import { Minus, MessageCircle, PauseCircle, Plus, Printer, Repeat2, RotateCcw, Search, Trash2, Undo2, X } from "lucide-react";
-import { balanceAt, billEntries, db, deleteBill, isBill, returnedQty } from "@/lib/db";
+import { balanceAt, billEntries, db, deleteBill, isBill, lineKey, returnedQty } from "@/lib/db";
 import { useTr } from "@/lib/tr";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useBusy } from "@/hooks/useBusy";
@@ -21,9 +21,9 @@ import { Segmented } from "@/ui/Segmented";
 import { Switch } from "@/ui/Switch";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { receiptFromEntries, receiptText, type ReceiptData } from "./Receipt";
-import { roundQty, type CartLine, type HeldBill, type ScaleMode } from "./cart";
+import { lineFromItem, lineQtyLabel, roundQty, type CartLine, type HeldBill, type ScaleMode } from "./cart";
 import { unitLabel } from "../items/ItemSheet";
-import type { Transaction } from "@/types";
+import type { Transaction, TxnItem } from "@/types";
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString("en-PK", { hour: "numeric", minute: "2-digit" });
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
@@ -162,7 +162,7 @@ export function BillDetailSheet({
     : null;
   const isReturn = bill?.type === "return";
   const backTotal = sumMoney((data?.returns ?? []).map((t) => t.amount));
-  const anyLeft = !!bill?.items?.some((i) => i.qty - (data?.back.get(i.productId) ?? 0) > 1e-9);
+  const anyLeft = !!bill?.items?.some((i) => i.qty - (data?.back.get(lineKey(i)) ?? 0) > 1e-9);
   const k = bill ? tag(bill) : null;
 
   return (
@@ -198,7 +198,7 @@ export function BillDetailSheet({
 
             <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
               {(bill.items ?? []).map((i, n) => {
-                const b = data?.back.get(i.productId) ?? 0;
+                const b = data?.back.get(lineKey(i)) ?? 0;
                 return (
                   <li key={n} className="px-4 py-2.5">
                     <div className="flex items-baseline justify-between gap-3">
@@ -210,9 +210,10 @@ export function BillDetailSheet({
                       </span>
                     </div>
                     <div className="num text-sm text-muted-foreground" dir="ltr">
-                      {formatCurrency(i.unitPrice)} × {qtyText(i.qty)}
-                      {i.unit && i.unit !== "pcs" ? ` ${unitLabel(i.unit)}` : ""}
+                      {formatCurrency(i.unitPrice)} × {lineQtyLabel(i, unitLabel)}
                     </div>
+                    {i.serials?.length ? <p className="num text-xs text-muted-foreground" dir="ltr">IMEI {i.serials.join(", ")}</p> : null}
+                    {i.batch || i.exp ? <p className="text-xs text-muted-foreground">{[i.batch && `B ${i.batch}`, i.exp && `Exp ${i.exp}`].filter(Boolean).join(" · ")}</p> : null}
                     {b > 0 && <p className="text-xs font-medium text-warning">{tr("returned_already", { n: qtyText(b) })}</p>}
                   </li>
                 );
@@ -255,15 +256,12 @@ export function BillDetailSheet({
                   title={tr("repeat_bill")}
                   onClick={() =>
                     onRepeat(
-                      (bill.items ?? []).map((i, n) => ({
-                        key: i.productId.startsWith("custom:") ? `${i.productId}#${n}` : i.productId,
-                        productId: i.productId,
-                        name: i.name,
-                        unit: i.unit ?? "",
-                        qty: i.qty,
-                        unitPrice: i.unitPrice,
-                        costPrice: i.costPrice ?? 0,
-                      })),
+                      // The same pieces (IMEIs) and batches can't be sold twice: only the item repeats.
+                      (bill.items ?? []).map((i, n) => {
+                        const l = lineFromItem(i, n);
+                        if (l.serials?.length) return { ...l, serials: undefined, qty: 0 };
+                        return { ...l, batch: undefined, exp: undefined };
+                      }).filter((l) => l.qty > 0),
                       bill.customerId ?? "",
                     )
                   }
@@ -298,6 +296,8 @@ export function BillDetailSheet({
 // ── What came back ──────────────────────────────────────────────────────────
 
 interface PickRow {
+  key: string;
+  item: TxnItem;
   productId: string;
   name: string;
   unit: string;
@@ -321,22 +321,34 @@ export function ReturnPickSheet({ bill, onClose, onPick }: { bill: Transaction |
     const f = sub > 0 ? bill.amount / sub : 1;
     const by = new Map<string, PickRow>();
     for (const i of bill.items) {
-      const r = by.get(i.productId);
-      if (r) r.left = roundQty(r.left + i.qty);
-      else
-        by.set(i.productId, { productId: i.productId, name: i.name, unit: i.unit ?? "", costPrice: i.costPrice ?? 0, price: roundMoney(i.unitPrice * f), left: i.qty, back: 0 });
+      const k = lineKey(i);
+      const r = by.get(k);
+      if (r) {
+        r.left = roundQty(r.left + i.qty);
+        if (i.serials?.length) r.item = { ...r.item, serials: [...(r.item.serials ?? []), ...i.serials] };
+      } else
+        by.set(k, { key: k, item: i, productId: i.productId, name: i.name, unit: i.unit ?? "", costPrice: i.costPrice ?? 0, price: roundMoney(i.unitPrice * f), left: i.qty, back: 0 });
     }
     for (const r of by.values()) {
-      r.back = back?.get(r.productId) ?? 0;
+      r.back = back?.get(r.key) ?? 0;
       r.left = Math.max(0, roundQty(r.left - r.back));
     }
     return [...by.values()];
   }, [bill, back]);
+  // IMEIs already brought back can't come back twice.
+  const backSerials = useLiveQuery(async () => {
+    if (!no) return new Set<string>();
+    const rets = await db.transactions.filter((t) => t.type === "return" && t.returnOf === no).toArray();
+    return new Set(rets.flatMap((t) => (t.items ?? []).flatMap((i) => i.serials ?? [])));
+  }, [no]);
+  const [pickedSerials, setPickedSerials] = useState<Record<string, string[]>>({});
+  useEffect(() => setPickedSerials({}), [no]);
 
-  const chosen = rows.filter((r) => (qty[r.productId] ?? 0) > 0);
-  const total = sumMoney(chosen.map((r) => roundMoney(r.price * qty[r.productId])));
+  const qtyOf = (r: PickRow) => (r.item.serials?.length ? (pickedSerials[r.key]?.length ?? 0) : qty[r.key] ?? 0);
+  const chosen = rows.filter((r) => qtyOf(r) > 0);
+  const total = sumMoney(chosen.map((r) => roundMoney(r.price * qtyOf(r))));
   const step = (r: PickRow, d: number) =>
-    setQty((q) => ({ ...q, [r.productId]: Math.min(r.left, Math.max(0, roundQty((q[r.productId] ?? 0) + d))) }));
+    setQty((q) => ({ ...q, [r.key]: Math.min(r.left, Math.max(0, roundQty((q[r.key] ?? 0) + d))) }));
   const nothingLeft = rows.length > 0 && rows.every((r) => r.left <= 0);
 
   return (
@@ -355,13 +367,12 @@ export function ReturnPickSheet({ bill, onClose, onPick }: { bill: Transaction |
           onClick={() =>
             onPick(
               chosen.map((r) => ({
-                key: r.productId,
-                productId: r.productId,
-                name: r.name,
-                unit: r.unit,
-                qty: qty[r.productId],
+                ...lineFromItem(r.item, 0),
+                key: r.key,
+                qty: qtyOf(r),
                 unitPrice: r.price,
                 costPrice: r.costPrice,
+                serials: r.item.serials?.length ? pickedSerials[r.key] : undefined,
               })),
             )
           }
@@ -378,7 +389,12 @@ export function ReturnPickSheet({ bill, onClose, onPick }: { bill: Transaction |
             <p className="text-sm text-muted-foreground">{tr("return_pick_help")}</p>
             <button
               type="button"
-              onClick={() => setQty(Object.fromEntries(rows.map((r) => [r.productId, r.left])))}
+              onClick={() => {
+                setQty(Object.fromEntries(rows.map((r) => [r.key, r.left])));
+                setPickedSerials(
+                  Object.fromEntries(rows.filter((r) => r.item.serials?.length).map((r) => [r.key, (r.item.serials ?? []).filter((c) => !backSerials?.has(c))])),
+                );
+              }}
               className="shrink-0 text-sm font-medium text-primary hover:underline"
             >
               {tr("return_all")}
@@ -386,17 +402,49 @@ export function ReturnPickSheet({ bill, onClose, onPick }: { bill: Transaction |
           </div>
           <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
             {rows.map((r) => {
-              const n = qty[r.productId] ?? 0;
+              const n = qty[r.key] ?? 0;
               const whole = r.left >= 1 ? 1 : r.left;
+              if (r.item.serials?.length) {
+                const picked = pickedSerials[r.key] ?? [];
+                return (
+                  <li key={r.key} className="px-4 py-2.5">
+                    <span dir="auto" className="block truncate font-medium">
+                      {r.name}
+                    </span>
+                    <div className="mt-1.5 space-y-1">
+                      {r.item.serials.map((code) => {
+                        const gone = !!backSerials?.has(code);
+                        const on = picked.includes(code);
+                        return (
+                          <label key={code} className={cn("flex items-center gap-3 rounded-lg px-1 py-1.5", gone && "opacity-50")}>
+                            <input
+                              type="checkbox"
+                              disabled={gone}
+                              checked={on}
+                              onChange={() =>
+                                setPickedSerials((m) => ({ ...m, [r.key]: on ? picked.filter((c) => c !== code) : [...picked, code] }))
+                              }
+                              className="h-5 w-5 accent-[hsl(var(--primary))]"
+                            />
+                            <span className="num text-sm" dir="ltr">
+                              {code}
+                            </span>
+                            {gone && <span className="text-xs text-warning">{tr("returned_already", { n: 1 })}</span>}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </li>
+                );
+              }
               return (
-                <li key={r.productId} className={cn("flex items-center gap-2 px-3 py-2.5", r.left <= 0 && "opacity-50")}>
+                <li key={r.key} className={cn("flex items-center gap-2 px-3 py-2.5", r.left <= 0 && "opacity-50")}>
                   <div className="min-w-0 flex-1 px-1">
                     <span dir="auto" className="block truncate font-medium">
                       {r.name}
                     </span>
                     <span className="num block text-sm text-muted-foreground" dir="ltr">
-                      {formatCurrency(r.price)} · {qtyText(r.left)}
-                      {r.unit && r.unit !== "pcs" ? ` ${unitLabel(r.unit)}` : ""} ↩
+                      {formatCurrency(r.price)} · {lineQtyLabel({ qty: r.left, unit: r.unit, pack: r.item.pack }, unitLabel)} ↩
                     </span>
                     {r.back > 0 && <span className="text-xs text-warning">{tr("returned_already", { n: qtyText(r.back) })}</span>}
                   </div>
@@ -489,7 +537,12 @@ export function BillOptionsSheet({
   showScale,
   canClear,
   onClear,
+  wholesale,
+  onWholesale,
 }: {
+  /** Pro only: the wholesale-rate switch (undefined = not shown). */
+  wholesale?: boolean;
+  onWholesale?: () => void;
   open: boolean;
   onClose: () => void;
   returning: boolean;
@@ -515,6 +568,9 @@ export function BillOptionsSheet({
       <div className="space-y-5">
         <Group>
           <Row icon={<RotateCcw className="h-5 w-5 text-muted-foreground" />} title={tr("return_mode")} subtitle={tr("return_mode_on")} right={<Switch on={returning} onChange={close(onReturning)} label={tr("return_mode")} />} />
+          {wholesale !== undefined && onWholesale && (
+            <Row title={tr("wholesale_rates")} subtitle={tr("wholesale_rates_sub")} right={<Switch on={wholesale} onChange={close(onWholesale)} label={tr("wholesale_rates")} />} />
+          )}
           {canHold && <Row icon={<PauseCircle className="h-5 w-5 text-muted-foreground" />} title={tr("hold_bill")} onClick={close(onHold)} chevron />}
           <Row title={tr("held_n", { n: heldCount })} onClick={close(onHeld)} chevron />
           <Row title={tr("recent_bills")} onClick={close(onRecent)} chevron />

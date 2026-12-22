@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ChevronRight, Eye, UserRound } from "lucide-react";
-import { addTransaction, addTransactions, checkReturn, makeReceiptNo } from "@/lib/db";
+import { addTransaction, addTransactions, baseQty, checkReturn, makeReceiptNo } from "@/lib/db";
 import { notifyIfNewlyLowStock } from "@/lib/notifications";
 import { useTr } from "@/lib/tr";
 import { balanceText } from "@/screens/shared";
@@ -167,7 +167,7 @@ export function PaySheet({
         for (const l of cart) {
           if (isCustom(l)) continue;
           const p = products.find((x) => x.id === l.productId);
-          if (p) notifyIfNewlyLowStock(p.name, roundMoney(p.stock - l.qty), p.minStock, p.unit);
+          if (p) notifyIfNewlyLowStock(p.name, roundMoney(p.stock - baseQty(l)), p.minStock, p.unit);
         }
       onSaved({
         receiptNo,

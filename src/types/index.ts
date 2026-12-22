@@ -12,6 +12,10 @@ export interface Customer {
   promiseDate?: string;
   /** When a payment reminder was last sent (ISO). */
   remindedAt?: string;
+  /** Pro: this customer buys at wholesale rates (the bill switches to them). */
+  priceList?: "wholesale";
+  /** Pro: random key of their read-only balance link ("" / missing = no link). */
+  shareToken?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -50,8 +54,54 @@ export interface Product {
   isActive: boolean;
   /** Product photo from an open product database (https link), when known. */
   imageUrl?: string;
+  /** Pro: price for wholesale customers (0 / missing = same as `price`). */
+  wholesalePrice?: number;
+  /** Pro: bigger packs it is also sold in ("Carton" = 12 pcs at Rs 1,400). */
+  packs?: Pack[];
+  /** Pro: follow batches with expiry dates (medicines) or one code per piece (IMEI). */
+  track?: "expiry" | "serial";
+  /** Pro: the supplier it is usually bought from (reorder list). */
+  supplierId?: string;
+  /** Pro: when it was last put on an order to the supplier (ISO). */
+  orderedAt?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** A bigger pack of a product: `qty` base units for `price` (and its own barcode). */
+export interface Pack {
+  name: string;
+  qty: number;
+  price: number;
+  sku?: string;
+}
+
+/**
+ * Pro: one delivery of a medicine (or any dated item): its batch number,
+ * expiry and how many came. What is left of each batch is worked out from
+ * the item's stock, oldest expiry sold first (see data/batches.ts).
+ */
+export interface Batch {
+  id: string;
+  productId: string;
+  batchNo: string;
+  /** YYYY-MM-DD */
+  expiry: string;
+  qty: number;
+  /** Removed from the shelf as expired/damaged (its stock was taken out). */
+  writtenOff?: boolean;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+/** Pro: one piece with its own code — a phone's IMEI, a serial number. */
+export interface Serial {
+  id: string;
+  productId: string;
+  code: string;
+  note: string;
+  createdAt: string;
+  updatedAt?: string;
 }
 
 export type TransactionType =
@@ -76,6 +126,14 @@ export interface TxnItem {
   /** Cost price per unit at time of sale (for profit). 0 if unknown. */
   costPrice: number;
   unit?: string;
+  /** Pro: sold as a pack — `qty` counts packs of `perPack` base units each. */
+  pack?: string;
+  perPack?: number;
+  /** Pro: the IMEI / serial codes of the pieces on this line. */
+  serials?: string[];
+  /** Pro: batch number and expiry (YYYY-MM-DD) of what was sold (medicines). */
+  batch?: string;
+  exp?: string;
 }
 
 export type PaymentMethod = "cash" | "cheque" | "bank" | "wallet";
@@ -284,7 +342,7 @@ export interface DailySummary {
 /** A deleted item kept in the Recycle Bin so it can be restored. */
 export interface TrashEntry {
   id: string;
-  kind: "customer" | "supplier" | "product" | "transaction" | "expense" | "cheque" | "kist" | "cash";
+  kind: "customer" | "supplier" | "product" | "transaction" | "expense" | "cheque" | "kist" | "cash" | "batch" | "serial" | "staff" | "branch";
   label: string;
   deletedAt: string;
   /** Every record removed by the delete, so restore puts all of them back. */

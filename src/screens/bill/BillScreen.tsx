@@ -31,7 +31,7 @@ import { useBusy } from "@/hooks/useBusy";
 import { beep, useHardwareScanner } from "@/lib/scan";
 import { amountOf } from "@/lib/calc";
 import { deleteBill, updateSettings } from "@/lib/db";
-import { cn, formatCurrency, parseNonNegative, roundMoney, shareOnWhatsApp } from "@/lib/utils";
+import { cn, formatCurrency, parseNonNegative, roundMoney, shareOnWhatsApp, todayLocal } from "@/lib/utils";
 import { TopBar, IconButton } from "@/ui/TopBar";
 import { Button } from "@/ui/Button";
 import { Money } from "@/ui/Money";
@@ -66,8 +66,17 @@ import {
   type CartLine,
   type HeldBill,
   type ScaleMode,
+  lineFromPack,
+  lineQtyLabel,
+  priceFor,
+  repriceCart,
 } from "./cart";
-import type { Product, Transaction } from "@/types";
+import { SerialPickSheet, useSerialsInShop } from "./ProBill";
+import { useFeature } from "@/contexts/ModeContext";
+import { baseQty, cleanSerial, db, sellingBatch } from "@/lib/db";
+import { useLiveQuery } from "dexie-react-hooks";
+import { Chips } from "@/ui/Segmented";
+import type { Batch, Pack, Product, Transaction } from "@/types";
 
 /** Match a scanned code to an item. EAN-13 "0…" and UPC-A are the same code. */
 function findByCode(products: Product[], code: string): Product | undefined {
@@ -78,6 +87,15 @@ function findByCode(products: Product[], code: string): Product | undefined {
     products.find((p) => p.sku && (p.sku === "0" + c || "0" + p.sku === c)) ??
     products.find((p) => p.sku && p.sku.toLowerCase() === c.toLowerCase())
   );
+}
+
+/** Pro: a carton's own barcode. */
+function findPackByCode(products: Product[], code: string): { p: Product; pack: Pack } | undefined {
+  const c = code.trim();
+  if (!c) return undefined;
+  for (const p of products)
+    for (const pack of p.packs ?? []) if (pack.sku && (pack.sku === c || pack.sku === "0" + c || "0" + pack.sku === c)) return { p, pack };
+  return undefined;
 }
 
 const typing = (el: EventTarget | null) =>
@@ -110,6 +128,12 @@ export default function BillScreen() {
   const [discount, setDiscount] = useState(draft.current?.discount ?? "");
   const [returning, setReturning] = useState(!!draft.current?.returning);
   const [returnOf, setReturnOf] = useState<string | undefined>(draft.current?.returnOf);
+  const pro = useFeature("wholesale");
+  const [wholesale, setWholesale] = useState(!!draft.current?.wholesale);
+  const [serialFor, setSerialFor] = useState<Product | null>(null);
+  const serialCodes = useSerialsInShop(pro);
+  // Pro: medicine batches, so a sale carries the batch and expiry it came from.
+  const batches = useLiveQuery(() => (pro ? db.batches.toArray() : Promise.resolve([] as Batch[])), [pro]);
   const [held, setHeld] = useState<HeldBill[]>(() => loadHeld());
   const [query, setQuery] = useState("");
   const [paying, setPaying] = useState(false);
@@ -138,8 +162,19 @@ export default function BillScreen() {
   }, []);
 
   useEffect(() => {
-    if (!done) saveDraft({ cart, customerId, discount, returning: returning || undefined, returnOf });
-  }, [cart, customerId, discount, done, returning, returnOf]);
+    if (!done) saveDraft({ cart, customerId, discount, returning: returning || undefined, returnOf, wholesale: wholesale || undefined });
+  }, [cart, customerId, discount, done, returning, returnOf, wholesale]);
+
+  // Pro: a wholesale customer switches the bill to wholesale rates (and back).
+  const lastCustomer = useRef(customerId);
+  useEffect(() => {
+    if (!pro || lastCustomer.current === customerId) return;
+    lastCustomer.current = customerId;
+    const c = customers?.find((x) => x.id === customerId);
+    const want = c?.priceList === "wholesale";
+    if (want !== wholesale) toggleWholesale(want);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customerId, customers, pro]);
 
   useEffect(() => {
     const clear = () => setPrintDoc(null);
@@ -152,18 +187,62 @@ export default function BillScreen() {
   // A return's prices already carry the bill's discount and tax.
   const taxRate = !returning && modeIncludes(mode, "pro") ? Number(settings?.taxRate) || 0 : 0;
   const t = totals(cart, returning ? 0 : discount, taxRate);
-  const qtyInCart = (id: string) => cart.filter((l) => l.productId === id).reduce((n, l) => n + l.qty, 0);
+  const qtyInCart = (id: string) => roundQty(cart.filter((l) => l.productId === id).reduce((n, l) => n + baseQty(l), 0));
   const scale: ScaleMode = advanced ? settings?.scaleLabels ?? "off" : "off";
 
   function flashItem(id: string) {
     setFlash(id);
     setTimeout(() => setFlash((f) => (f === id ? null : f)), 600);
   }
+  function toggleWholesale(on = !wholesale) {
+    setWholesale(on);
+    setCart((c) => repriceCart(c, products, on));
+    toast(tr(on ? "wholesale_on" : "wholesale_off"));
+  }
+  /** Pro: batch + expiry of the stock a sale takes now; warns when it has expired. */
+  function withBatch(p: Product, line: CartLine): CartLine {
+    if (!pro || p.track !== "expiry" || returning) return line;
+    const b = sellingBatch(p.stock, (batches ?? []).filter((x) => x.productId === p.id));
+    if (!b) return line;
+    if (b.expiry < todayLocal()) toast.error(tr("batch_expired_sale", { name: p.name, batch: b.batchNo || "—" }), { id: `exp-${p.id}` });
+    return { ...line, batch: b.batchNo || undefined, exp: b.expiry };
+  }
   function add(p: Product, qty = 1) {
-    setCart((c) => addLine(c, lineFromProduct(p, qty)));
+    // Pro: a phone is sold by its IMEI — pick which one.
+    if (pro && p.track === "serial" && !returning) {
+      setSerialFor(p);
+      return;
+    }
+    setCart((c) => addLine(c, withBatch(p, lineFromProduct(p, qty, pro && wholesale))));
+    flashItem(p.id);
+  }
+  function addPack(p: Product, pack: Pack, qty = 1) {
+    setCart((c) => addLine(c, withBatch(p, lineFromPack(p, pack, qty))));
+    flashItem(p.id);
+  }
+  function addSerials(p: Product, codes: string[]) {
+    setCart((c) => {
+      const i = c.findIndex((l) => l.key === p.id);
+      if (i < 0) return [...c, { ...lineFromProduct(p, codes.length, pro && wholesale), serials: codes }];
+      const next = [...c];
+      const serials = [...new Set([...(next[i].serials ?? []), ...codes])];
+      next[i] = { ...next[i], serials, qty: serials.length };
+      return next;
+    });
     flashItem(p.id);
   }
   function setQty(key: string, qty: number) {
+    const cur = cart.find((l) => l.key === key);
+    // An IMEI line grows by picking another phone, and shrinks by dropping the last one.
+    if (cur?.serials?.length && qty > 0) {
+      if (qty > cur.qty) {
+        const p = products.find((x) => x.id === cur.productId);
+        if (p) setSerialFor(p);
+        return;
+      }
+      setCart((c) => c.map((l) => (l.key === key ? { ...l, serials: l.serials!.slice(0, qty), qty } : l)));
+      return;
+    }
     if (qty > 0) {
       setCart((c) => c.map((l) => (l.key === key ? { ...l, qty: roundQty(qty) } : l)));
       return;
@@ -199,6 +278,21 @@ export default function BillScreen() {
         return { ok: true, text: `${p.name} ${roundQty(q)} ${unitLabel(p.unit)}` };
       }
     }
+    if (pro) {
+      const hit = findPackByCode(products, code);
+      if (hit) {
+        addPack(hit.p, hit.pack, qty);
+        return { ok: true, text: `${hit.p.name} · ${hit.pack.name}` };
+      }
+      // A phone's IMEI scanned straight onto the bill.
+      const owner = serialCodes?.get(cleanSerial(code));
+      const sp = owner ? products.find((x) => x.id === owner) : undefined;
+      if (sp && !returning) {
+        if (cart.some((l) => l.serials?.includes(cleanSerial(code)))) return { ok: false, text: tr("imei_on_bill", { code: cleanSerial(code) }) };
+        addSerials(sp, [cleanSerial(code)]);
+        return { ok: true, text: `${sp.name} · ${cleanSerial(code)}` };
+      }
+    }
     const p = findByCode(products, code);
     if (p) {
       add(p, qty);
@@ -210,7 +304,7 @@ export default function BillScreen() {
     return { ok: false, text: tr("not_found_code", { code }) };
   }
   const anySheet =
-    paying || picking || scanning || !!editLine || customOpen || !!newItem || !!done || optionsOpen || recentOpen || heldOpen || !!viewBill || !!returnBill || clearing || undoing;
+    paying || picking || scanning || !!editLine || customOpen || !!newItem || !!done || optionsOpen || recentOpen || heldOpen || !!viewBill || !!returnBill || clearing || undoing || !!serialFor;
   useHardwareScanner((code) => {
     const r = onCode(code);
     beep(r.ok);
@@ -246,6 +340,8 @@ export default function BillScreen() {
   }, [products, usualIds]);
 
   function reset() {
+    setWholesale(false);
+    lastCustomer.current = "";
     setCart([]);
     setCustomerId("");
     setDiscount("");
@@ -485,6 +581,14 @@ export default function BillScreen() {
               </button>
             </div>
           )}
+          {pro && wholesale && !returning && (
+            <div className="flex items-center gap-2 rounded-xl border border-primary/40 bg-accent/60 px-3 py-2 text-sm text-accent-foreground">
+              <span className="min-w-0 flex-1 font-medium">{tr("wholesale_rates_on")}</span>
+              <button type="button" onClick={() => toggleWholesale(false)} className="h-9 shrink-0 rounded-lg px-2 font-semibold underline-offset-2 hover:underline">
+                {tr("wholesale_retail")}
+              </button>
+            </div>
+          )}
           <div className="flex gap-2">
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute start-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
@@ -570,11 +674,29 @@ export default function BillScreen() {
                           </span>
                         )}
                       </span>
-                      <Money value={p.price} className="font-semibold" />
+                      <Money value={priceFor(p, pro && wholesale)} className="font-semibold" />
                       <span className="grid h-9 w-9 place-items-center rounded-full bg-primary text-primary-foreground">
                         <Plus className="h-5 w-5" />
                       </span>
                     </button>
+                    {pro && !!p.packs?.length && (
+                      <div className="-mt-1 flex flex-wrap gap-1.5 px-4 pb-3">
+                        {p.packs.map((pk) => (
+                          <button
+                            key={pk.name}
+                            type="button"
+                            onClick={() => {
+                              addPack(p, pk, typed.qty);
+                              setQuery("");
+                            }}
+                            className="inline-flex h-9 items-center gap-1 rounded-full border border-primary/40 bg-accent/50 px-3 text-sm font-medium hover:bg-accent"
+                          >
+                            <Plus className="h-3.5 w-3.5 text-primary" />
+                            {pk.name} ({pk.qty}) · <span className="num" dir="ltr">{formatCurrency(pk.price > 0 ? pk.price : roundMoney(p.price * pk.qty))}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -629,7 +751,7 @@ export default function BillScreen() {
                           )}
                         >
                           <span className="line-clamp-2 text-sm font-medium leading-snug">{p.name}</span>
-                          <Money value={p.price} tone="muted" className="mt-1 text-sm" />
+                          <Money value={priceFor(p, pro && wholesale)} tone="muted" className="mt-1 text-sm" />
                           {n > 0 && (
                             <span className="num absolute -end-1.5 -top-1.5 grid h-6 min-w-6 place-items-center rounded-full bg-primary px-1.5 text-xs font-bold text-primary-foreground" dir="ltr">
                               {Math.round(n * 1000) / 1000}
@@ -744,7 +866,36 @@ export default function BillScreen() {
       />
       <CustomerPicker open={picking} onClose={() => setPicking(false)} customers={customers ?? []} onPick={setCustomerId} allowNone={!!customerId} />
       <Scanner open={scanning} onClose={() => setScanning(false)} onScan={(c) => onCode(c)} continuous title={tr("scan_to_bill")} />
-      <LineSheet line={editLine} onClose={() => setEditLine(null)} onSave={(l) => setCart((c) => c.map((x) => (x.key === l.key ? l : x)))} onRemove={(k) => setQty(k, 0)} returning={returning} />
+      <LineSheet
+        line={editLine}
+        onClose={() => setEditLine(null)}
+        onSave={(oldKey, l) =>
+          setCart((c) => {
+            const rest = c.filter((x) => x.key !== oldKey);
+            const i = c.findIndex((x) => x.key === oldKey);
+            // Changing pieces ↔ carton may meet a line already in that pack: join them.
+            const same = rest.findIndex((x) => x.key === l.key);
+            if (same >= 0) {
+              const merged = [...rest];
+              merged[same] = { ...merged[same], qty: roundQty(merged[same].qty + l.qty) };
+              return merged;
+            }
+            return [...rest.slice(0, i), l, ...rest.slice(i)];
+          })
+        }
+        onRemove={(k) => setQty(k, 0)}
+        returning={returning}
+        product={pro && editLine ? products.find((p) => p.id === editLine.productId) : undefined}
+      />
+      <SerialPickSheet
+        product={serialFor}
+        taken={cart.flatMap((l) => l.serials ?? [])}
+        onClose={() => setSerialFor(null)}
+        onPick={(codes) => {
+          if (serialFor) addSerials(serialFor, codes);
+          setSerialFor(null);
+        }}
+      />
       <CustomItemSheet
         open={customOpen}
         initialName={typed.rest}
@@ -782,6 +933,8 @@ export default function BillScreen() {
         showScale={advanced}
         canClear={cart.length > 0 || !!customerId}
         onClear={() => setClearing(true)}
+        wholesale={pro && !returning ? wholesale : undefined}
+        onWholesale={() => toggleWholesale()}
       />
       <HeldSheet open={heldOpen} onClose={() => setHeldOpen(false)} held={held} customers={customers ?? []} onResume={resume} onDrop={(id) => putHeld(held.filter((h) => h.id !== id))} />
       <RecentBillsSheet open={recentOpen} onClose={() => setRecentOpen(false)} customers={customers ?? []} onOpen={setViewBill} />
@@ -848,15 +1001,24 @@ function CartList({
         <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
           {cart.map((l) => {
             const p = isCustom(l) ? undefined : products.find((x) => x.id === l.productId);
-            const short = !returning && p && tracksStock(p) && p.stock < l.qty;
+            const short = !returning && p && tracksStock(p) && p.stock < baseQty(l);
             return (
               <li key={l.key} className="flex items-center gap-2 px-3 py-2.5">
                 <button type="button" onClick={() => onEdit(l)} className="min-w-0 flex-1 rounded-lg px-1 py-1 text-start hover:bg-muted/50">
                   <span className="block truncate font-medium">{l.name}</span>
                   <span className="num block text-sm text-muted-foreground" dir="ltr">
-                    {formatCurrency(l.unitPrice)} × {Math.round(l.qty * 1000) / 1000}
-                    {l.unit && l.unit !== "pcs" ? ` ${unitLabel(l.unit)}` : ""} = <span className="font-semibold text-foreground">{formatCurrency(roundMoney(l.qty * l.unitPrice))}</span>
+                    {formatCurrency(l.unitPrice)} × {lineQtyLabel(l, unitLabel)} = <span className="font-semibold text-foreground">{formatCurrency(roundMoney(l.qty * l.unitPrice))}</span>
                   </span>
+                  {l.serials?.length ? (
+                    <span className="num block truncate text-xs text-muted-foreground" dir="ltr">
+                      IMEI {l.serials.join(", ")}
+                    </span>
+                  ) : null}
+                  {l.exp && (
+                    <span className={cn("block text-xs", l.exp < todayLocal() ? "font-medium text-destructive" : "text-muted-foreground")}>
+                      {[l.batch && `B ${l.batch}`, `Exp ${l.exp}`].filter(Boolean).join(" · ")}
+                    </span>
+                  )}
                   {short && <span className="text-xs text-warning">{tr("only_left", { n: stockText(p!) })}</span>}
                 </button>
                 <div className="flex shrink-0 items-center rounded-full border border-input" dir="ltr">
@@ -884,23 +1046,36 @@ function LineSheet({
   onSave,
   onRemove,
   returning,
+  product,
 }: {
   line: CartLine | null;
   onClose: () => void;
-  onSave: (l: CartLine) => void;
+  onSave: (oldKey: string, l: CartLine) => void;
   onRemove: (key: string) => void;
   returning?: boolean;
+  /** Pro: the item, so the line can switch between pieces and its packs. */
+  product?: Product;
 }) {
   const tr = useTr();
   const [qty, setQty] = useState("");
   const [price, setPrice] = useState("");
   const [byAmount, setByAmount] = useState("");
+  const [packName, setPackName] = useState("");
   useEffect(() => {
     if (!line) return;
     setQty(String(line.qty));
     setPrice(String(line.unitPrice));
     setByAmount("");
+    setPackName(line.pack ?? "");
   }, [line]);
+  const packs = !line?.serials?.length ? product?.packs ?? [] : [];
+  /** Sell the line as pieces or as one of the item's packs: price and cost follow. */
+  function switchPack(name: string) {
+    if (!line || !product || name === packName) return;
+    setPackName(name);
+    const pk = packs.find((x) => x.name === name);
+    setPrice(String(pk ? (pk.price > 0 ? pk.price : roundMoney(product.price * pk.qty)) : product.price));
+  }
   const q = Number(qty);
   const p = parseNonNegative(price) ?? 0;
   const valid = Number.isFinite(q) && q > 0;
@@ -935,7 +1110,20 @@ function LineSheet({
             className="flex-1"
             disabled={!valid}
             onClick={() => {
-              if (line && valid) onSave({ ...line, qty: roundQty(q), unitPrice: roundMoney(p) });
+              if (line && valid) {
+                const pk = packs.find((x) => x.name === packName);
+                const base = { ...line, qty: roundQty(q), unitPrice: roundMoney(p), manualPrice: line.manualPrice || roundMoney(p) !== line.unitPrice };
+                if (product && packName !== (line.pack ?? ""))
+                  onSave(line.key, {
+                    ...base,
+                    key: pk ? `${product.id}#${pk.name}` : product.id,
+                    pack: pk?.name,
+                    perPack: pk?.qty,
+                    costPrice: roundMoney((product.costPrice || 0) * (pk?.qty ?? 1)),
+                    manualPrice: false,
+                  });
+                else onSave(line.key, base);
+              }
               onClose();
             }}
           >
@@ -945,9 +1133,19 @@ function LineSheet({
       }
     >
       <div className="space-y-4">
+        {packs.length > 0 && product && (
+          <div>
+            <p className="mb-1.5 text-sm font-medium text-muted-foreground">{tr("sold_as")}</p>
+            <Chips
+              value={packName}
+              onChange={switchPack}
+              options={[{ value: "", label: unitLabel(product.unit) }, ...packs.map((pk) => ({ value: pk.name, label: `${pk.name} (${pk.qty})` }))]}
+            />
+          </div>
+        )}
         <div>
           <label htmlFor="line-qty" className="mb-1.5 block text-sm font-medium text-muted-foreground">
-            {tr("quantity")} {line?.unit ? `(${unitLabel(line.unit)})` : ""}
+            {tr("quantity")} {packName ? `(${packName})` : line?.unit ? `(${unitLabel(line.unit)})` : ""}
           </label>
           <div className="flex items-center gap-2" dir="ltr">
             <button type="button" onClick={() => setQty(String(Math.max(0, roundQty((Number(qty) || 0) - 1))))} className="grid h-14 w-14 place-items-center rounded-xl border border-input" aria-label={tr("less")}>

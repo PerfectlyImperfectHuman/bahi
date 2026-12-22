@@ -126,6 +126,16 @@ const items: Field = (v) => {
         costPrice: finite(i.costPrice) && Number(i.costPrice) >= 0 ? roundMoney(Number(i.costPrice)) : 0,
       };
       if (typeof i.unit === "string" && i.unit) line.unit = i.unit.slice(0, 20);
+      if (typeof i.pack === "string" && i.pack && finite(i.perPack) && Number(i.perPack) > 0) {
+        line.pack = i.pack.slice(0, 30);
+        line.perPack = Math.round(Number(i.perPack) * 1000) / 1000;
+      }
+      if (Array.isArray(i.serials)) {
+        const codes = i.serials.filter((c): c is string => typeof c === "string" && !!c.trim()).slice(0, 100).map((c) => c.trim().slice(0, 40));
+        if (codes.length) line.serials = codes;
+      }
+      if (typeof i.batch === "string" && i.batch) line.batch = i.batch.slice(0, 40);
+      if (typeof i.exp === "string" && /^\d{4}-\d{2}-\d{2}$/.test(i.exp)) line.exp = i.exp;
       return line;
     });
   return out.length ? out : undefined;
@@ -152,6 +162,8 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     email: str(120),
     promiseDate: (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined),
     remindedAt: optDate,
+    priceList: oneOf(["wholesale"] as const),
+    shareToken: (v) => (typeof v === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(v) ? v : undefined),
   },
   suppliers: {
     ...common,
@@ -176,6 +188,26 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     minStock: (v) => (finite(v) && Number(v) >= 0 ? Number(v) : 0),
     isActive: bool(true),
     imageUrl: (v) => (typeof v === "string" && v.length <= 300 && /^https:\/\/images\.open(food|beauty|petfood|products)facts\.org\//.test(v) ? v : undefined),
+    wholesalePrice: (v) => (finite(v) && Number(v) > 0 ? roundMoney(Number(v)) : undefined),
+    packs: (v) => {
+      if (!Array.isArray(v)) return undefined;
+      const out = v
+        .filter((x): x is Rec => !!x && typeof x === "object" && typeof (x as Rec).name === "string" && finite((x as Rec).qty) && Number((x as Rec).qty) > 0)
+        .slice(0, 6)
+        .map((x) => {
+          const pk: Rec = {
+            name: String(x.name).slice(0, 30),
+            qty: Math.round(Number(x.qty) * 1000) / 1000,
+            price: finite(x.price) && Number(x.price) >= 0 ? roundMoney(Number(x.price)) : 0,
+          };
+          if (typeof x.sku === "string" && x.sku) pk.sku = x.sku.slice(0, 60);
+          return pk;
+        });
+      return out.length ? out : undefined;
+    },
+    track: oneOf(["expiry", "serial"] as const),
+    supplierId: optStr(80),
+    orderedAt: optDate,
   },
   transactions: {
     ...common,
@@ -264,6 +296,26 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     direction: oneOf(["in", "out"] as const, true),
     amount: money({ required: true, positive: true }),
     note: str(300),
+  },
+  batches: {
+    ...common,
+    productId: str(80, true),
+    batchNo: str(40),
+    expiry: (v) => {
+      if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+      throw new Reject();
+    },
+    qty: (v) => {
+      if (!finite(v) || Number(v) <= 0) throw new Reject();
+      return Math.round(Number(v) * 1000) / 1000;
+    },
+    writtenOff: (v) => (v === true ? true : undefined),
+  },
+  serials: {
+    ...common,
+    productId: str(80, true),
+    code: str(40, true),
+    note: str(200),
   },
   stockAdjustments: {
     ...common,

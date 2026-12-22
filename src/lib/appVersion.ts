@@ -8,7 +8,9 @@
  */
 // 3: "return" entries (older apps would drop them and show wrong balances/stock).
 // 4: galla cash moves and the carried-over galla (older apps would show a different galla).
-export const SYNC_PROTOCOL = 4;
+// 5: Pro tools — packs (cartons) on bill lines, batches/IMEI, staff, branches
+//    (older apps would drop the pack size and count stock wrong).
+export const SYNC_PROTOCOL = 5;
 
 /** Shape of the Firestore doc config/app (publicly readable, admin-written). */
 export interface AppConfig {

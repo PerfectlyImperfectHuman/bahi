@@ -39,6 +39,7 @@ export async function addCustomer(
     email: (c.email ?? "").trim(),
     isActive: c.isActive !== false,
     creditLimit: nonNegative(c.creditLimit),
+    priceList: c.priceList === "wholesale" ? "wholesale" : undefined,
     id: crypto.randomUUID(),
     createdAt: now,
     updatedAt: now,
@@ -66,6 +67,7 @@ export async function updateCustomer(id: string, updates: Partial<Customer>): Pr
     };
     updated.name = requireName(updated.name);
     updated.creditLimit = nonNegative(updated.creditLimit);
+    if (updated.priceList !== "wholesale") delete updated.priceList;
     await putRecord("customers", asRec(updated));
   });
 }

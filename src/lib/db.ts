@@ -35,6 +35,8 @@ export * from "@/data/trash";
 export * from "@/data/backup";
 export * from "@/data/daycash";
 export * from "@/data/bills";
+export * from "@/data/batches";
+export * from "@/data/reorder";
 export * from "@/data/khata";
 export * from "@/data/galla";
 export * from "@/data/remote";
