@@ -14,6 +14,7 @@
  * computes the same stock. Deleting an entry automatically "returns" its stock
  * and restoring it from the Recycle Bin takes it out again — no special code.
  */
+import { requirePerm } from "./actor";
 import type { Product, StockAdjustment, Transaction } from "@/types";
 import { db } from "./schema";
 import {
@@ -206,6 +207,7 @@ async function assertSkuFree(sku: string, selfId?: string, packs?: Product["pack
 export async function addProduct(
   p: Omit<Product, "id" | "createdAt" | "updatedAt" | "openingStock">,
 ): Promise<Product> {
+  requirePerm("items");
   const now = nowIso();
   const opening = roundQty(Number(p.stock) || 0);
   const n: Product = {
@@ -232,6 +234,7 @@ export async function addProduct(
 export async function addProducts(
   list: Omit<Product, "id" | "createdAt" | "updatedAt" | "openingStock">[],
 ): Promise<Product[]> {
+  requirePerm("items");
   const now = nowIso();
   const made: Product[] = list.map((p) => {
     const opening = roundQty(Number(p.stock) || 0);
@@ -266,6 +269,7 @@ export async function addProducts(
  * changes or none does. Prices below zero are refused.
  */
 export async function setPrices(changes: { id: string; price?: number; costPrice?: number }[]): Promise<number> {
+  requirePerm("items");
   const clean = changes.filter((c) => c.price !== undefined || c.costPrice !== undefined);
   if (!clean.length) return 0;
   for (const c of clean)
@@ -293,6 +297,7 @@ export async function setPrices(changes: { id: string; price?: number; costPrice
  * use setProductStock() so the change is recorded as an adjustment.
  */
 export async function updateProduct(id: string, updates: Partial<Product>): Promise<void> {
+  requirePerm("items");
   await writeTx(["products"], async () => {
     const existing = await db.products.get(id);
     if (!existing) throw new ValidationError("Product not found", "err_not_found");
@@ -314,6 +319,7 @@ export async function updateProduct(id: string, updates: Partial<Product>): Prom
 
 /** Record a stock change (+ received, − damaged/lost/correction). */
 export async function adjustStock(productId: string, delta: number, reason = "Adjustment", setTo?: number): Promise<void> {
+  requirePerm("items");
   const d = roundQty(Number(delta));
   if (!Number.isFinite(d) || d === 0) return;
   await writeTx(["products", "stockAdjustments"], async () => {
@@ -336,6 +342,7 @@ export async function adjustStock(productId: string, delta: number, reason = "Ad
 
 /** Set stock to an exact counted quantity (records the difference). */
 export async function setProductStock(productId: string, counted: number, reason = "Stock count"): Promise<void> {
+  requirePerm("items");
   const target = roundQty(Number(counted));
   if (!Number.isFinite(target)) throw new ValidationError("Invalid stock quantity", "err_stock_qty");
   const current = await getProductStock(productId);
@@ -344,10 +351,12 @@ export async function setProductStock(productId: string, counted: number, reason
 
 /** Backwards-compatible: move stock by delta. */
 export async function updateProductStock(id: string, delta: number): Promise<void> {
+  requirePerm("items");
   await adjustStock(id, delta, "Manual adjustment");
 }
 
 export async function deleteProduct(id: string): Promise<void> {
+  requirePerm("delete");
   await writeTx(["products", "trash"], async () => {
     const p = await db.products.get(id);
     if (!p) return;

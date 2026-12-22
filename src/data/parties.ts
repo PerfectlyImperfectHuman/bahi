@@ -1,6 +1,7 @@
 /**
  * parties.ts — customers and suppliers.
  */
+import { requirePerm } from "./actor";
 import type { Customer, Supplier } from "@/types";
 import { roundMoney } from "@/lib/utils";
 import { db } from "./schema";
@@ -82,6 +83,7 @@ export async function updateCustomer(id: string, updates: Partial<Customer>): Pr
  * everything back together.
  */
 export async function deleteCustomer(id: string): Promise<void> {
+  requirePerm("delete");
   await writeTx(["customers", "kists", "kistInstallments", "trash"], async () => {
     const customer = await db.customers.get(id);
     if (!customer) return;
@@ -155,6 +157,7 @@ export async function updateSupplier(id: string, updates: Partial<Supplier>): Pr
 
 /** Remove a supplier (to the Recycle Bin). Past purchases/payments are kept — see deleteCustomer. */
 export async function deleteSupplier(id: string): Promise<void> {
+  requirePerm("delete");
   await writeTx(["suppliers", "trash"], async () => {
     const supplier = await db.suppliers.get(id);
     if (!supplier) return;

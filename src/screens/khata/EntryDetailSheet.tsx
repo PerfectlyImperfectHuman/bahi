@@ -1,4 +1,5 @@
 import { unitLabel } from "@/screens/items/ItemSheet";
+import { useCan, useStaffName } from "@/hooks/useActor";
 import { useState } from "react";
 import { toast } from "sonner";
 import { MessageCircle, Pencil, Trash2 } from "lucide-react";
@@ -35,11 +36,14 @@ export function EntryDetailSheet({
   onEdit: (t: Transaction) => void;
 }) {
   const tr = useTr();
+  const canDelete = useCan("delete");
+  const canEdit = useCan("edit");
   const { lang } = useLanguage();
   const settings = useSettings();
   const [busy, run] = useBusy();
   const [confirm, setConfirm] = useState(false);
   const t = line?.t;
+  const byName = useStaffName(t?.by);
   const isC = kind === "c";
 
   const title = !t
@@ -78,7 +82,7 @@ export function EntryDetailSheet({
         footer={
           t && (
             <div className="flex gap-2">
-              <Button variant="danger-ghost" size="lg" icon={<Trash2 className="h-5 w-5" />} onClick={() => setConfirm(true)} aria-label={tr("delete")} />
+              {canDelete && <Button variant="danger-ghost" size="lg" icon={<Trash2 className="h-5 w-5" />} onClick={() => setConfirm(true)} aria-label={tr("delete")} />}
               {isC && (t.type === "credit" || t.type === "payment") && (
                 <Button
                   variant="secondary"
@@ -89,7 +93,7 @@ export function EntryDetailSheet({
                   {tr("share")}
                 </Button>
               )}
-              {!t.items?.length && !line!.info && (
+              {canEdit && !t.items?.length && !line!.info && (
                 <Button size="lg" className="flex-1" icon={<Pencil className="h-5 w-5" />} onClick={() => onEdit(t)}>
                   {tr("edit")}
                 </Button>
@@ -112,6 +116,7 @@ export function EntryDetailSheet({
               {(t.type === "payment" || t.type === "supplier_payment") && <Item label={tr("paid_by")} value={tr(methodKey)} />}
               {t.receiptNo && <Item label={tr("receipt_no")} value={t.receiptNo} />}
               {!line.info && <Item label={tr("balance_after")} value={balanceText(line.balance, tr)} num />}
+              {byName && <Item label={tr("written_by")} value={byName} />}
               {t.editedAt && (
                 <Item label={tr("changed_on")} value={`${dayHeader(toLocalDateInput(t.editedAt), tr, lang)} · ${timeOf(t.editedAt, lang)}`} />
               )}

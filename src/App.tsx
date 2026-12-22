@@ -1,3 +1,4 @@
+import { normaliseMode } from "./lib/modeConfig";
 import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
 import { Toaster, toast } from "sonner";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -65,6 +66,8 @@ type BootPhase = "splash" | "first_run" | "pin" | "main" | "boot_error";
 const RELOCK_AFTER_MS = 60_000;
 
 const hasValidPin = (s: Settings | null) => !!s && s.pinEnabled && /^\d{4}$/.test(s.pinCode);
+/** Pro staff mode on this phone: the lock screen also takes staff PINs. Needs the owner's PIN lock. */
+const staffOn = (s: Settings | null) => !!s && !!s.staffMode && normaliseMode(s.shopType) === "pro" && hasValidPin(s);
 
 /** Ask the browser not to evict our IndexedDB under storage pressure. */
 async function requestPersistentStorage() {
@@ -188,6 +191,18 @@ export default function App() {
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, [phase]);
 
+  // "Lock / change person" (staff mode) asks for a PIN again at once.
+  useEffect(() => {
+    const lock = () => {
+      void initSettings().then((s) => {
+        setSettings(s);
+        if (hasValidPin(s)) setRelocked(true);
+      });
+    };
+    window.addEventListener("bahi:lock", lock);
+    return () => window.removeEventListener("bahi:lock", lock);
+  }, []);
+
   const handleFirstRunComplete = () => {
     initSettings().then((s) => {
       setSettings(s);
@@ -278,6 +293,7 @@ export default function App() {
             <PinLock
               expectedPin={settings.pinCode}
               onSuccess={handlePinSuccess}
+              staffMode={staffOn(settings)}
             />
           ) : (
             <BrowserRouter>
@@ -314,7 +330,7 @@ export default function App() {
           )}
           {relocked && phase === "main" && settings && hasValidPin(settings) && (
             <div className="fixed inset-0 z-[1000] overflow-y-auto bg-background">
-              <PinLock expectedPin={settings.pinCode} onSuccess={() => setRelocked(false)} />
+              <PinLock expectedPin={settings.pinCode} onSuccess={() => setRelocked(false)} staffMode={staffOn(settings)} />
             </div>
           )}
         </ModeProvider>

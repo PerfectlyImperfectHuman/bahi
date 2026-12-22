@@ -1,3 +1,4 @@
+import { useCan } from "@/hooks/useActor";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowDownUp, MoreVertical, Package, Plus, ScanLine, Search, Truck, X } from "lucide-react";
@@ -48,7 +49,11 @@ export default function ItemsHome() {
   });
   const [cat, setCat] = useState("");
   const [open, setOpen] = useState<Product | null>(null);
-  const [adding, setAdding] = useState<{ sku?: string; name?: string } | null>(null);
+  const [adding, setAddingRaw] = useState<{ sku?: string; name?: string } | null>(null);
+  const canItems = useCan("items");
+  const canProfit = useCan("profit");
+  // Staff who may not change items get a word instead of a form that cannot be saved.
+  const setAdding = (v: { sku?: string; name?: string } | null) => (v && !canItems ? toast(tr("staff_items_view")) : setAddingRaw(v));
   const [scanning, setScanning] = useState(false);
   const [tool, setTool] = useState<Tool | null>(null);
   const [sort, setSortState] = useState<Sort>(readSort);
@@ -117,16 +122,18 @@ export default function ItemsHome() {
     <>
       <TopBar
         title={tr("nav_items")}
-        subtitle={active.length ? tr("items_summary", { n: active.length, worth: formatCurrency(worth) }) : undefined}
+        subtitle={active.length && canProfit ? tr("items_summary", { n: active.length, worth: formatCurrency(worth) }) : undefined}
         actions={
           <>
             <IconButton label={tr("scan")} onClick={() => setScanning(true)}>
               <ScanLine className="h-5 w-5" />
             </IconButton>
-            <IconButton label={tr("more_options")} onClick={() => setTool("menu")}>
-              <MoreVertical className="h-5 w-5" />
-            </IconButton>
-            <Button size="sm" className="hidden lg:inline-flex" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding({})}>
+            {canItems && (
+              <IconButton label={tr("more_options")} onClick={() => setTool("menu")}>
+                <MoreVertical className="h-5 w-5" />
+              </IconButton>
+            )}
+            <Button size="sm" className={cn("hidden", canItems && "lg:inline-flex")} icon={<Plus className="h-4 w-4" />} onClick={() => setAdding({})}>
               {tr("new_item")}
             </Button>
           </>
@@ -291,7 +298,7 @@ export default function ItemsHome() {
         )}
       </div>
 
-      {all.length > 0 && (
+      {all.length > 0 && canItems && (
         <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] end-4 z-20 lg:hidden">
           <Button size="lg" className="rounded-full shadow-lg shadow-primary/25" icon={<Plus className="h-5 w-5" />} onClick={() => setAdding({})}>
             {tr("new_item")}

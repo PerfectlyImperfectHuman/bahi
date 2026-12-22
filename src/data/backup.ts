@@ -1,6 +1,7 @@
 /**
  * backup.ts — export / import, local safety snapshots, delete-all.
  */
+import { requirePerm } from "./actor";
 import type { Settings } from "@/types";
 import { db, SYNC_TABLES, type AnyRecord, type Snapshot } from "./schema";
 import {
@@ -202,6 +203,7 @@ function usableSettings(s: Partial<Settings>): Partial<Settings> {
 
 /** Backwards-compatible wrapper: safe MERGE import of a JSON string. */
 export async function importData(json: string): Promise<ImportResult> {
+  requirePerm("backup");
   return applyImport(parseBackup(json), "merge");
 }
 

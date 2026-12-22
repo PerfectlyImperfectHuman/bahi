@@ -1,6 +1,7 @@
 /**
  * kists.ts — installment (kist) plans.
  */
+import { requirePerm } from "./actor";
 import type { KistFrequency, KistInstallment, KistPlan } from "@/types";
 import { addMonthsClamped } from "@/lib/utils";
 import { db } from "./schema";
@@ -170,6 +171,7 @@ export async function undoInstallmentPaid(installmentId: string, transactionId: 
 
 /** Delete a plan and its schedule (to Recycle Bin). Recorded payments stay. */
 export async function deleteKistPlan(planId: string): Promise<void> {
+  requirePerm("delete");
   await writeTx(["kists", "kistInstallments", "trash"], async () => {
     const plan = await db.kists.get(planId);
     if (!plan) return;

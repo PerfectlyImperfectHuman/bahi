@@ -11,6 +11,7 @@
  * A day's opening cash set by hand always wins. Before the first day with an
  * opening or a count, the galla starts at 0.
  */
+import { requirePerm } from "./actor";
 import type { CashMove, DayCash, Expense, PaymentMethod, Transaction } from "@/types";
 import { addDaysLocal, isWithin, roundMoney, startOfLocalDay, endOfLocalDay, sumMoney, toLocalDateInput } from "@/lib/utils";
 import { db } from "./schema";
@@ -237,6 +238,7 @@ export async function setDayCount(day: string, counted: number | null, expected:
 }
 
 export async function addCashMove(m: { direction: "in" | "out"; amount: number; note: string; date: string }): Promise<CashMove> {
+  requirePerm("cashOut");
   if (m.direction !== "in" && m.direction !== "out") throw new ValidationError("Bad direction");
   const now = nowIso();
   const n: CashMove = {
@@ -253,6 +255,7 @@ export async function addCashMove(m: { direction: "in" | "out"; amount: number; 
 }
 
 export async function updateCashMove(id: string, u: { amount?: number; note?: string; direction?: "in" | "out" }): Promise<void> {
+  requirePerm("cashOut");
   await writeTx(["cashMoves"], async () => {
     const m = await db.cashMoves.get(id);
     if (!m) throw new ValidationError("Entry not found", "err_not_found");
@@ -268,6 +271,7 @@ export async function updateCashMove(id: string, u: { amount?: number; note?: st
 }
 
 export async function deleteCashMove(id: string): Promise<void> {
+  requirePerm("delete");
   await writeTx(["cashMoves", "trash"], async () => {
     const m = await db.cashMoves.get(id);
     if (!m) return;

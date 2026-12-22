@@ -1,3 +1,4 @@
+import { useCan } from "@/hooks/useActor";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -77,6 +78,9 @@ export function ItemSheet({
   /** Called with the new item (Bill uses this to add it to the cart). */
   onSaved?: (p: Product) => void;
 }) {
+  const canItems = useCan("items");
+  const canProfit = useCan("profit");
+  const canDelete = useCan("delete");
   const tr = useTr();
   const { lang } = useLanguage();
   const settings = useSettings();
@@ -257,9 +261,12 @@ export function ItemSheet({
         subtitle={editing ? product?.name : undefined}
         focusField={!editing}
         footer={
+          !canItems ? (
+            <p className="py-2 text-center text-sm text-muted-foreground">{tr("staff_items_view")}</p>
+          ) : (
           <div className="flex gap-2">
             {editing ? (
-              <Button variant="danger-ghost" size="lg" onClick={() => setConfirmDelete(true)} aria-label={tr("delete_item")}>
+              <Button variant="danger-ghost" size="lg" disabled={!canDelete} onClick={() => setConfirmDelete(true)} aria-label={tr("delete_item")}>
                 <Trash2 className="h-5 w-5" />
               </Button>
             ) : (
@@ -271,15 +278,16 @@ export function ItemSheet({
               {tr("save")}
             </Button>
           </div>
+          )
         }
       >
         <form
-          className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
-            void save(!editing);
+            if (canItems) void save(!editing);
           }}
         >
+          <fieldset disabled={!canItems} className="min-w-0 space-y-4">
           {/* Stock card (editing) */}
           {live && (
             <div className="rounded-2xl border border-border bg-muted/40 p-4">
@@ -293,7 +301,7 @@ export function ItemSheet({
               >
                 {stockText(live)}
               </p>
-              <div className="mt-3 grid grid-cols-3 gap-2">
+              {canItems && <div className="mt-3 grid grid-cols-3 gap-2">
                 <StockBtn
                   icon={<PackagePlus className="h-5 w-5" />}
                   label={tr("stock_in")}
@@ -301,7 +309,7 @@ export function ItemSheet({
                 />
                 <StockBtn icon={<PackageMinus className="h-5 w-5" />} label={tr("stock_out")} onClick={() => setStockMode("out")} />
                 <StockBtn icon={<PackageCheck className="h-5 w-5" />} label={tr("stock_count")} onClick={() => setStockMode("count")} />
-              </div>
+              </div>}
             </div>
           )}
 
@@ -398,9 +406,9 @@ export function ItemSheet({
               }}
               strong
             />
-            <MoneyInput id="item-cost" label={`${tr("cost_price")} · ${tr("optional")}`} value={f.cost} onChange={(v) => set("cost", v)} />
+            {canProfit && <MoneyInput id="item-cost" label={`${tr("cost_price")} · ${tr("optional")}`} value={f.cost} onChange={(v) => set("cost", v)} />}
           </div>
-          {lastBuy && (
+          {canProfit && lastBuy && (
             <p className="-mt-2 text-sm text-muted-foreground">
               {tr("last_bought_at", { amount: formatCurrency(lastBuy.price), date: formatDate(lastBuy.date) })}
             </p>
@@ -410,7 +418,7 @@ export function ItemSheet({
               {tr("price_zero_q")}
             </p>
           )}
-          {price > 0 && cost > 0 && (
+          {canProfit && price > 0 && cost > 0 && (
             <p className={cn("-mt-2 text-sm", profit >= 0 ? "text-success" : "text-destructive")}>
               {profit >= 0
                 ? tr("profit_each", { amount: formatCurrency(profit), pct: Math.round((profit / price) * 100), unit: unitLabel(f.unit) })
@@ -525,6 +533,7 @@ export function ItemSheet({
             </>
           )}
           <button type="submit" hidden />
+          </fieldset>
         </form>
       </Sheet>
 

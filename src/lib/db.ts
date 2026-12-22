@@ -38,6 +38,8 @@ export * from "@/data/bills";
 export * from "@/data/batches";
 export * from "@/data/reorder";
 export * from "@/data/share";
+export * from "@/data/actor";
+export * from "@/data/staff";
 export * from "@/data/khata";
 export * from "@/data/galla";
 export * from "@/data/remote";

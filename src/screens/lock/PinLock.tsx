@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { useTr } from "@/lib/tr";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/hooks/useData";
-import { initSettings, requestLockReset, cancelLockReset, lockResetRemainingMs, removeAppLock } from "@/lib/db";
+import { initSettings, requestLockReset, cancelLockReset, lockResetRemainingMs, removeAppLock, setActor, staffByPin, OWNER } from "@/lib/db";
 import { isValidSignInPin, loadCloud } from "@/lib/cloud";
 import { Button } from "@/ui/Button";
 import { inputClass } from "@/ui/Field";
@@ -99,7 +99,7 @@ const clock = (secs: number) => `${Math.floor(secs / 60)}:${String(secs % 60).pa
  * The lock screen. Shows whose shop it is, takes the PIN, and if it is
  * forgotten offers two ways back in — none of which deletes any records.
  */
-export default function PinLock({ expectedPin, onSuccess }: { expectedPin: string; onSuccess: () => void }) {
+export default function PinLock({ expectedPin, onSuccess, staffMode }: { expectedPin: string; onSuccess: () => void; staffMode?: boolean }) {
   const tr = useTr();
   const settings = useSettings();
   const [pin, setPin] = useState("");
@@ -178,8 +178,18 @@ export default function PinLock({ expectedPin, onSuccess }: { expectedPin: strin
   };
 
   const tryComplete = useCallback(
-    (next: string) => {
+    async (next: string) => {
+      // Staff mode: a staff PIN opens the app as that person, with their limits.
+      const staff = next !== expectedPin && staffMode ? await staffByPin(next).catch(() => null) : null;
+      if (staff) {
+        writeAttempts({ fails: 0, lockedUntil: 0 });
+        setActor(staff);
+        toast.success(tr("staff_hello", { name: staff.name }));
+        onSuccess();
+        return;
+      }
       if (next === expectedPin) {
+        setActor(OWNER);
         writeAttempts({ fails: 0, lockedUntil: 0 });
         void cancelLockReset().then((wasPending) => {
           if (wasPending) toast.warning(tr("lock_reset_cancelled"), { duration: 10_000 });
@@ -200,7 +210,7 @@ export default function PinLock({ expectedPin, onSuccess }: { expectedPin: strin
         setPin("");
       }, 450);
     },
-    [expectedPin, onSuccess, tr],
+    [expectedPin, onSuccess, tr, staffMode],
   );
 
   const onDigit = useCallback(
@@ -209,7 +219,7 @@ export default function PinLock({ expectedPin, onSuccess }: { expectedPin: strin
       const next = pin + d;
       setPin(next);
       // A short pause so the fourth dot is seen filling before the check.
-      if (next.length === 4) window.setTimeout(() => tryComplete(next), 80);
+      if (next.length === 4) window.setTimeout(() => void tryComplete(next), 80);
     },
     [pin, waitSecs, wrong, tryComplete],
   );

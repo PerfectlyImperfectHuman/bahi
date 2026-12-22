@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useCan } from "@/hooks/useActor";
 import { AlertTriangle, ChevronRight, Eye, UserRound } from "lucide-react";
 import { addTransaction, addTransactions, baseQty, checkReturn, makeReceiptNo } from "@/lib/db";
 import { notifyIfNewlyLowStock } from "@/lib/notifications";
@@ -101,6 +102,8 @@ export function PaySheet({
   const suggestions = useMemo(() => cashSuggestions(t.total), [t.total]);
   const roundOff = t.subtotal >= 100 ? roundMoney(t.subtotal - Math.floor(t.subtotal / 10) * 10) : 0;
   const profit = useMemo(() => billProfit(cart, t.discount), [cart, t.discount]);
+  const canPrice = useCan("billPrice");
+  const canProfit = useCan("profit");
 
   const canSave = t.total > 0 && (pay === "udhar" ? !!customer : pay === "online" || returning || cash === 0 || cash >= t.total);
 
@@ -242,7 +245,7 @@ export function PaySheet({
               {t.tax > 0 && ` + ${tr("tax")} ${formatCurrency(t.tax)}`}
             </p>
           )}
-          {!returning &&
+          {!returning && canPrice &&
             (!showDiscount ? (
               <div className="mt-2 flex flex-wrap gap-x-2 gap-y-1">
                 <button type="button" onClick={() => setShowDiscount(true)} className="text-sm font-medium text-primary hover:underline">
@@ -302,7 +305,7 @@ export function PaySheet({
                 </div>
               </div>
             ))}
-          {!returning && canSeeProfit && cart.length > 0 && (
+          {!returning && canSeeProfit && canProfit && cart.length > 0 && (
             <div className="mt-3 border-t border-border/70 pt-2 text-sm">
               {!profitShown ? (
                 <button type="button" onClick={() => setProfitShown(true)} className="inline-flex items-center gap-1.5 font-medium text-muted-foreground hover:text-foreground">

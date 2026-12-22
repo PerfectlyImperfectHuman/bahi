@@ -1,3 +1,4 @@
+import { useCan } from "@/hooks/useActor";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
@@ -183,7 +184,8 @@ export default function DayScreen() {
     ].join("\n");
   }
 
-  const tiles = isToday && advanced ? 4 : 3;
+  const canCash = useCan("cashOut");
+  const tiles = (isToday && advanced ? 1 : 0) + (canCash ? 3 : 1);
 
   return (
     <>
@@ -250,7 +252,7 @@ export default function DayScreen() {
                 <Line
                   label={tr("opening_cash")}
                   value={day.opening}
-                  onClick={() => setSheet("opening")}
+                  onClick={canCash ? () => setSheet("opening") : undefined}
                   hint={day.openingFrom === "carried" ? tr("opening_carried") : day.openingFrom === "none" ? tr("tap_to_set") : undefined}
                   hintMuted={day.openingFrom === "carried"}
                 />
@@ -279,11 +281,11 @@ export default function DayScreen() {
             </section>
 
             {/* What happens most at a counter */}
-            <div className={cn("grid gap-2", tiles === 4 ? "grid-cols-4" : "grid-cols-3")}>
+            <div className={cn("grid gap-2", tiles === 4 ? "grid-cols-4" : tiles === 3 ? "grid-cols-3" : tiles === 2 ? "grid-cols-2" : "grid-cols-1")}>
               <ActionTile icon={<ShoppingBag className="h-5 w-5" />} label={tr("cash_sale")} onClick={() => setSheet("sale")} tone="got" />
-              <ActionTile icon={<Wallet className="h-5 w-5" />} label={tr("expense")} onClick={() => setSheet("expense")} tone="gave" />
-              <ActionTile icon={<ArrowLeftRight className="h-5 w-5" />} label={tr("galla_in_out")} onClick={() => setSheet("move")} tone="plain" />
-              {tiles === 4 && <ActionTile icon={<ReceiptText className="h-5 w-5" />} label={tr("new_bill")} onClick={() => navigate("/bill")} tone="plain" />}
+              {canCash && <ActionTile icon={<Wallet className="h-5 w-5" />} label={tr("expense")} onClick={() => setSheet("expense")} tone="gave" />}
+              {canCash && <ActionTile icon={<ArrowLeftRight className="h-5 w-5" />} label={tr("galla_in_out")} onClick={() => setSheet("move")} tone="plain" />}
+              {isToday && advanced && <ActionTile icon={<ReceiptText className="h-5 w-5" />} label={tr("new_bill")} onClick={() => navigate("/bill")} tone="plain" />}
             </div>
             {!isToday && <p className="-mt-2 text-center text-sm text-muted-foreground">{tr("adding_to_day", { day: dayHeader(date, tr, lang) })}</p>}
 

@@ -174,6 +174,22 @@ export interface Transaction {
   quantity?: number;
   /** Set when the shop changed the entry after writing it (amount, note, day or method). */
   editedAt?: string;
+  /** Staff id of who wrote it (missing = the owner). */
+  by?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+/** Pro: a person who works in the shop, with a role and their own PIN. */
+export interface Staff {
+  id: string;
+  name: string;
+  /** cashier: sells and writes khata entries only. manager: everything except settings, staff and backups. */
+  role: "cashier" | "manager";
+  /** PBKDF2-SHA256 of the 4-digit PIN with pinSalt (hex). The PIN itself is never stored. */
+  pinHash: string;
+  pinSalt: string;
+  isActive: boolean;
   createdAt: string;
   updatedAt?: string;
 }
@@ -186,6 +202,8 @@ export interface Expense {
   note: string;
   /** How it was paid. Missing = cash from the galla; wallet/bank never touch the galla. */
   method?: "cash" | "bank" | "wallet";
+  /** Staff id of who wrote it (missing = the owner). */
+  by?: string;
   createdAt: string;
   updatedAt?: string;
 }
@@ -244,6 +262,8 @@ export interface Settings {
   chequeReminders?: boolean;
   /** Pro: how many days before a cheque's date to remind (0–7, default 1). */
   chequeRemindDays?: number;
+  /** Pro, this phone only: staff sign in with their own PIN and get only what their role allows. */
+  staffMode?: boolean;
   /** Hour of the day reminders ring (5–22, default 9). */
   remindHour?: number;
 }

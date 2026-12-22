@@ -3,6 +3,7 @@
  * merging two people who are really one, reminders sent, and bringing in a
  * list of people with their old balances.
  */
+import { requirePerm } from "./actor";
 import type { Customer, Supplier, Transaction } from "@/types";
 import { addDaysLocal, roundMoney, toLocalDateInput } from "@/lib/utils";
 import { db } from "./schema";
@@ -139,6 +140,7 @@ export const remindedToday = (c: Pick<Customer, "remindedAt">, today = toLocalDa
  * holds everything as it was, so restoring it undoes the merge.
  */
 export async function mergeParties(kind: Kind, fromId: string, intoId: string): Promise<number> {
+  requirePerm("delete");
   if (fromId === intoId) throw new ValidationError("Same person", "err_merge_same");
   const table = kind === "c" ? "customers" : "suppliers";
   const field = kind === "c" ? "customerId" : "supplierId";
@@ -215,6 +217,7 @@ export function planPartyImport(rows: PartyRow[], existing: { name: string; phon
 
 /** Add many people at once, each with their old balance. All or nothing. */
 export async function importParties(kind: Kind, rows: PartyRow[], openingNote: string): Promise<number> {
+  requirePerm("backup");
   const now = nowIso();
   const at = new Date(Date.now() - 1000).toISOString();
   await writeTx(["customers", "suppliers", "transactions"], async () => {

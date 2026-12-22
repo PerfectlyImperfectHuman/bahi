@@ -3,6 +3,7 @@
  * they can be restored. Because stock and balances are computed from entries,
  * restoring the records is all that is needed to undo a delete completely.
  */
+import { requirePerm } from "./actor";
 import type { TrashEntry } from "@/types";
 import { db, SYNC_TABLES, type SyncableTable, type AnyRecord } from "./schema";
 import { writeTx, putRecord, nowIso } from "./core";
@@ -17,6 +18,7 @@ export async function listTrash(): Promise<TrashEntry[]> {
 
 /** Put every record of a trash entry back. */
 export async function restoreFromTrash(trashId: string): Promise<void> {
+  requirePerm("delete");
   await writeTx([...SYNC_TABLES, "trash"], async () => {
     const entry = await db.trash.get(trashId);
     if (!entry) return;
@@ -78,6 +80,7 @@ async function supersededPayments(records: { table: string; data: Record<string,
  * `recordId`. Returns false if there is none (already restored or purged).
  */
 export async function restoreDeleted(recordId: string): Promise<boolean> {
+  requirePerm("delete");
   const entries = await db.trash.orderBy("deletedAt").reverse().limit(50).toArray();
   const hit = entries.find((e) => String(e.records[0]?.data.id) === recordId);
   if (!hit) return false;
@@ -87,6 +90,7 @@ export async function restoreDeleted(recordId: string): Promise<boolean> {
 
 /** Permanently remove one Recycle Bin entry. */
 export async function purgeTrashEntry(trashId: string): Promise<void> {
+  requirePerm("settings");
   await db.trash.delete(trashId);
 }
 

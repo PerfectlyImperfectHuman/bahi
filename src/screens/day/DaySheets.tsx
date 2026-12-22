@@ -3,6 +3,7 @@
  * the opening cash, counting the galla note by note, past days, and an entry's
  * details.
  */
+import { useCan, useStaffName } from "@/hooks/useActor";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ArrowDownToLine, ArrowUpFromLine, Minus, Pencil, Plus, Trash2 } from "lucide-react";
@@ -588,6 +589,9 @@ export function DayEntrySheet({ row, onClose, onEdit }: { row: Row | null; onClo
   const title =
     row.kind === "e" ? tr("expense") : row.kind === "m" ? tr(row.m.direction === "out" ? "cash_taken_out" : "cash_added") : tr("cash_sale");
   const out = row.kind === "e" || (row.kind === "m" && row.m.direction === "out");
+  const canDelete = useCan("delete");
+  const byName = useStaffName(row.kind === "t" ? row.t.by : row.kind === "e" ? row.e.by : undefined);
+  const canEdit = useCan(row.kind === "t" ? "edit" : "cashOut");
   return (
     <Sheet
       open
@@ -596,10 +600,12 @@ export function DayEntrySheet({ row, onClose, onEdit }: { row: Row | null; onClo
       subtitle={`${dayHeader(toLocalDateInput(row.at), tr, lang)} · ${timeOf(row.at, lang)}`}
       focusField={false}
       footer={
+        !canDelete && !canEdit ? undefined : (
         <div className="grid grid-cols-2 gap-2">
           <Button
             variant="danger-ghost"
             size="lg"
+            disabled={!canDelete}
             loading={busy}
             icon={<Trash2 className="h-5 w-5" />}
             onClick={() =>
@@ -620,10 +626,11 @@ export function DayEntrySheet({ row, onClose, onEdit }: { row: Row | null; onClo
           >
             {tr("delete")}
           </Button>
-          <Button size="lg" variant="secondary" icon={<Pencil className="h-5 w-5" />} disabled={!editable(row)} onClick={() => onEdit(row)}>
+          <Button size="lg" variant="secondary" icon={<Pencil className="h-5 w-5" />} disabled={!editable(row) || !canEdit} onClick={() => onEdit(row)}>
             {tr("edit")}
           </Button>
         </div>
+        )
       }
     >
       <Money value={amount} className="block text-4xl font-bold" tone={out ? "gave" : "got"} />
@@ -640,6 +647,7 @@ export function DayEntrySheet({ row, onClose, onEdit }: { row: Row | null; onClo
         </p>
       )}
       {row.kind === "t" && row.t.description && !items.length && <p className="mt-2 text-muted-foreground">{row.t.description}</p>}
+      {byName && <p className="mt-1 text-sm text-muted-foreground">{tr("written_by")}: {byName}</p>}
       {items.length > 0 && (
         <ul className="mt-4 divide-y divide-border rounded-2xl border border-border">
           {items.map((it, i) => (

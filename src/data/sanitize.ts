@@ -225,6 +225,7 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     method: oneOf(["cash", "cheque", "bank", "wallet"] as const),
     opening: (v) => (v === true ? true : undefined),
     toKhata: (v, rec) => (v === true && rec.type === "return" ? true : undefined),
+    by: optStr(80),
     returnOf: optStr(40),
     editedAt: optDate,
     productId: optStr(80),
@@ -237,6 +238,7 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     category: str(60, false, "Other"),
     note: str(500),
     method: oneOf(["cash", "bank", "wallet"] as const),
+    by: optStr(80),
   },
   kists: {
     ...common,
@@ -310,6 +312,15 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
       return Math.round(Number(v) * 1000) / 1000;
     },
     writtenOff: (v) => (v === true ? true : undefined),
+  },
+  staff: {
+    ...common,
+    name: str(80, true),
+    // Anything unknown becomes the most limited role.
+    role: (v) => (v === "manager" ? "manager" : "cashier"),
+    pinHash: (v) => (typeof v === "string" && /^[0-9a-f]{64}$/.test(v) ? v : undefined),
+    pinSalt: (v) => (typeof v === "string" && /^[0-9a-f]{32}$/.test(v) ? v : undefined),
+    isActive: bool(true),
   },
   serials: {
     ...common,

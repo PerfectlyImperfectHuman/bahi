@@ -21,6 +21,7 @@ import type {
   CashMove,
   Batch,
   Serial,
+  Staff,
 } from "@/types";
 
 /** Tables whose records are synced to the cloud and included in backups. */
@@ -38,6 +39,7 @@ export const SYNC_TABLES = [
   "cashMoves",
   "batches",
   "serials",
+  "staff",
 ] as const;
 
 export type SyncableTable = (typeof SYNC_TABLES)[number];
@@ -91,6 +93,7 @@ class ShopDatabase extends Dexie {
   cashMoves!: Table<CashMove, string>;
   batches!: Table<Batch, string>;
   serials!: Table<Serial, string>;
+  staff!: Table<Staff, string>;
   syncQueue!: Table<SyncQueueItem, string>;
   trash!: Table<TrashEntry, string>;
   meta!: Table<MetaRow, string>;
@@ -170,6 +173,10 @@ class ShopDatabase extends Dexie {
     this.version(12).stores({
       batches: "id, productId, expiry",
       serials: "id, productId, code",
+    });
+    // v13 (Pro): staff with roles and their own PINs.
+    this.version(13).stores({
+      staff: "id",
     });
   }
 }

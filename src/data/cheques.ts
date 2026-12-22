@@ -2,6 +2,7 @@
  * cheques.ts — received / issued cheques. Clearing a cheque linked to a
  * customer or supplier posts the payment to their ledger atomically.
  */
+import { requirePerm } from "./actor";
 import type { Cheque, ChequeStatus } from "@/types";
 import { db } from "./schema";
 import {
@@ -22,6 +23,7 @@ import { buildTransaction } from "./transactions";
 // ── Cheques ──────────────────────────────────────────────────────────────────
 
 export async function addCheque(c: Omit<Cheque, "id" | "createdAt" | "updatedAt">): Promise<Cheque> {
+  requirePerm("cheques");
   const now = nowIso();
   const cheque: Cheque = stripUndefined({
     ...c,
@@ -48,6 +50,7 @@ export async function updateCheque(
   id: string,
   u: Partial<Pick<Cheque, "partyName" | "partyId" | "partyType" | "amount" | "chequeNo" | "bankName" | "chequeDate" | "notes">>,
 ): Promise<void> {
+  requirePerm("cheques");
   await writeTx(["cheques"], async () => {
     const existing = await db.cheques.get(id);
     if (!existing) throw new ValidationError("Cheque not found", "err_not_found");
@@ -74,6 +77,7 @@ export async function updateCheque(
  * customer's khata as udhar (received cheques from a customer only).
  */
 export async function bounceCheque(id: string, charge = 0): Promise<void> {
+  requirePerm("cheques");
   await writeTx(["cheques", "transactions", "customers"], async () => {
     const c = await db.cheques.get(id);
     if (!c) throw new ValidationError("Cheque not found", "err_not_found");
@@ -100,6 +104,7 @@ export async function bounceCheque(id: string, charge = 0): Promise<void> {
 
 /** A bounced cheque given to the bank again, on a new date. */
 export async function presentAgain(id: string, chequeDate: string): Promise<void> {
+  requirePerm("cheques");
   await writeTx(["cheques"], async () => {
     const c = await db.cheques.get(id);
     if (!c) throw new ValidationError("Cheque not found", "err_not_found");
@@ -127,6 +132,7 @@ export function nextChequeNo(cheques: Cheque[], bank = ""): string {
 
 /** Change status. "cleared" must go through clearCheque(). Cleared cheques are final. */
 export async function updateChequeStatus(id: string, status: ChequeStatus): Promise<void> {
+  requirePerm("cheques");
   if (status === "cleared") {
     await clearCheque(id);
     return;
@@ -146,6 +152,7 @@ export async function updateChequeStatus(id: string, status: ChequeStatus): Prom
  * customer/supplier ledger to post to (e.g. "other" party).
  */
 export async function clearCheque(chequeId: string): Promise<string | undefined> {
+  requirePerm("cheques");
   return writeTx(["cheques", "transactions", "customers", "suppliers"], async () => {
     const cheque = await db.cheques.get(chequeId);
     if (!cheque) throw new ValidationError("Cheque not found", "err_not_found");
@@ -181,6 +188,7 @@ export async function clearCheque(chequeId: string): Promise<string | undefined>
 }
 
 export async function deleteCheque(id: string): Promise<void> {
+  requirePerm("delete");
   await writeTx(["cheques", "trash"], async () => {
     const c = await db.cheques.get(id);
     if (!c) return;

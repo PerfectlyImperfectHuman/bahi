@@ -6,6 +6,7 @@
  * entry is saved with a single record write — nothing else has to be kept in
  * step, and nothing can drift out of step.
  */
+import { byStamp, requirePerm } from "./actor";
 import type { Expense, Transaction, TransactionType, TxnItem, PaymentMethod } from "@/types";
 import { roundMoney, startOfLocalDay, endOfLocalDay, isWithin } from "@/lib/utils";
 import { db } from "./schema";
@@ -127,6 +128,7 @@ export function buildTransaction(input: NewTransactionInput): Transaction {
     opening: (type === "credit" || type === "payment") && input.opening ? true : undefined,
     toKhata: type === "return" && input.toKhata ? true : undefined,
     returnOf: type === "return" && input.returnOf ? String(input.returnOf).slice(0, 40) : undefined,
+    by: byStamp(),
     createdAt: now,
     updatedAt: now,
   } as Transaction);
@@ -172,6 +174,7 @@ export async function updateTransaction(
   id: string,
   updates: { amount?: number; description?: string; date?: string; method?: PaymentMethod },
 ): Promise<void> {
+  requirePerm("edit");
   await writeTx(["transactions", "kistInstallments", "cheques"], async () => {
     const t = await db.transactions.get(id);
     if (!t) throw new ValidationError("Entry not found", "err_not_found");
@@ -210,6 +213,7 @@ export async function updateTransaction(
  * (restoring the entry restores both).
  */
 export async function deleteTransaction(id: string): Promise<void> {
+  requirePerm("delete");
   await writeTx(["transactions", "trash", "kistInstallments", "kists", "cheques"], async () => {
     const txn = await db.transactions.get(id);
     if (!txn) return;
@@ -299,6 +303,7 @@ export const EXPENSE_CATEGORIES = [
 ];
 
 export async function addExpense(e: Omit<Expense, "id" | "createdAt" | "updatedAt">): Promise<Expense> {
+  requirePerm("cashOut");
   const now = nowIso();
   const n: Expense = {
     date: validIso(e.date),
@@ -307,6 +312,7 @@ export async function addExpense(e: Omit<Expense, "id" | "createdAt" | "updatedA
     note: (e.note ?? "").trim().slice(0, 300),
     method: e.method === "bank" || e.method === "wallet" ? e.method : undefined,
     id: crypto.randomUUID(),
+    by: byStamp(),
     createdAt: now,
     updatedAt: now,
   };
@@ -319,6 +325,7 @@ export async function updateExpense(
   id: string,
   updates: { amount?: number; note?: string; category?: string; method?: Expense["method"] },
 ): Promise<void> {
+  requirePerm("cashOut");
   await writeTx(["expenses"], async () => {
     const e = await db.expenses.get(id);
     if (!e) throw new ValidationError("Entry not found", "err_not_found");
@@ -338,6 +345,7 @@ export async function updateExpense(
 }
 
 export async function deleteExpense(id: string): Promise<void> {
+  requirePerm("delete");
   await writeTx(["expenses", "trash"], async () => {
     const e = await db.expenses.get(id);
     if (!e) return;

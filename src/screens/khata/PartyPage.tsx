@@ -1,3 +1,4 @@
+import { useCan } from "@/hooks/useActor";
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -42,6 +43,7 @@ export default function PartyPage() {
   const { kind: rawKind, id = "" } = useParams();
   const kind: PartyKind | null = rawKind === "c" || rawKind === "s" ? rawKind : null;
   const tr = useTr();
+  const canEdit = useCan("edit");
   const { lang } = useLanguage();
   const { mode } = useMode();
   const settings = useSettings();
@@ -168,6 +170,7 @@ export default function PartyPage() {
     setRemind(false);
   };
   const showTools = lines.length > 8;
+  const canEditParty = canEdit;
 
   return (
     <>
@@ -176,9 +179,11 @@ export default function PartyPage() {
         title={party.name}
         subtitle={party.phone || undefined}
         actions={
-          <IconButton label={tr(isC ? "edit_customer" : "edit_supplier")} onClick={() => setEditing(true)}>
-            <Pencil className="h-5 w-5" />
-          </IconButton>
+          canEditParty ? (
+            <IconButton label={tr(isC ? "edit_customer" : "edit_supplier")} onClick={() => setEditing(true)}>
+              <Pencil className="h-5 w-5" />
+            </IconButton>
+          ) : undefined
         }
       />
 

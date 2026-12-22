@@ -14,6 +14,7 @@
  * sold, a return or a purchase → back in the shop). Undoing a bill therefore
  * puts its IMEIs back in stock with no special code.
  */
+import { requirePerm } from "./actor";
 import type { Batch, Product, Serial, StockAdjustment, Transaction } from "@/types";
 import { db } from "./schema";
 import { writeTx, putRecord, deleteRecord, asRec, nowIso, roundQty, ValidationError, addTrash } from "./core";
@@ -91,6 +92,7 @@ export async function addBatch(
   input: { batchNo: string; expiry: string; qty: number },
   addStock = true,
 ): Promise<Batch> {
+  requirePerm("items");
   const qty = roundQty(Number(input.qty));
   if (!Number.isFinite(qty) || qty <= 0) throw new ValidationError("Write how many came", "err_stock_qty");
   if (!YMD.test(input.expiry)) throw new ValidationError("Pick the expiry date", "err_expiry");
@@ -125,6 +127,7 @@ export async function addBatch(
 
 /** Take an expired (or damaged) batch off the shelf: its stock goes out and it is marked. */
 export async function writeOffBatch(batchId: string, left: number): Promise<void> {
+  requirePerm("items");
   await writeTx(["batches", "stockAdjustments"], async () => {
     const b = await db.batches.get(batchId);
     if (!b) throw new ValidationError("Batch not found", "err_not_found");
@@ -149,6 +152,7 @@ export async function writeOffBatch(batchId: string, left: number): Promise<void
 
 /** Remove a batch written by mistake (stock is not changed; count it if needed). */
 export async function deleteBatch(id: string): Promise<void> {
+  requirePerm("delete");
   await writeTx(["batches", "trash"], async () => {
     const b = await db.batches.get(id);
     if (!b) return;
@@ -198,6 +202,7 @@ export function serialsInShop(productId: string, serials: Serial[], states: Map<
  * added to stock — all or nothing. A code already in the shop is refused.
  */
 export async function addSerials(productId: string, codes: string[], note = "", addStock = true): Promise<number> {
+  requirePerm("items");
   const clean = [...new Set(codes.map(cleanSerial).filter((c) => c.length >= 4))];
   if (!clean.length) throw new ValidationError("Scan or type at least one code", "err_serial_none");
   await writeTx(["products", "serials", "stockAdjustments"], async () => {
@@ -229,6 +234,7 @@ export async function addSerials(productId: string, codes: string[], note = "", 
 }
 
 export async function deleteSerial(id: string): Promise<void> {
+  requirePerm("delete");
   await writeTx(["serials", "trash"], async () => {
     const s = await db.serials.get(id);
     if (!s) return;

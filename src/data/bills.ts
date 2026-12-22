@@ -3,6 +3,7 @@
  * udhar entry, and the part paid on it), undoing a bill, and how much of a
  * bill has already been brought back.
  */
+import { requirePerm } from "./actor";
 import type { Transaction, TxnItem } from "@/types";
 import { customerBalanceOf } from "./ledger";
 import { db } from "./schema";
@@ -42,6 +43,7 @@ export async function returnedQty(receiptNo: string): Promise<Map<string, number
  * has had goods returned can't be undone; undo the returns first.
  */
 export async function deleteBill(receiptNo: string): Promise<number> {
+  requirePerm("delete");
   let n = 0;
   await writeTx(["transactions", "trash"], async () => {
     const entries = await billEntries(receiptNo);

@@ -16,6 +16,7 @@
  *    upload, and records deleted in the cloud are moved to the Recycle Bin
  *    instead of vanishing.
  */
+import { requirePerm } from "./actor";
 import type { TrashEntry } from "@/types";
 import { sanitizeRecord } from "./sanitize";
 import { db, SYNC_TABLES, type SyncableTable, type AnyRecord } from "./schema";
@@ -49,6 +50,7 @@ const TRASH_KIND: Record<SyncableTable, TrashEntry["kind"]> = {
   cashMoves: "cash",
   batches: "batch",
   serials: "serial",
+  staff: "staff",
 };
 
 export function versionOf(r: Record<string, unknown> | undefined): string {
@@ -199,6 +201,7 @@ export async function linkDevice(uid: string): Promise<"already" | "linked"> {
  * (the cloud copy is untouched). Used for "sign out and remove data".
  */
 export async function clearDeviceData(): Promise<void> {
+  requirePerm("settings");
   await db.transaction("rw", [...db.tables.map((t) => t.name)], async () => {
     for (const t of db.tables) {
       if (t.name === "settings") continue;

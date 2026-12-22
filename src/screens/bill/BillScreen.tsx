@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useCan } from "@/hooks/useActor";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { useMode } from "@/contexts/ModeContext";
@@ -128,6 +129,7 @@ export default function BillScreen() {
   const [discount, setDiscount] = useState(draft.current?.discount ?? "");
   const [returning, setReturning] = useState(!!draft.current?.returning);
   const [returnOf, setReturnOf] = useState<string | undefined>(draft.current?.returnOf);
+  const canDelete = useCan("delete");
   const pro = useFeature("wholesale");
   const [wholesale, setWholesale] = useState(!!draft.current?.wholesale);
   const [serialFor, setSerialFor] = useState<Product | null>(null);
@@ -503,9 +505,11 @@ export default function BillScreen() {
           <Button size="lg" block className="mt-3" icon={<Plus className="h-5 w-5" />} onClick={startNew} autoFocus>
             {tr("new_bill")}
           </Button>
-          <Button variant="ghost" block className="mt-2 text-muted-foreground" icon={<Undo2 className="h-4 w-4" />} onClick={() => setUndoing(true)}>
-            {tr("undo_and_edit")}
-          </Button>
+          {canDelete && (
+            <Button variant="ghost" block className="mt-2 text-muted-foreground" icon={<Undo2 className="h-4 w-4" />} onClick={() => setUndoing(true)}>
+              {tr("undo_and_edit")}
+            </Button>
+          )}
         </div>
         <ConfirmDialog
           open={undoing}
@@ -1061,6 +1065,7 @@ function LineSheet({
   const [price, setPrice] = useState("");
   const [byAmount, setByAmount] = useState("");
   const [packName, setPackName] = useState("");
+  const canPrice = useCan("billPrice");
   useEffect(() => {
     if (!line) return;
     setQty(String(line.qty));
@@ -1188,7 +1193,7 @@ function LineSheet({
           <label htmlFor="line-price" className="mb-1.5 block text-sm font-medium text-muted-foreground">
             {tr("price_each")}
           </label>
-          <input id="line-price" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, "").slice(0, 12))} className={cn(inputClass, "num")} dir="ltr" />
+          <input id="line-price" inputMode="decimal" value={price} readOnly={!canPrice} onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, "").slice(0, 12))} className={cn(inputClass, "num")} dir="ltr" />
           {!returning && line && line.costPrice > 0 && p > 0 && p < line.costPrice && (
             <p className="mt-2 flex items-start gap-2 rounded-xl bg-warning/15 px-3 py-2 text-sm text-warning">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />

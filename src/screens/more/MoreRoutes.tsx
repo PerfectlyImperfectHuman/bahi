@@ -19,6 +19,8 @@ import {
   Printer,
   RefreshCw,
   Store,
+  UserCog,
+  Users,
   Trash2,
 } from "lucide-react";
 import type { User } from "firebase/auth";
@@ -26,6 +28,7 @@ import {
   db,
   initSettings,
   updateSettings,
+  staffByPin,
   exportData,
   markExported,
   clearDeviceData,
@@ -49,6 +52,10 @@ import { inputClass } from "@/ui/Field";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { AccountSheet, AccountSafety } from "./Account";
 import { BackupPage, BinPage } from "./DataPages";
+import { StaffPage } from "./StaffPage";
+import { Need } from "@/shell/Need";
+import { useActor } from "@/hooks/useActor";
+import { can } from "@/data/actor";
 import { PinNumpad, PinDots } from "@/screens/lock/PinLock";
 import type { Settings } from "@/types";
 
@@ -56,12 +63,13 @@ export default function MoreRoutes() {
   return (
     <Routes>
       <Route index element={<MoreHub />} />
-      <Route path="shop" element={<ShopPage />} />
-      <Route path="level" element={<LevelPage />} />
-      <Route path="account" element={<AccountPage />} />
-      <Route path="backup" element={<BackupPage />} />
-      <Route path="bin" element={<BinPage />} />
-      <Route path="lock" element={<LockPage />} />
+      <Route path="shop" element={<Need><ShopPage /></Need>} />
+      <Route path="level" element={<Need><LevelPage /></Need>} />
+      <Route path="account" element={<Need><AccountPage /></Need>} />
+      <Route path="backup" element={<Need><BackupPage /></Need>} />
+      <Route path="bin" element={<Need><BinPage /></Need>} />
+      <Route path="lock" element={<Need><LockPage /></Need>} />
+      <Route path="staff" element={<Need><StaffPage /></Need>} />
       <Route path="help" element={<HelpPage />} />
       <Route path="*" element={<Navigate to="/more" replace />} />
     </Routes>
@@ -96,6 +104,10 @@ function MoreHub() {
   const { mode } = useMode();
   const settings = useSettings();
   const sync = useSyncStatus();
+  const actor = useActor();
+  const isOwner = actor.role === "owner";
+  const pro = modeIncludes(mode, "pro");
+  const staffMode = pro && !!settings?.staffMode && !!settings?.pinEnabled;
   const [user, setUser] = useState<User | null>(getCurrentUser());
   useEffect(() => onAuthChange(setUser), []);
 
@@ -118,17 +130,39 @@ function MoreHub() {
     <>
       <TopBar title={tr("nav_more")} />
       <div className="mx-auto w-full max-w-3xl space-y-6 px-4 pb-28 pt-4 lg:px-6 lg:pb-10">
+        {staffMode && (
+          <div className="flex items-center gap-3 rounded-2xl border border-border bg-card p-4">
+            <Icon tone="ok"><UserCog className="h-5 w-5" /></Icon>
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-semibold">{isOwner ? tr("role_owner_name") : actor.name}</p>
+              <p className="text-sm text-muted-foreground">{tr(actor.role === "owner" ? "role_owner" : actor.role === "manager" ? "role_manager" : "role_cashier")}</p>
+            </div>
+            <Button variant="secondary" icon={<Lock className="h-4 w-4" />} onClick={() => window.dispatchEvent(new Event("bahi:lock"))}>
+              {tr("staff_switch")}
+            </Button>
+          </div>
+        )}
+        {(can("settings", actor) || (pro && (can("profit", actor) || can("cheques", actor)))) && (
         <Group>
-          <Row to="/more/shop" icon={<Icon><Store className="h-5 w-5" /></Icon>} title={settings?.shopName || tr("shop_details")} subtitle={tr("shop_details_sub")} chevron />
-          <Row to="/more/level" icon={<Icon><Layers className="h-5 w-5" /></Icon>} title={tr("app_level")} subtitle={MODE_INFO[mode].label[lang === "ur" ? 1 : 0]} chevron />
-          {modeIncludes(mode, "pro") && (
+          {can("settings", actor) && (
             <>
-              <Row to="/reports" icon={<Icon><BarChart3 className="h-5 w-5" /></Icon>} title={tr("reports")} subtitle={tr("reports_sub")} chevron />
-              <Row to="/cheques" icon={<Icon><FileCheck2 className="h-5 w-5" /></Icon>} title={tr("cheques")} subtitle={chequesDue ? <span className="font-medium text-primary">{tr("chq_due_count", { n: chequesDue })}</span> : tr("cheques_sub")} chevron />
+              <Row to="/more/shop" icon={<Icon><Store className="h-5 w-5" /></Icon>} title={settings?.shopName || tr("shop_details")} subtitle={tr("shop_details_sub")} chevron />
+              <Row to="/more/level" icon={<Icon><Layers className="h-5 w-5" /></Icon>} title={tr("app_level")} subtitle={MODE_INFO[mode].label[lang === "ur" ? 1 : 0]} chevron />
+            </>
+          )}
+          {pro && (
+            <>
+              {can("profit", actor) && <Row to="/reports" icon={<Icon><BarChart3 className="h-5 w-5" /></Icon>} title={tr("reports")} subtitle={tr("reports_sub")} chevron />}
+              {can("cheques", actor) && <Row to="/cheques" icon={<Icon><FileCheck2 className="h-5 w-5" /></Icon>} title={tr("cheques")} subtitle={chequesDue ? <span className="font-medium text-primary">{tr("chq_due_count", { n: chequesDue })}</span> : tr("cheques_sub")} chevron />}
+              {can("staff", actor) && (
+                <Row to="/more/staff" icon={<Icon><Users className="h-5 w-5" /></Icon>} title={tr("staff")} subtitle={settings?.staffMode ? tr("staff_mode_on_short") : tr("staff_sub")} chevron />
+              )}
             </>
           )}
         </Group>
+        )}
 
+        {isOwner && (
         <Group title={tr("keep_safe")}>
           <Row
             to="/more/account"
@@ -155,13 +189,14 @@ function MoreHub() {
           <Row to="/more/lock" icon={<Icon><Lock className="h-5 w-5" /></Icon>} title={tr("app_lock")} subtitle={settings?.pinEnabled ? tr("on") : tr("off")} chevron />
           <Row to="/more/bin" icon={<Icon><Trash2 className="h-5 w-5" /></Icon>} title={tr("recycle_bin")} subtitle={tr("recycle_bin_sub")} chevron />
         </Group>
+        )}
 
         <Group title={tr("app")}>
           <Row
             icon={<Icon><Languages className="h-5 w-5" /></Icon>}
             title={tr("language")}
             right={
-              <div className="w-40">
+              <div className="w-36 shrink-0">
                 <Segmented
                   value={lang}
                   onChange={(v) => setLang(v)}
@@ -195,7 +230,7 @@ function PrinterRow() {
       icon={<Icon><Printer className="h-5 w-5" /></Icon>}
       title={tr("printer")}
       right={
-        <div className="w-40">
+        <div className="w-36 shrink-0">
           <Segmented
             value={printerWidth}
             onChange={(v) => setPrinterWidth(v)}
@@ -548,9 +583,15 @@ function LockPage() {
       toast.error(tr("pin_mismatch"));
       return;
     }
-    void updateSettings({ pinCode: b, lockResetRequestedAt: undefined }).then((next) => {
+    void staffByPin(b).then((taken) => {
+      if (taken) {
+        toast.error(tr("err_pin_taken"));
+        return;
+      }
+      return updateSettings({ pinCode: b, lockResetRequestedAt: undefined }).then((next) => {
       setS((x) => (x ? { ...x, pinCode: next.pinCode } : x));
       toast.success(tr("pin_saved"));
+      });
     });
   }, [pair, tr]);
 
