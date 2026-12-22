@@ -3,7 +3,8 @@
  *
  *   Simple   : Khata (customers + suppliers), Roznamcha, reminders
  *   Advanced : + Maal (items, stock, barcode) and Bill (itemised receipts)
- *   Pro      : + Reports, Cheques, Kist (installments), sales tax on bills
+ *   Pro      : + Reports, Cheques, Kist (installments), sales tax on bills,
+ *              and every tool in PRO_FEATURES below
  *
  * Every gated screen is listed ONCE in ROUTE_LEVEL; navigation and the route
  * guard both read it, so a screen can never be reachable but hidden (or the
@@ -26,12 +27,44 @@ export function modeIncludes(mode: AppMode, minMode: AppMode): boolean {
   return MODE_RANK[mode] >= MODE_RANK[minMode];
 }
 
+/**
+ * Tools that only Pro shows. Every new tool is ONE entry here; screens ask
+ * `hasFeature(mode, "…")` (or the useFeature hook), never compare levels
+ * themselves, so Simple and Advanced stay exactly as they are.
+ */
+export const PRO_FEATURES = [
+  "reports",
+  "cheques",
+  "kist",
+  "tax",
+  "chequeReminders",
+  "voice",
+  "customerLink",
+  "btPrint",
+  "staff",
+  "branches",
+  "reorder",
+  "wholesale",
+  "packs",
+  "batches",
+  "serials",
+  "fbr",
+] as const;
+export type ProFeature = (typeof PRO_FEATURES)[number];
+
+/** True when this level shows the given Pro tool. */
+export function hasFeature(mode: AppMode, _feature: ProFeature): boolean {
+  return modeIncludes(mode, "pro");
+}
+
 /** The least level each gated screen needs (first path segment). */
 export const ROUTE_LEVEL: Record<string, AppMode> = {
   items: "advanced",
   bill: "advanced",
   reports: "pro",
   cheques: "pro",
+  reorder: "pro",
+  staff: "pro",
 };
 
 /** True if the given pathname may be opened at this level. */
@@ -93,7 +126,9 @@ export const MODE_INFO: Record<AppMode, { label: [string, string]; who: [string,
     adds: [
       ["Everything in Advanced", "ایڈوانس کی ہر چیز"],
       ["Profit reports", "منافع کی رپورٹ"],
-      ["Cheques, kist (installments), sales tax", "چیک، قسطیں، سیلز ٹیکس"],
+      ["Cheques with reminders, kist, sales tax, FBR", "چیک اور یاد دہانی، قسطیں، سیلز ٹیکس، FBR"],
+      ["Wholesale prices, cartons, expiry, IMEI", "ہول سیل ریٹ، کارٹن، ایکسپائری، IMEI"],
+      ["Staff, branches, Bluetooth printer, voice entry", "اسٹاف، برانچیں، بلوٹوتھ پرنٹر، بول کر اندراج"],
     ],
   },
 };

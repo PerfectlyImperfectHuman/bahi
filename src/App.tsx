@@ -8,7 +8,8 @@ import { LanguageProvider } from "./contexts/LanguageContext";
 import { ModeProvider } from "./contexts/ModeContext";
 import type { Settings } from "./types";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { requestNotificationPermission, checkAndNotifyDues, checkAndNotifyLowStock } from "./lib/notifications";
+import { requestNotificationPermission, checkAndNotifyDues, checkAndNotifyLowStock, showNotice } from "./lib/notifications";
+import { notifyChequesOnOpen, startChequeReminders } from "./lib/reminders";
 import { loadCloud } from "./lib/cloud";
 import { translate } from "./lib/tr";
 import AppShell from "./shell/AppShell";
@@ -106,9 +107,17 @@ export default function App() {
         setTimeout(() => {
           void checkAndNotifyLowStock();
           void checkAndNotifyDues().catch(() => {});
+          void notifyChequesOnOpen(showNotice).catch(() => {});
         }, 3000);
     });
   }, []);
+
+  // Pro cheque reminders: scheduled on the phone (Android app), kept in step
+  // with every cheque change.
+  useEffect(() => {
+    if (phase !== "main") return;
+    return startChequeReminders();
+  }, [phase]);
 
   // Cloud sync follows the auth state.
   // Firebase is downloaded once the first screen is up (it never delays it).

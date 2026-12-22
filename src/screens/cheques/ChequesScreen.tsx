@@ -1,15 +1,33 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { toast } from "sonner";
-import { Banknote, ChevronRight, Plus, Trash2 } from "lucide-react";
-import { addCheque, clearCheque, db, deleteCheque, updateChequeStatus } from "@/lib/db";
+import { Banknote, Bell, ChevronRight, Download, MessageCircle, Pencil, Plus, RotateCcw, Search, Trash2, Undo2 } from "lucide-react";
+import {
+  addCheque,
+  bounceCheque,
+  clearCheque,
+  db,
+  deleteCheque,
+  deleteTransaction,
+  nextChequeNo,
+  presentAgain,
+  updateCheque,
+  updateChequeStatus,
+  updateSettings,
+} from "@/lib/db";
+import { useSettings } from "@/hooks/useData";
+import { saveTextFile } from "@/lib/fileShare";
+import { cell } from "@/lib/itemsFile";
+import { remindDaysOf, remindHourOf, rescheduleChequeReminders } from "@/lib/reminders";
+import { Switch } from "@/ui/Switch";
+import { IconButton } from "@/ui/TopBar";
 import { useTr, type TrKey } from "@/lib/tr";
 import { amountOf } from "@/lib/calc";
 import { useBusy } from "@/hooks/useBusy";
 import { useToday } from "@/hooks/useToday";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { addDaysLocal, cn, dateInputToISO, formatCurrency, sumMoney, toLocalDateInput } from "@/lib/utils";
+import { addDaysLocal, cn, dateInputToISO, formatCurrency, shareOnWhatsApp, sumMoney, toLocalDateInput } from "@/lib/utils";
 import { TopBar, Page } from "@/ui/TopBar";
 import { Segmented, Chips } from "@/ui/Segmented";
 import { Money } from "@/ui/Money";
@@ -46,18 +64,44 @@ export default function ChequesScreen() {
   const tr = useTr();
   const today = useToday();
   const cheques = useLiveQuery(() => db.cheques.toArray(), []);
-  const [type, setType] = useState<ChequeType>("received");
-  const [adding, setAdding] = useState(false);
+  const settings = useSettings();
+  const [params, setParams] = useSearchParams();
+  // The khata page links here with ?new=received&party=<id> ("Got a cheque").
+  const [type, setType] = useState<ChequeType>(() => (params.get("new") === "issued" ? "issued" : "received"));
+  const [adding, setAdding] = useState(() => params.has("new"));
+  const [startParty] = useState(() => params.get("party") ?? "");
+  const [editId, setEditId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [showAllDone, setShowAllDone] = useState(false);
+  const [remindOpen, setRemindOpen] = useState(false);
+  const [q, setQ] = useState("");
 
   const all = cheques ?? [];
+  const closeAdd = () => {
+    setAdding(false);
+    setEditId(null);
+    if (params.has("new")) {
+      const p = new URLSearchParams(params);
+      p.delete("new");
+      p.delete("party");
+      setParams(p, { replace: true });
+    }
+  };
   const openOf = (t: ChequeType) => all.filter((c) => c.type === t && isOpen(c));
   const toReceive = sumMoney(openOf("received").map((c) => c.amount));
   const toGive = sumMoney(openOf("issued").map((c) => c.amount));
 
   const groups = useMemo(() => {
-    const mine = all.filter((c) => c.type === type);
+    const needle = q.trim().toLowerCase();
+    const digits = needle.replace(/[^\d]/g, "");
+    const mine = all.filter(
+      (c) =>
+        c.type === type &&
+        (!needle ||
+          c.partyName.toLowerCase().includes(needle) ||
+          c.bankName.toLowerCase().includes(needle) ||
+          (!!digits && (c.chequeNo.replace(/[^\d]/g, "").includes(digits) || String(c.amount).startsWith(digits)))),
+    );
     const byDate = (a: Cheque, b: Cheque) => a.chequeDate.localeCompare(b.chequeDate);
     const pending = mine.filter((c) => c.status === "pending").sort(byDate);
     return {
@@ -66,7 +110,24 @@ export default function ChequesScreen() {
       bank: mine.filter((c) => c.status === "deposited").sort(byDate),
       done: mine.filter((c) => !isOpen(c)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     };
-  }, [all, type, today]);
+  }, [all, type, today, q]);
+  const week = useMemo(() => {
+    const end = addDaysLocal(today, 7);
+    const list = groups.coming.filter((c) => ymdOf(c) <= end);
+    return { n: list.length, amount: sumMoney(list.map((c) => c.amount)) };
+  }, [groups.coming, today]);
+  const remindDays = remindDaysOf(settings);
+  const remindOn = settings?.chequeReminders !== false;
+
+  async function downloadCsv() {
+    const head = "type,status,party,amount,cheque_no,bank,cheque_date,bounces,notes";
+    const rows = [...all]
+      .sort((a, b) => a.chequeDate.localeCompare(b.chequeDate))
+      .map((c) =>
+        [c.type, c.status, c.partyName, c.amount, c.chequeNo, c.bankName, ymdOf(c), c.bounces ?? 0, c.notes].map((v) => cell(v)).join(","),
+      );
+    await saveTextFile(`bahi-cheques-${today}.csv`, "\uFEFF" + [head, ...rows].join("\r\n"), "text/csv");
+  }
 
   const current = all.find((c) => c.id === openId) ?? null;
   const received = type === "received";
@@ -77,9 +138,16 @@ export default function ChequesScreen() {
         title={tr("cheques")}
         back="/more"
         actions={
-          <Button size="sm" variant="secondary" className="hidden lg:inline-flex" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>
-            {tr("chq_new")}
-          </Button>
+          <>
+            {all.length > 0 && (
+              <IconButton label={tr("chq_csv")} onClick={() => void downloadCsv()}>
+                <Download className="h-5 w-5" />
+              </IconButton>
+            )}
+            <Button size="sm" variant="secondary" className="hidden lg:inline-flex" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>
+              {tr("chq_new")}
+            </Button>
+          </>
         }
       />
       <Page className="space-y-4 pb-28 lg:pb-8">
@@ -111,6 +179,34 @@ export default function ChequesScreen() {
           ]}
         />
 
+        <button
+          type="button"
+          onClick={() => setRemindOpen(true)}
+          className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-start text-sm hover:bg-muted/50"
+        >
+          <Bell className={cn("h-5 w-5 shrink-0", remindOn ? "text-primary" : "text-muted-foreground")} />
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium">{tr("rem_title")}</span>
+            <span className="block text-muted-foreground">
+              {remindOn ? tr(remindDays ? "rem_summary" : "rem_summary_day", { n: remindDays, time: hourLabel(remindHourOf(settings)) }) : tr("off")}
+            </span>
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground rtl:rotate-180" />
+        </button>
+
+        {all.filter((c) => c.type === type).length > 6 && (
+          <div className="relative">
+            <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={tr("chq_search")}
+              aria-label={tr("chq_search")}
+              className={cn(inputClass, "ps-10")}
+            />
+          </div>
+        )}
+
         {cheques === undefined ? (
           <div className="h-40 animate-pulse rounded-2xl border border-border bg-card" aria-hidden />
         ) : groups.due.length + groups.coming.length + groups.bank.length + groups.done.length === 0 ? (
@@ -133,7 +229,7 @@ export default function ChequesScreen() {
                 <ChequeRow key={c.id} c={c} today={today} onOpen={() => setOpenId(c.id)} />
               ))}
             </Group>
-            <Group title={tr("chq_coming")}>
+            <Group title={tr("chq_coming")} hint={week.n ? tr("chq_week", { n: week.n, amount: formatCurrency(week.amount) }) : undefined}>
               {groups.coming.map((c) => (
                 <ChequeRow key={c.id} c={c} today={today} onOpen={() => setOpenId(c.id)} />
               ))}
@@ -166,8 +262,24 @@ export default function ChequesScreen() {
         {tr("chq_new")}
       </button>
 
-      <NewChequeSheet open={adding} onClose={() => setAdding(false)} type={type} cheques={all} onSaved={setType} />
-      <ChequeSheet cheque={current} onClose={() => setOpenId(null)} />
+      <NewChequeSheet
+        open={adding || !!editId}
+        onClose={closeAdd}
+        type={type}
+        cheques={all}
+        onSaved={setType}
+        editing={all.find((c) => c.id === editId) ?? null}
+        partyId={startParty}
+      />
+      <ChequeSheet
+        cheque={current}
+        onClose={() => setOpenId(null)}
+        onEdit={(id) => {
+          setOpenId(null);
+          setEditId(id);
+        }}
+      />
+      <ReminderSheet open={remindOpen} onClose={() => setRemindOpen(false)} />
     </>
   );
 }
@@ -227,7 +339,10 @@ function ChequeRow({ c, today, onOpen }: { c: Cheque; today: string; onOpen: () 
         <span className="shrink-0 text-end">
           <Money value={c.amount} tone={c.status === "bounced" || c.status === "cancelled" ? "muted" : "plain"} className="block font-semibold" />
           {c.status === "pending" ? (
-            <span className="text-xs text-muted-foreground">{when.rel}</span>
+            <span className={cn("text-xs", c.bounces ? "font-medium text-destructive" : "text-muted-foreground")}>
+              {c.bounces ? `${tr("chq_bounced_n", { n: c.bounces })} · ` : ""}
+              {when.rel}
+            </span>
           ) : (
             <span className={cn("rounded-full px-2 py-px text-xs font-medium", st.cls)}>{tr(st.key)}</span>
           )}
@@ -238,12 +353,20 @@ function ChequeRow({ c, today, onOpen }: { c: Cheque; today: string; onOpen: () 
 }
 
 /** One cheque: details and the next step for its status. */
-function ChequeSheet({ cheque, onClose }: { cheque: Cheque | null; onClose: () => void }) {
+function ChequeSheet({ cheque, onClose, onEdit }: { cheque: Cheque | null; onClose: () => void; onEdit: (id: string) => void }) {
   const tr = useTr();
   const today = useToday();
   const when = useWhen();
+  const { lang } = useLanguage();
   const [busy, run] = useBusy();
-  const [confirm, setConfirm] = useState<"clear" | "bounce" | "cancel" | "delete" | null>(null);
+  const [confirm, setConfirm] = useState<"clear" | "bounce" | "cancel" | "delete" | "undo" | "again" | null>(null);
+  const [charge, setCharge] = useState("");
+  const [againDate, setAgainDate] = useState(today);
+  const partyPhone = useLiveQuery(async () => {
+    if (!cheque?.partyId) return "";
+    const p = cheque.partyType === "supplier" ? await db.suppliers.get(cheque.partyId) : await db.customers.get(cheque.partyId);
+    return p?.phone ?? "";
+  }, [cheque?.partyId, cheque?.partyType]);
   // Keep the last cheque on screen while the sheet slides away.
   const [shown, setShown] = useState<Cheque | null>(cheque);
   useEffect(() => {
@@ -262,7 +385,28 @@ function ChequeSheet({ cheque, onClose }: { cheque: Cheque | null; onClose: () =
       setConfirm(null);
     });
 
+  const toCustomer = received && c.partyType === "customer" && !!c.partyId;
+  const message = (): string => {
+    const vars = { name: c.partyName, amount: formatCurrency(c.amount), no: c.chequeNo, date: w.date, bank: c.bankName || "" };
+    if (c.status === "bounced") return tr("chq_msg_bounced", vars);
+    return tr(received ? "chq_msg_deposit" : "chq_msg_issued", vars);
+  };
   const actions: ReactNode[] = [];
+  if (c.status === "bounced")
+    actions.push(
+      <Button key="again" size="lg" block icon={<RotateCcw className="h-5 w-5" />} disabled={busy} onClick={() => {
+        setAgainDate(today);
+        setConfirm("again");
+      }}>
+        {tr("chq_again")}
+      </Button>,
+    );
+  if (c.status === "cleared" && c.clearedTransactionId)
+    actions.push(
+      <Button key="undo" variant="secondary" size="lg" block icon={<Undo2 className="h-5 w-5" />} disabled={busy} onClick={() => setConfirm("undo")}>
+        {tr("chq_undo_clear")}
+      </Button>,
+    );
   if (isOpen(c)) {
     actions.push(
       <Button key="clear" variant="got" size="lg" block loading={busy} onClick={() => setConfirm("clear")}>
@@ -277,7 +421,10 @@ function ChequeSheet({ cheque, onClose }: { cheque: Cheque | null; onClose: () =
       );
     actions.push(
       <div key="row" className="grid grid-cols-2 gap-2">
-        <Button variant="secondary" disabled={busy} onClick={() => setConfirm("bounce")}>
+        <Button variant="secondary" disabled={busy} onClick={() => {
+          setCharge("");
+          setConfirm("bounce");
+        }}>
           {tr("chq_mark_bounced")}
         </Button>
         <Button variant="secondary" disabled={busy} onClick={() => setConfirm("cancel")}>
@@ -321,6 +468,19 @@ function ChequeSheet({ cheque, onClose }: { cheque: Cheque | null; onClose: () =
 
           <div className="space-y-2">{actions}</div>
 
+          <div className="grid grid-cols-2 gap-2">
+            {c.partyType !== "other" && c.status !== "cancelled" && c.status !== "cleared" && (
+              <Button variant="secondary" icon={<MessageCircle className="h-4 w-4" />} onClick={() => shareOnWhatsApp(message(), partyPhone || undefined)}>
+                {tr("whatsapp")}
+              </Button>
+            )}
+            {c.status !== "cleared" && (
+              <Button variant="secondary" icon={<Pencil className="h-4 w-4" />} disabled={busy} onClick={() => onEdit(c.id)}>
+                {tr("edit")}
+              </Button>
+            )}
+          </div>
+
           <Button variant="danger-ghost" block icon={<Trash2 className="h-4 w-4" />} disabled={busy} onClick={() => setConfirm("delete")}>
             {tr("chq_delete")}
           </Button>
@@ -347,14 +507,100 @@ function ChequeSheet({ cheque, onClose }: { cheque: Cheque | null; onClose: () =
           })
         }
       />
-      <ConfirmDialog
+      <Sheet
         open={confirm === "bounce"}
-        onOpenChange={(o) => !o && setConfirm(null)}
+        onClose={() => setConfirm(null)}
         title={tr("chq_bounce_q")}
-        description={tr("chq_bounce_body")}
-        confirmLabel={tr("chq_mark_bounced")}
+        subtitle={`${c.partyName} · ${formatCurrency(c.amount)}`}
+        focusField={false}
+        footer={
+          <Button
+            size="lg"
+            block
+            variant="gave"
+            loading={busy}
+            onClick={() =>
+              void run(async () => {
+                const fee = toCustomer ? amountOf(charge) ?? 0 : 0;
+                await bounceCheque(c.id, fee);
+                toast.success(tr(fee ? "chq_bounced_fee_toast" : "chq_bounced_toast", { amount: formatCurrency(fee) }));
+                setConfirm(null);
+              })
+            }
+          >
+            {tr("chq_mark_bounced")}
+          </Button>
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">{tr("chq_bounce_body")}</p>
+          {toCustomer && (
+            <>
+              <AmountField id="chq-fee" label={`${tr("chq_fee")} · ${tr("optional")}`} value={charge} onChange={setCharge} size="md" />
+              <p className="-mt-2 text-sm text-muted-foreground">{tr("chq_fee_hint", { name: c.partyName })}</p>
+            </>
+          )}
+          {(c.bounces ?? 0) > 0 && <p className="text-sm font-medium text-destructive">{tr("chq_bounced_before", { n: c.bounces ?? 0 })}</p>}
+        </div>
+      </Sheet>
+      <Sheet
+        open={confirm === "again"}
+        onClose={() => setConfirm(null)}
+        title={tr("chq_again")}
+        subtitle={`${c.partyName} · ${formatCurrency(c.amount)}`}
+        focusField={false}
+        footer={
+          <Button
+            size="lg"
+            block
+            loading={busy}
+            onClick={() =>
+              void run(async () => {
+                await presentAgain(c.id, dateInputToISO(againDate));
+                toast.success(tr("chq_again_toast"));
+                setConfirm(null);
+              })
+            }
+          >
+            {tr("save")}
+          </Button>
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">{tr("chq_again_body")}</p>
+          <Chips
+            value={[today, addDaysLocal(today, 3), addDaysLocal(today, 7)].includes(againDate) ? againDate : ""}
+            onChange={setAgainDate}
+            options={[
+              { value: today, label: tr("today") },
+              { value: addDaysLocal(today, 3), label: tr("in_days", { n: 3 }) },
+              { value: addDaysLocal(today, 7), label: tr("in_days", { n: 7 }) },
+            ]}
+          />
+          <input
+            type="date"
+            value={againDate}
+            onChange={(e) => e.target.value && setAgainDate(e.target.value)}
+            aria-label={tr("chq_date")}
+            className={cn(inputClass, "w-auto")}
+            lang={lang}
+          />
+        </div>
+      </Sheet>
+      <ConfirmDialog
+        open={confirm === "undo"}
+        onOpenChange={(o) => !o && setConfirm(null)}
+        title={tr("chq_undo_q")}
+        description={tr("chq_undo_body", { amount: formatCurrency(c.amount), name: c.partyName })}
+        confirmLabel={tr("chq_undo_clear")}
         cancelLabel={tr("cancel")}
-        onConfirm={() => void setStatus("bounced", "chq_bounced_toast")}
+        onConfirm={() =>
+          void run(async () => {
+            if (c.clearedTransactionId) await deleteTransaction(c.clearedTransactionId);
+            toast.success(tr("chq_undo_toast"));
+            setConfirm(null);
+          })
+        }
       />
       <ConfirmDialog
         open={confirm === "cancel"}
@@ -405,6 +651,8 @@ function NewChequeSheet({
   type: initialType,
   cheques,
   onSaved,
+  editing,
+  partyId,
 }: {
   open: boolean;
   onClose: () => void;
@@ -412,6 +660,10 @@ function NewChequeSheet({
   cheques: Cheque[];
   /** The list switches to the side the new cheque is on, so it is seen. */
   onSaved: (type: ChequeType) => void;
+  /** Correct this cheque instead of writing a new one. */
+  editing?: Cheque | null;
+  /** Start with this customer/supplier picked (from their khata page). */
+  partyId?: string;
 }) {
   const tr = useTr();
   const today = useToday();
@@ -431,16 +683,37 @@ function NewChequeSheet({
 
   useEffect(() => {
     if (!open) return;
-    setType(initialType);
-    setName("");
-    setParty(null);
-    setAmount("");
-    setNo("");
-    setBank("");
-    setDate(today);
-    setNotes("");
+    if (editing) {
+      setType(editing.type);
+      setName(editing.partyName);
+      setParty(editing.partyId && editing.partyType !== "other" ? { id: editing.partyId, name: editing.partyName } : null);
+      setAmount(String(editing.amount));
+      setNo(editing.chequeNo);
+      setBank(editing.bankName);
+      setDate(toLocalDateInput(editing.chequeDate));
+      setNotes(editing.notes);
+    } else {
+      setType(initialType);
+      setName("");
+      setParty(null);
+      setAmount("");
+      setNo("");
+      setBank("");
+      setDate(today);
+      setNotes("");
+    }
     setTried(false);
-  }, [open, initialType, today]);
+  }, [open, initialType, today, editing]);
+  // Opened from a khata page: that customer/supplier is already picked.
+  useEffect(() => {
+    if (!open || editing || !partyId || party) return;
+    const list = initialType === "received" ? customers : suppliers;
+    const p = list.find((x) => x.id === partyId);
+    if (p) {
+      setParty({ id: p.id, name: p.name, phone: p.phone });
+      setName(p.name);
+    }
+  }, [open, editing, partyId, party, customers, suppliers, initialType]);
 
   const received = type === "received";
   const people: Party[] = (received ? customers : suppliers).filter((p) => p.isActive !== false);
@@ -453,11 +726,18 @@ function NewChequeSheet({
   }, [cheques]);
 
   const amt = amountOf(amount);
+  // This shop's own cheque book: suggest the next number.
+  const suggestNo = !editing && type === "issued" && !no ? nextChequeNo(cheques, bank) : "";
+  // A party whose cheques bounced before is worth a second look.
+  const bouncedBefore = party
+    ? cheques.filter((c) => c.partyId === party.id && c.id !== editing?.id).reduce((n, c) => n + (c.bounces ?? 0), 0)
+    : 0;
   // Same number, same direction, same (or unknown) bank: almost certainly entered twice.
   const noKey = no.replace(/[\s-]/g, "");
   const dupe = noKey
     ? cheques.find(
         (c) =>
+          c.id !== editing?.id &&
           c.type === type &&
           c.chequeNo.replace(/[\s-]/g, "") === noKey &&
           (!c.bankName || !bank.trim() || c.bankName.trim().toLowerCase() === bank.trim().toLowerCase()),
@@ -473,19 +753,19 @@ function NewChequeSheet({
     setTried(true);
     if (errors.name || errors.amount || errors.no) return;
     void run(async () => {
-      await addCheque({
-        type,
+      const fields = {
         partyName: party?.name ?? name.trim(),
         partyId: party?.id,
-        partyType: party ? (received ? "customer" : "supplier") : "other",
+        partyType: (party ? (received ? "customer" : "supplier") : "other") as Cheque["partyType"],
         amount: amt!,
         chequeNo: no.trim(),
         bankName: bank.trim(),
         chequeDate: dateInputToISO(date),
-        status: "pending",
         notes: notes.trim(),
-      });
-      toast.success(tr("chq_recorded"));
+      };
+      if (editing) await updateCheque(editing.id, fields);
+      else await addCheque({ ...fields, type, status: "pending" });
+      toast.success(tr(editing ? "saved" : "chq_recorded"));
       onSaved(type);
       onClose();
     });
@@ -502,7 +782,7 @@ function NewChequeSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      title={tr("chq_new")}
+      title={tr(editing ? "chq_edit" : "chq_new")}
       footer={
         <Button size="lg" block loading={busy} onClick={save}>
           {tr("save")}
@@ -510,17 +790,19 @@ function NewChequeSheet({
       }
     >
       <div className="space-y-4">
-        <Segmented
-          value={type}
-          onChange={(t) => {
-            setType(t);
-            setParty(null);
-          }}
-          options={[
-            { value: "received", label: tr("chq_received") },
-            { value: "issued", label: tr("chq_issued") },
-          ]}
-        />
+        {!editing && (
+          <Segmented
+            value={type}
+            onChange={(t) => {
+              setType(t);
+              setParty(null);
+            }}
+            options={[
+              { value: "received", label: tr("chq_received") },
+              { value: "issued", label: tr("chq_issued") },
+            ]}
+          />
+        )}
 
         <div>
           <label htmlFor="chq-party" className="mb-1.5 block text-sm font-medium">
@@ -569,6 +851,7 @@ function NewChequeSheet({
           <p className={cn("mt-1.5 text-sm", tried && errors.name ? "text-destructive" : "text-muted-foreground")}>
             {tried && errors.name ? errors.name : party ? tr(received ? "chq_linked_r" : "chq_linked_i") : tr("chq_pick_hint")}
           </p>
+          {bouncedBefore > 0 && <p className="mt-1 text-sm font-medium text-destructive">{tr("chq_party_bounced", { n: bouncedBefore })}</p>}
         </div>
 
         <AmountField id="chq-amount" label={tr("amount")} value={amount} onChange={setAmount} size="md" />
@@ -581,7 +864,15 @@ function NewChequeSheet({
           value={no}
           onChange={(e) => setNo(e.target.value.replace(/[^\d\s-]/g, ""))}
           error={tried && errors.no ? errors.no : undefined}
-          hint={dupe ? <span className="font-medium text-warning">{tr("cheque_no_dup", { no: dupe.chequeNo, name: dupe.partyName })}</span> : undefined}
+          hint={
+            dupe ? (
+              <span className="font-medium text-warning">{tr("cheque_no_dup", { no: dupe.chequeNo, name: dupe.partyName })}</span>
+            ) : suggestNo ? (
+              <button type="button" onClick={() => setNo(suggestNo)} className="font-medium text-primary">
+                {tr("chq_next_no", { no: suggestNo })}
+              </button>
+            ) : undefined
+          }
           maxLength={20}
         />
 
@@ -617,6 +908,56 @@ function NewChequeSheet({
         </div>
 
         <Field label={`${tr("note")} · ${tr("optional")}`} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={300} />
+      </div>
+    </Sheet>
+  );
+}
+
+function hourLabel(h: number): string {
+  const d = new Date(2000, 0, 1, h);
+  return d.toLocaleTimeString("en-PK", { hour: "numeric", hour12: true });
+}
+
+/** When cheque reminders ring: how many days before, at what hour, or off. */
+function ReminderSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const tr = useTr();
+  const settings = useSettings();
+  const on = settings?.chequeReminders !== false;
+  const days = remindDaysOf(settings);
+  const hour = remindHourOf(settings);
+  const native = !!(globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+  const set = (u: Parameters<typeof updateSettings>[0]) =>
+    void updateSettings(u)
+      .then(() => rescheduleChequeReminders())
+      .catch(() => toast.error(tr("error_generic")));
+  return (
+    <Sheet open={open} onClose={onClose} title={tr("rem_title")} focusField={false}>
+      <div className="space-y-5">
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-border px-4 py-3">
+          <span className="font-medium">{tr("rem_on")}</span>
+          <Switch on={on} onChange={() => set({ chequeReminders: !on })} label={tr("rem_on")} />
+        </div>
+        {on && (
+          <>
+            <div>
+              <p className="mb-1.5 text-sm font-medium">{tr("rem_days_q")}</p>
+              <Chips
+                value={String(days)}
+                onChange={(v) => set({ chequeRemindDays: Number(v) })}
+                options={[0, 1, 2, 3, 7].map((n) => ({ value: String(n), label: n ? tr("rem_days_n", { n }) : tr("rem_same_day") }))}
+              />
+            </div>
+            <div>
+              <p className="mb-1.5 text-sm font-medium">{tr("rem_time_q")}</p>
+              <Chips
+                value={String(hour)}
+                onChange={(v) => set({ remindHour: Number(v) })}
+                options={[8, 9, 10, 12, 17].map((h) => ({ value: String(h), label: hourLabel(h) }))}
+              />
+            </div>
+          </>
+        )}
+        <p className="text-sm text-muted-foreground">{tr(native ? "rem_how_app" : "rem_how_web")}</p>
       </div>
     </Sheet>
   );

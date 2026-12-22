@@ -19,6 +19,7 @@ import { relativeDay } from "../shared";
 import { PartyFormSheet, type PartyKind } from "./PartyFormSheet";
 import { CollectSheet } from "./CollectSheet";
 import { KhataToolsMenu, PeopleImportSheet } from "./KhataTools";
+import { ChequeAlert } from "../cheques/ChequeAlert";
 
 type Sort = "balance" | "name" | "recent" | "due" | "oldest";
 
@@ -166,6 +167,8 @@ export default function KhataHome() {
               : tr("today_line_s", { took: formatCurrency(todayTotals.plus), paid: formatCurrency(todayTotals.minus) })}
           </p>
         )}
+
+        <ChequeAlert />
 
         {kind === "c" && owingCount > 0 && (
           <button

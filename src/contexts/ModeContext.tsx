@@ -5,7 +5,7 @@
  */
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react";
 import { initSettings, updateSettings } from "@/lib/db";
-import { normaliseMode, type AppMode } from "@/lib/modeConfig";
+import { hasFeature, normaliseMode, type AppMode, type ProFeature } from "@/lib/modeConfig";
 
 interface ModeContextValue {
   mode: AppMode;
@@ -38,4 +38,9 @@ export function useMode(): ModeContextValue {
   const ctx = useContext(ModeContext);
   if (!ctx) throw new Error("useMode must be used inside <ModeProvider>");
   return ctx;
+}
+
+/** True when the current level shows this Pro tool. */
+export function useFeature(feature: ProFeature): boolean {
+  return hasFeature(useMode().mode, feature);
 }

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Navigate, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { toast } from "sonner";
 import { errorText } from "@/hooks/useBusy";
-import { CalendarClock, ChevronRight, FileText, MessageCircle, MessageSquare, Pencil, Phone, ReceiptText, Search } from "lucide-react";
+import { CalendarClock, ChevronRight, FileCheck2, FileText, MessageCircle, MessageSquare, Pencil, Phone, ReceiptText, Search } from "lucide-react";
 import { db, deleteCustomer, deleteSupplier, khataStats, markReminded, updateCustomer, updateSupplier } from "@/lib/db";
 import { useTr } from "@/lib/tr";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -267,6 +267,9 @@ export default function PartyPage() {
 
         {/* ── Kist (Pro) ──────────────────────────────────────────── */}
         {showKist && <KistSection customerId={id} customerName={party.name} addOpen={kistOpen} onAddOpenChange={setKistOpen} />}
+
+        {/* ── Cheques (Pro) ───────────────────────────────────────── */}
+        {modeIncludes(mode, "pro") && <PartyCheques partyId={id} isC={isC} />}
 
         {/* ── Register ────────────────────────────────────────────── */}
         <section className="mt-5" aria-label={tr("entries")}>
@@ -603,6 +606,38 @@ function PartySkeleton() {
     <div className="mx-auto max-w-3xl space-y-4 px-4 pt-20" aria-hidden>
       <div className="h-40 animate-pulse rounded-2xl bg-muted" />
       <div className="h-64 animate-pulse rounded-2xl bg-muted" />
+    </div>
+  );
+}
+
+/** Pro: this party's cheques still waiting, and a quick way to write one down. */
+function PartyCheques({ partyId, isC }: { partyId: string; isC: boolean }) {
+  const tr = useTr();
+  const open = useLiveQuery(
+    () => db.cheques.filter((c) => c.partyId === partyId && (c.status === "pending" || c.status === "deposited")).toArray(),
+    [partyId],
+  );
+  const bounced = useLiveQuery(() => db.cheques.filter((c) => c.partyId === partyId).toArray().then((l) => l.reduce((n, c) => n + (c.bounces ?? 0), 0)), [partyId]);
+  if (open === undefined) return null;
+  const total = open.reduce((n, c) => n + c.amount, 0);
+  return (
+    <div className="mt-4 flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3">
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-muted">
+        <FileCheck2 className="h-5 w-5" />
+      </span>
+      <Link to="/cheques" className="min-w-0 flex-1">
+        <span className="block font-medium">{tr("cheques")}</span>
+        <span className="block truncate text-sm text-muted-foreground">
+          {open.length ? tr("party_chq_open", { n: open.length, amount: formatCurrency(total) }) : tr("party_chq_none")}
+          {bounced ? <span className="font-medium text-destructive"> · {tr("chq_bounced_n", { n: bounced })}</span> : null}
+        </span>
+      </Link>
+      <Link
+        to={`/cheques?new=${isC ? "received" : "issued"}&party=${partyId}`}
+        className="shrink-0 rounded-full bg-muted px-4 py-2 text-sm font-medium hover:bg-secondary"
+      >
+        + {tr("chq_short")}
+      </Link>
     </div>
   );
 }

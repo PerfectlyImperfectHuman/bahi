@@ -243,6 +243,8 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     notes: str(500),
     clearedTransactionId: optStr(80),
     clearedAt: optDate,
+    bounces: (v) => (finite(v) && Number(v) > 0 ? Math.floor(Number(v)) : undefined),
+    bouncedAt: optDate,
   },
   dayCash: {
     ...common,

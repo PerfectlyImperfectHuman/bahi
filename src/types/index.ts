@@ -182,6 +182,12 @@ export interface Settings {
    * the 5-digit value is the weight in grams, or the price in rupees.
    */
   scaleLabels?: "off" | "weight" | "price";
+  /** Pro: phone reminders for cheques (default on). */
+  chequeReminders?: boolean;
+  /** Pro: how many days before a cheque's date to remind (0–7, default 1). */
+  chequeRemindDays?: number;
+  /** Hour of the day reminders ring (5–22, default 9). */
+  remindHour?: number;
 }
 
 export type KistFrequency = "weekly" | "biweekly" | "monthly";
@@ -239,6 +245,9 @@ export interface Cheque {
   clearedTransactionId?: string;
   /** When the cheque was marked cleared. */
   clearedAt?: string;
+  /** How many times it bounced, and when last. */
+  bounces?: number;
+  bouncedAt?: string;
   createdAt: string;
   updatedAt: string;
 }

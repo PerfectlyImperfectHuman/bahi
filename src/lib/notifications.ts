@@ -29,6 +29,11 @@ function show(title: string, options: NotificationOptions) {
   }
 }
 
+/** Show a plain notification (used by cheque reminders). */
+export function showNotice(title: string, body: string, tag: string): void {
+  if (canNotify()) show(title, { body, tag });
+}
+
 /** One notification summarising every low-stock product (uses computed stock). */
 export async function checkAndNotifyLowStock(): Promise<void> {
   if (!canNotify()) return;
