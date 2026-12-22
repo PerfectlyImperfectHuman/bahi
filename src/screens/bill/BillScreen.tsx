@@ -1,3 +1,4 @@
+import { preloadLogo } from "@/lib/logo";
 import { getPrintPrefs } from "@/lib/print/bt";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCan } from "@/hooks/useActor";
@@ -433,6 +434,7 @@ export default function BillScreen() {
     try {
       const { drawReceipt } = await import("@/lib/print/drawReceipt");
       const { printCanvas } = await import("@/lib/print/bt");
+      await preloadLogo(r.logo);
       await printCanvas(drawReceipt(r, printerWidth || "58mm", lang), prefs.printer, { cut: prefs.cut, drawer: opts.drawer && prefs.drawer });
       toast.success(tr("bt_printed"), { id });
     } catch (e) {

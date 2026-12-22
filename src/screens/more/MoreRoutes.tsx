@@ -1,3 +1,5 @@
+import { timeOf } from "@/screens/shared";
+import { ReceiptDoc, taxIdsOf, type ReceiptData } from "@/screens/bill/Receipt";
 import { hasFeature } from "@/lib/modeConfig";
 import { useBranchId, useBranchNames } from "@/hooks/useBranch";
 import { useEffect, useState } from "react";
@@ -7,6 +9,7 @@ import { toast } from "sonner";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
   BarChart3,
+  Image as ImageIcon,
   Check,
   Cloud,
   CloudOff,
@@ -292,14 +295,18 @@ function PrinterRow() {
 
 function ShopPage() {
   const tr = useTr();
+  const { lang } = useLanguage();
   const { mode } = useMode();
   const [s, setS] = useState<Settings | null>(null);
   const [saving, setSaving] = useState(false);
+  const [logoBusy, setLogoBusy] = useState(false);
   useEffect(() => {
     void initSettings().then(setS);
   }, []);
   if (!s) return <TopBar title={tr("shop_details")} back="/more" />;
   const set = (k: keyof Settings, v: string) => setS((x) => (x ? { ...x, [k]: v } : x));
+  const adv = modeIncludes(mode, "advanced");
+  const pro = modeIncludes(mode, "pro");
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -317,6 +324,8 @@ function ShopPage() {
         taxRate: Math.round(taxRate * 100) / 100,
         receiptFooter: (s.receiptFooter ?? "").trim(),
         paymentInfo: (s.paymentInfo ?? "").trim(),
+        ntn: (s.ntn ?? "").trim().slice(0, 20) || undefined,
+        strn: (s.strn ?? "").trim().slice(0, 20) || undefined,
       });
       toast.success(tr("saved"));
     } catch {
@@ -324,6 +333,34 @@ function ShopPage() {
     } finally {
       setSaving(false);
     }
+  }
+
+  function pickLogo() {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      setLogoBusy(true);
+      try {
+        const { makeLogo } = await import("@/lib/logo");
+        const logo = await makeLogo(file);
+        await updateSettings({ logo });
+        setS((x) => (x ? { ...x, logo } : x));
+        toast.success(tr("logo_saved"));
+      } catch {
+        toast.error(tr("logo_bad"));
+      } finally {
+        setLogoBusy(false);
+      }
+    };
+    input.click();
+  }
+
+  async function removeLogo() {
+    await updateSettings({ logo: undefined });
+    setS((x) => (x ? { ...x, logo: undefined } : x));
   }
 
   const field = (k: keyof Settings, label: string, ph = "", extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
@@ -334,6 +371,32 @@ function ShopPage() {
       <input id={`shop-${k}`} value={String(s[k] ?? "")} onChange={(e) => set(k, e.target.value)} placeholder={ph} className={inputClass} {...extra} />
     </div>
   );
+
+  // What the top and bottom of a bill will look like, with two sample items.
+  const sample: ReceiptData = {
+    receiptNo: "B-SAMPLE",
+    at: new Date().toISOString(),
+    lines: [
+      { key: "1", productId: "s1", name: tr("sample_item_1"), unit: "pcs", qty: 2, unitPrice: 450, costPrice: 0 },
+      { key: "2", productId: "s2", name: tr("sample_item_2"), unit: "kg", qty: 1, unitPrice: 320, costPrice: 0 },
+    ],
+    totals: { subtotal: 1220, discount: 0, tax: 0, total: 1220, count: 2 },
+    mode: "cash",
+    cashGiven: 0,
+    change: 0,
+    paidNow: 0,
+    customerName: "",
+    customerPhone: "",
+    balanceAfter: 0,
+    shopName: s.shopName.trim() || tr("my_shop"),
+    shopPhone: s.phone.trim(),
+    shopAddress: s.address.trim(),
+    footer: (s.receiptFooter ?? "").trim(),
+    paymentInfo: (s.paymentInfo ?? "").trim(),
+    taxRate: 0,
+    logo: adv ? s.logo : undefined,
+    taxIds: pro ? taxIdsOf(s) || undefined : undefined,
+  };
 
   return (
     <>
@@ -357,11 +420,53 @@ function ShopPage() {
           />
           <p className="mt-1 text-xs text-muted-foreground">{tr("payment_info_hint")}</p>
         </div>
-        {modeIncludes(mode, "advanced") && field("receiptFooter", tr("receipt_footer"), tr("receipt_footer_ph"))}
+        {adv && field("receiptFooter", tr("receipt_footer"), tr("receipt_footer_ph"))}
         <div className="grid grid-cols-2 gap-3">
           {field("currency", tr("currency"), "Rs.")}
-          {modeIncludes(mode, "pro") && field("taxRate", tr("tax_rate"), "0", { inputMode: "decimal", dir: "ltr" })}
+          {pro && field("taxRate", tr("tax_rate"), "0", { inputMode: "decimal", dir: "ltr" })}
         </div>
+        {pro && (
+          <div className="grid grid-cols-2 gap-3">
+            {field("ntn", tr("shop_ntn"), "1234567-8", { dir: "ltr", maxLength: 20 })}
+            {field("strn", tr("shop_strn"), "32-77-8761-234-56", { dir: "ltr", maxLength: 20 })}
+          </div>
+        )}
+
+        {adv && (
+          <section className="rounded-2xl border border-border bg-card p-4">
+            <p className="font-semibold">{tr("logo")}</p>
+            <p className="mt-0.5 text-sm text-muted-foreground">{tr("logo_sub")}</p>
+            <div className="mt-3 flex items-center gap-3">
+              <div className="grid h-20 w-32 shrink-0 place-items-center overflow-hidden rounded-xl border border-dashed border-border bg-white">
+                {s.logo ? (
+                  <img src={s.logo} alt={tr("logo")} className="max-h-full max-w-full" />
+                ) : (
+                  <ImageIcon className="h-6 w-6 text-muted-foreground" />
+                )}
+              </div>
+              <div className="flex min-w-0 flex-col gap-2">
+                <Button type="button" size="sm" variant="secondary" loading={logoBusy} onClick={pickLogo}>
+                  {s.logo ? tr("logo_change") : tr("logo_add")}
+                </Button>
+                {s.logo && (
+                  <Button type="button" size="sm" variant="ghost" onClick={() => void removeLogo()}>
+                    {tr("logo_remove")}
+                  </Button>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {adv && (
+          <section>
+            <p className="px-1 pb-2 text-sm font-semibold text-muted-foreground">{tr("bill_preview")}</p>
+            <div className="overflow-hidden rounded-2xl border border-border bg-white p-3 text-black shadow-sm" aria-hidden="true">
+              <ReceiptDoc r={sample} width={s.printerWidth === "80mm" ? "80mm" : "58mm"} lang={lang} />
+            </div>
+          </section>
+        )}
+
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 backdrop-blur lg:start-60">
           <div className="mx-auto max-w-2xl px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:px-6">
             <Button type="submit" size="lg" block loading={saving}>
@@ -428,6 +533,7 @@ function LevelPage() {
 
 function AccountPage() {
   const tr = useTr();
+  const { lang } = useLanguage();
   const sync = useSyncStatus();
   const [user, setUser] = useState<User | null>(getCurrentUser());
   const [legacy, setLegacy] = useState<{ backedUpAt: string; shopName: string } | null>(null);
@@ -488,7 +594,9 @@ function AccountPage() {
           ? tr("sync_offline")
           : sync.pending > 0
             ? tr("sync_pending", { n: sync.pending })
-            : tr("sync_all_saved");
+            : sync.lastSyncedAt
+              ? `${tr("sync_all_saved")} · ${tr("sync_last", { time: timeOf(new Date(sync.lastSyncedAt).toISOString(), lang) })}`
+              : tr("sync_all_saved");
 
   return (
     <>

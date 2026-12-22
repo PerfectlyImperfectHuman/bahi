@@ -1,3 +1,4 @@
+import { taxIdsOf } from "./Receipt";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useBranchId } from "@/hooks/useBranch";
 import { useEffect, useMemo, useState } from "react";
@@ -199,6 +200,8 @@ export function PaySheet({
         footer: settings?.receiptFooter ?? "",
         paymentInfo: settings?.paymentInfo ?? "",
         taxRate: t.tax > 0 ? Number(settings?.taxRate) || 0 : 0,
+        logo: settings?.logo,
+        taxIds: taxIdsOf(settings) || undefined,
       });
     });
   }

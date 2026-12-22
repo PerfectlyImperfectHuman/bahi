@@ -37,7 +37,15 @@ export interface ReceiptData {
   taxRate: number;
   /** Pro FBR: the fiscal invoice number, or "pending" while it waits to be sent. */
   fbrNo?: string;
+  /** The shop's logo (black-and-white PNG data URL). */
+  logo?: string;
+  /** "NTN 1234567-8 · STRN 32-77-…" (Pro). */
+  taxIds?: string;
 }
+
+/** The shop's tax numbers as one line, or "" (Pro). */
+export const taxIdsOf = (s?: { ntn?: string; strn?: string } | null): string =>
+  [s?.ntn ? `NTN ${s.ntn}` : "", s?.strn ? `STRN ${s.strn}` : ""].filter(Boolean).join(" · ");
 
 const qtyText = (n: number) => (Math.round(n * 1000) / 1000).toLocaleString("en-PK");
 /** "2 Carton", "1.5 kg", "3" on a printed line. */
@@ -62,6 +70,7 @@ export function ReceiptDoc({ r, width, lang = "en" }: { r: ReceiptData; width: "
       style={{ fontFamily: ur ? undefined : "ui-monospace, monospace", fontSize: wide ? 12 : 11, maxWidth: width, margin: "0 auto", padding: "3mm 2mm", color: "#000" }}
     >
       <div style={{ textAlign: "center" }}>
+        {r.logo && <img src={r.logo} alt="" style={{ display: "block", margin: "0 auto 3px", maxWidth: "70%", maxHeight: wide ? 72 : 56}} />}
         <div className="receipt-title" style={{ fontSize: wide ? 17 : 15, fontWeight: 700 }}>
           {r.shopName || t("app_name")}
         </div>
@@ -69,6 +78,11 @@ export function ReceiptDoc({ r, width, lang = "en" }: { r: ReceiptData; width: "
         {r.shopPhone && (
           <div style={{ fontSize: 9 }}>
             {t("rc_phone")}: <bdi dir="ltr">{r.shopPhone}</bdi>
+          </div>
+        )}
+        {r.taxIds && (
+          <div style={{ fontSize: 9 }}>
+            <bdi dir="ltr">{r.taxIds}</bdi>
           </div>
         )}
       </div>
@@ -201,6 +215,7 @@ export function receiptText(r: ReceiptData, lang: "en" | "ur"): string {
   );
   const out: (string | null)[] = [
     `*${r.shopName || t("app_name")}*`,
+    r.taxIds || null,
     `${t("receipt_no")}: ${r.receiptNo}`,
     r.returning ? `*${t("receipt_return")}*${r.returnOf ? ` · ${r.returnOf}` : ""}` : null,
     "",
@@ -275,5 +290,7 @@ export function receiptFromEntries(
     paymentInfo: s?.paymentInfo ?? "",
     taxRate: tax > 0 && base > 0 ? Math.round((tax / base) * 10000) / 100 : 0,
     fbrNo: bill.fbrNo,
+    logo: s?.logo,
+    taxIds: taxIdsOf(s) || undefined,
   };
 }

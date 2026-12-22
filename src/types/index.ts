@@ -303,6 +303,11 @@ export interface Settings {
   fbr?: FbrConfig;
   /** Pro, this phone only: staff sign in with their own PIN and get only what their role allows. */
   staffMode?: boolean;
+  /** Advanced/Pro: the shop's logo for bills, a small black-and-white PNG (data URL). */
+  logo?: string;
+  /** Pro: tax numbers printed on bills. */
+  ntn?: string;
+  strn?: string;
   /** Pro branches: the branch this phone works at (none = main). This phone only. */
   branchId?: string;
   /** Hour of the day reminders ring (5–22, default 9). */

@@ -398,6 +398,10 @@ export function sanitizeImportedSettings(raw: unknown): Partial<Settings> {
   text("currency", 10);
   text("receiptFooter", 300);
   text("paymentInfo", 300);
+  text("ntn", 20);
+  text("strn", 20);
+  // Only a small PNG made by the app's logo tool (never a link or other content).
+  if (typeof s.logo === "string" && s.logo.length < 200_000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(s.logo)) out.logo = s.logo;
   if (finite(s.taxRate)) out.taxRate = Math.min(100, Math.max(0, Number(s.taxRate)));
   if (s.language === "en" || s.language === "ur") out.language = s.language;
   if (s.printerWidth === "58mm" || s.printerWidth === "80mm") out.printerWidth = s.printerWidth;

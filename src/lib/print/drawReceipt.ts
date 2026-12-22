@@ -8,6 +8,7 @@ import { translate, type TrKey } from "@/lib/tr";
 import { lineExtra, lineQty, payText, type ReceiptData } from "@/screens/bill/Receipt";
 import { DOTS, type PaperWidth } from "./escpos";
 import { qrMatrix } from "@/lib/qr";
+import { loadedLogo } from "@/lib/logo";
 
 type Op =
   | { k: "text"; text: string; size: number; bold?: boolean; align: "start" | "center" }
@@ -15,7 +16,8 @@ type Op =
   | { k: "rule"; dashed: boolean }
   | { k: "box"; text: string; size: number }
   | { k: "gap"; h: number }
-  | { k: "qr"; text: string; dot: number };
+  | { k: "qr"; text: string; dot: number }
+  | { k: "img"; img: HTMLImageElement };
 
 const URDU_FONT = "'Noto Nastaliq Urdu', 'Noto Naskh Arabic', sans-serif";
 const LATIN_FONT = "'Inter', system-ui, sans-serif";
@@ -26,9 +28,12 @@ function ops(r: ReceiptData, lang: "en" | "ur", s: number): Op[] {
   const n = (v: number) => v.toLocaleString("en-PK");
   const d = new Date(r.at);
   const o: Op[] = [];
+  const logo = loadedLogo(r.logo);
+  if (logo) o.push({ k: "img", img: logo }, { k: "gap", h: 6 * s });
   o.push({ k: "text", text: r.shopName || t("app_name"), size: 34 * s, bold: true, align: "center" });
   if (r.shopAddress) o.push({ k: "text", text: r.shopAddress, size: 19 * s, align: "center" });
   if (r.shopPhone) o.push({ k: "text", text: `${t("rc_phone")}: ${r.shopPhone}`, size: 19 * s, align: "center" });
+  if (r.taxIds) o.push({ k: "text", text: r.taxIds, size: 18 * s, align: "center" });
   o.push({ k: "rule", dashed: false });
   o.push({
     k: "row",
@@ -143,6 +148,16 @@ export function drawReceipt(r: ReceiptData, width: PaperWidth, lang: "en" | "ur"
     for (const op of steps) {
       if (op.k === "gap") {
         y += op.h;
+      } else if (op.k === "img") {
+        // Already black and white; drawn dot for dot (never wider than the paper).
+        const sc = Math.min(1, (W - 2 * pad) / op.img.naturalWidth);
+        const w = Math.round(op.img.naturalWidth * sc);
+        const h = Math.round(op.img.naturalHeight * sc);
+        if (draw) {
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(op.img, Math.round((W - w) / 2), y, w, h);
+        }
+        y += h;
       } else if (op.k === "qr") {
         const m = qrMatrix(op.text);
         const size = m.length * op.dot;

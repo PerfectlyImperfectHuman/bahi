@@ -4,15 +4,19 @@
  * safety copies. Every restore goes through one preview sheet that shows what
  * the file holds before anything changes.
  */
+import { entriesCsv } from "@/lib/entriesFile";
+import { productsToCsv } from "@/lib/itemsFile";
+import { useBranchId, useBranchNames } from "@/hooks/useBranch";
 import { useCallback, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { toast } from "sonner";
-import { AlertTriangle, Check, CheckCircle2, Download, History, RotateCcw, ShieldCheck, Trash2, Upload, X } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, Download, History, RotateCcw, ShieldCheck, Trash2, Upload, X, FileSpreadsheet } from "lucide-react";
 import {
   db,
   applyImport,
   exportData,
   getSnapshotJson,
+  getProductsWithStock,
   markExported,
   parseBackup,
   purgeTrashEntry,
@@ -24,7 +28,7 @@ import { useTr, type TrKey } from "@/lib/tr";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSettings } from "@/hooks/useData";
 import { useBusy } from "@/hooks/useBusy";
-import { cn, daysAgo, todayLocal } from "@/lib/utils";
+import { cn, daysAgo, formatDate, todayLocal } from "@/lib/utils";
 import { saveTextFile, isKept } from "@/lib/fileShare";
 import {
   encryptBackup,
@@ -135,6 +139,8 @@ export function BackupPage() {
           </div>
         </div>
 
+        <ShopContents />
+
         <section className="rounded-2xl border border-border bg-card p-4">
           <p className="text-sm text-muted-foreground">{tr("backup_explain")}</p>
           <label className="mt-4 flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
@@ -187,6 +193,10 @@ export function BackupPage() {
             {tr("restore_backup")}
           </Button>
         </section>
+
+        <Spreadsheets />
+
+        <SafetyCopies onPreview={setPreview} />
 
         <section className="rounded-2xl border border-destructive/30 bg-card p-4">
           <p className="font-semibold text-destructive">{tr("danger_title")}</p>
@@ -452,11 +462,6 @@ export function BinPage() {
   const tr = useTr();
   const { lang } = useLanguage();
   const entries = useLiveQuery(() => db.trash.orderBy("deletedAt").reverse().limit(200).toArray(), []);
-  const snapshots = useLiveQuery(
-    async () =>
-      (await db.snapshots.orderBy("createdAt").reverse().toArray()).map(({ json, ...rest }) => ({ ...rest, size: json.length })),
-    [],
-  );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [forget, setForget] = useState<TrashEntry | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
@@ -475,27 +480,6 @@ export function BinPage() {
     },
     [tr],
   );
-
-  async function openSnapshot(id: string) {
-    const json = await getSnapshotJson(id);
-    if (!json) return;
-    try {
-      setPreview(parseBackup(json));
-    } catch {
-      toast.error(tr("backup_bad_file"));
-    }
-  }
-
-  async function saveSnapshot(id: string, createdAt: string) {
-    const json = await getSnapshotJson(id);
-    if (!json) return;
-    try {
-      const res = await saveTextFile(`bahi-safety-copy-${createdAt.slice(0, 16).replace(/[:T]/g, "-")}.json`, json);
-      if (!isKept(res)) toast.warning(tr("backup_not_kept"));
-    } catch {
-      toast.error(tr("file_not_saved"));
-    }
-  }
 
   return (
     <>
@@ -559,6 +543,58 @@ export function BinPage() {
           </>
         )}
 
+        <SafetyCopies onPreview={setPreview} />
+      </div>
+
+      <ImportSheet preview={preview} onClose={() => setPreview(null)} />
+      <ConfirmDialog
+        open={!!forget}
+        onOpenChange={(o) => !o && setForget(null)}
+        title={tr("delete_forever_q")}
+        description={tr("delete_forever_body")}
+        confirmLabel={tr("delete_forever")}
+        cancelLabel={tr("cancel")}
+        onConfirm={async () => {
+          if (forget) await purgeTrashEntry(forget.id);
+          setForget(null);
+        }}
+      />
+    </>
+  );
+}
+
+/** The automatic safety copies kept on this phone (daily, and before a restore or delete-all). */
+function SafetyCopies({ onPreview }: { onPreview: (p: ImportPreview) => void }) {
+  const tr = useTr();
+  const { lang } = useLanguage();
+  const snapshots = useLiveQuery(
+    async () =>
+      (await db.snapshots.orderBy("createdAt").reverse().toArray()).map(({ json, ...rest }) => ({ ...rest, size: json.length })),
+    [],
+  );
+
+  async function openSnapshot(id: string) {
+    const json = await getSnapshotJson(id);
+    if (!json) return;
+    try {
+      onPreview(parseBackup(json));
+    } catch {
+      toast.error(tr("backup_bad_file"));
+    }
+  }
+
+  async function saveSnapshot(id: string, createdAt: string) {
+    const json = await getSnapshotJson(id);
+    if (!json) return;
+    try {
+      const res = await saveTextFile(`bahi-safety-copy-${createdAt.slice(0, 16).replace(/[:T]/g, "-")}.json`, json);
+      if (!isKept(res)) toast.warning(tr("backup_not_kept"));
+    } catch {
+      toast.error(tr("file_not_saved"));
+    }
+  }
+
+  return (
         <section>
           <div className="mb-2 flex items-start gap-3 px-1">
             <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-success" />
@@ -598,21 +634,99 @@ export function BinPage() {
             </Group>
           )}
         </section>
-      </div>
+  );
+}
 
-      <ImportSheet preview={preview} onClose={() => setPreview(null)} />
-      <ConfirmDialog
-        open={!!forget}
-        onOpenChange={(o) => !o && setForget(null)}
-        title={tr("delete_forever_q")}
-        description={tr("delete_forever_body")}
-        confirmLabel={tr("delete_forever")}
-        cancelLabel={tr("cancel")}
-        onConfirm={async () => {
-          if (forget) await purgeTrashEntry(forget.id);
-          setForget(null);
-        }}
-      />
-    </>
+/** What a backup holds: the counts, so the person can see nothing is missing. */
+function ShopContents() {
+  const tr = useTr();
+  const { lang } = useLanguage();
+  const c = useLiveQuery(async () => {
+    const [customers, suppliers, entries, items, expenses, first] = await Promise.all([
+      db.customers.count(),
+      db.suppliers.count(),
+      db.transactions.count(),
+      db.products.count(),
+      db.expenses.count(),
+      db.transactions.orderBy("date").first(),
+    ]);
+    return { customers, suppliers, entries, items, expenses, since: first?.date };
+  }, []);
+  if (!c) return null;
+  const n = (v: number) => v.toLocaleString(lang === "ur" ? "ur-PK" : "en-PK");
+  const cells: [TrKey, number][] = [
+    ["customers", c.customers],
+    ["suppliers", c.suppliers],
+    ["sc_entries", c.entries],
+    ["sc_expenses", c.expenses],
+    ...(c.items ? ([["sc_items", c.items]] as [TrKey, number][]) : []),
+  ];
+  return (
+    <section className="rounded-2xl border border-border bg-card p-4">
+      <p className="font-semibold">{tr("sc_title")}</p>
+      {c.since && <p className="text-sm text-muted-foreground">{tr("sc_since", { date: formatDate(c.since) })}</p>}
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        {cells.map(([k, v]) => (
+          <div key={k} className="rounded-xl bg-muted/50 px-2 py-2 text-center">
+            <p className="num text-lg font-bold">{n(v)}</p>
+            <p className="truncate text-xs text-muted-foreground">{tr(k)}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Spreadsheets for the accountant: every entry, and (with items) the item list. */
+function Spreadsheets() {
+  const tr = useTr();
+  const [busy, run] = useBusy();
+  const branchOn = useBranchId() !== null;
+  const branchNames = useBranchNames();
+  const hasItems = useLiveQuery(() => db.products.count(), []);
+
+  const save = (name: string, make: () => Promise<string>) =>
+    run(async () => {
+      try {
+        const res = await saveTextFile(name, await make(), "text/csv");
+        if (!isKept(res)) toast.warning(tr("file_not_saved"));
+      } catch {
+        toast.error(tr("file_not_saved"));
+      }
+    });
+
+  return (
+    <section className="rounded-2xl border border-border bg-card p-4">
+      <p className="font-semibold">{tr("sheets_title")}</p>
+      <p className="mt-0.5 text-sm text-muted-foreground">{tr("sheets_body")}</p>
+      <div className="mt-3 grid gap-2">
+        <Button
+          variant="secondary"
+          block
+          loading={busy}
+          icon={<FileSpreadsheet className="h-5 w-5" />}
+          onClick={() =>
+            save(`bahi-all-entries-${todayLocal()}.csv`, async () => {
+              const [txns, expenses, customers, suppliers] = await Promise.all([db.transactions.toArray(), db.expenses.toArray(), db.customers.toArray(), db.suppliers.toArray()]);
+              const names = new Map([...customers, ...suppliers].map((p) => [p.id, p.name]));
+              return entriesCsv(txns, expenses, names, branchOn ? branchNames : undefined);
+            })
+          }
+        >
+          {tr("sheets_entries")}
+        </Button>
+        {!!hasItems && (
+          <Button
+            variant="secondary"
+            block
+            loading={busy}
+            icon={<FileSpreadsheet className="h-5 w-5" />}
+            onClick={() => save(`bahi-items-${todayLocal()}.csv`, async () => productsToCsv(await getProductsWithStock()))}
+          >
+            {tr("sheets_items")}
+          </Button>
+        )}
+      </div>
+    </section>
   );
 }
