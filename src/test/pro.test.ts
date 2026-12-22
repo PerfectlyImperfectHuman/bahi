@@ -121,3 +121,26 @@ describe("cheque reminders", () => {
     expect(plan.find((p) => p.chequeId === "z")!.body).toContain("Keep");
   });
 });
+
+describe("promise and kist reminders", () => {
+  it("rings on the morning of each promise and kist ahead, not for settled or past ones", async () => {
+    const { planDueNotices } = await import("@/lib/reminders");
+    const now = new Date(2026, 11, 22, 10, 0);
+    const plan = planDueNotices(
+      [
+        { kind: "c", id: "a", name: "Ali", date: "2026-12-24", owed: 1500 },
+        { kind: "c", id: "b", name: "Bilal", date: "2026-12-24", owed: 0 },
+        { kind: "c", id: "c", name: "Chacha", date: "2026-12-22", owed: 500 },
+        { kind: "s", id: "s", name: "Agency", date: "2026-12-23", owed: 9000 },
+      ],
+      [{ id: "k1", customerId: "a", name: "Ali", dueDate: "2026-12-25", amount: 2000, no: 3 }],
+      now,
+      9,
+      "en",
+    );
+    expect(plan.map((p) => p.route).sort()).toEqual(["/khata/c/a", "/khata/c/a", "/khata/s/s"]);
+    expect(plan.every((p) => p.at.getHours() === 9)).toBe(true);
+    expect(plan.find((p) => p.route === "/khata/s/s")!.title).toBe("Pay Agency today");
+    expect(new Set(plan.map((p) => p.id)).size).toBe(3);
+  });
+});

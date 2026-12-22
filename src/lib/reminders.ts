@@ -1,5 +1,7 @@
 /**
- * reminders.ts — cheque reminders before the date on the cheque (Pro).
+ * reminders.ts — cheque reminders before the date on the cheque (Pro), and on
+ * the morning a customer promised to pay, a supplier is to be paid, or a kist
+ * falls due.
  *
  * Android app: real phone notifications are scheduled ahead of time with the
  * local-notifications plugin, so they arrive even when Bahi is closed:
@@ -15,6 +17,7 @@
  */
 import type { Cheque, Settings } from "@/types";
 import { db } from "@/data/schema";
+import { customerBalanceOf, supplierBalanceOf } from "@/data/ledger";
 import { onLocalChange } from "@/data/core";
 import { normaliseMode, hasFeature } from "./modeConfig";
 import { translate } from "./tr";
@@ -96,7 +99,69 @@ export interface PlannedNotice {
   at: Date;
   title: string;
   body: string;
-  chequeId: string;
+  /** Screen a tap opens. */
+  route: string;
+  chequeId?: string;
+}
+
+export interface DueDate {
+  kind: "c" | "s";
+  id: string;
+  name: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /** What is owed now (customer → shop, or shop → supplier). */
+  owed: number;
+}
+export interface KistDue {
+  id: string;
+  customerId: string;
+  name: string;
+  dueDate: string;
+  amount: number;
+  no: number;
+}
+
+/** Ids 800000–899999: promises and kists. */
+function dueId(key: string): number {
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;
+  return 800_000 + (Math.abs(h) % 99_999);
+}
+
+/**
+ * On the morning of each promise date and kist due date still ahead: who, and
+ * how much. A promise with nothing owed any more doesn't ring.
+ */
+export function planDueNotices(promises: DueDate[], kists: KistDue[], now: Date, hour: number, lang: Lang): PlannedNotice[] {
+  const out: PlannedNotice[] = [];
+  for (const p of promises) {
+    if (!(p.owed > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(p.date)) continue;
+    const at = atLocal(p.date, hour);
+    if (at.getTime() <= now.getTime()) continue;
+    const vars = { name: p.name, amount: formatCurrency(p.owed) };
+    out.push({
+      id: dueId(`${p.kind}:${p.id}`),
+      at,
+      route: `/khata/${p.kind}/${p.id}`,
+      title: translate(lang, p.kind === "c" ? "rem_promise_title" : "rem_payby_title", vars),
+      body: translate(lang, p.kind === "c" ? "rem_promise_body" : "rem_payby_body", vars),
+    });
+  }
+  for (const k of kists) {
+    const ymd = toLocalDateInput(k.dueDate);
+    const at = atLocal(ymd, hour);
+    if (at.getTime() <= now.getTime()) continue;
+    const vars = { name: k.name, amount: formatCurrency(k.amount), n: k.no };
+    out.push({
+      id: dueId(`k:${k.id}`),
+      at,
+      route: `/khata/c/${k.customerId}`,
+      title: translate(lang, "rem_kist_title", vars),
+      body: translate(lang, "rem_kist_body", vars),
+    });
+  }
+  return out;
 }
 
 /** Every reminder that should ring in the future, for the given open cheques. */
@@ -115,6 +180,7 @@ export function planChequeNotices(cheques: Cheque[], now: Date, days: number, ho
       out.push({
         id: stableId(c.id, slot),
         at,
+        route: "/cheques",
         chequeId: c.id,
         title: translate(lang, received ? (before ? "rem_r_soon_title" : "rem_r_today_title") : before ? "rem_i_soon_title" : "rem_i_today_title", vars),
         body: translate(lang, received ? "rem_r_body" : "rem_i_body", vars),
@@ -174,10 +240,15 @@ async function scheduleOnce(): Promise<void> {
   }
   const lang: Lang = s?.language === "ur" ? "ur" : "en";
   const cheques = await db.cheques.where("status").equals("pending").toArray();
-  // Android keeps at most a few hundred alarms per app; the nearest 120 are plenty.
-  const plan = planChequeNotices(cheques, new Date(), remindDaysOf(s), remindHourOf(s), lang)
+  const now = new Date();
+  const { promises, kists } = await duesAhead(todayLocal());
+  // Android keeps at most a few hundred alarms per app; the nearest 150 are plenty.
+  const plan = [
+    ...planChequeNotices(cheques, now, remindDaysOf(s), remindHourOf(s), lang),
+    ...planDueNotices(promises, kists, now, remindHourOf(s), lang),
+  ]
     .sort((a, b) => a.at.getTime() - b.at.getTime())
-    .slice(0, 120);
+    .slice(0, 150);
   if (!plan.length) return;
   await LocalNotifications.schedule({
     notifications: plan.map((p) => ({
@@ -185,11 +256,34 @@ async function scheduleOnce(): Promise<void> {
       title: p.title,
       body: p.body,
       schedule: { at: p.at, allowWhileIdle: true },
-      extra: { route: "/cheques", chequeId: p.chequeId },
+      extra: { route: p.route, chequeId: p.chequeId },
       smallIcon: "ic_stat_bahi",
     })),
   });
   localStorage.setItem(SCHEDULED_KEY, JSON.stringify(plan.map((p) => p.id)));
+}
+
+/** Promise / pay-by dates and unpaid kists from today on, with names and what is owed. */
+async function duesAhead(today: string): Promise<{ promises: DueDate[]; kists: KistDue[] }> {
+  const [customers, suppliers, inst] = await Promise.all([
+    db.customers.filter((c) => !!c.promiseDate && c.promiseDate >= today).toArray(),
+    db.suppliers.filter((c) => !!c.promiseDate && c.promiseDate >= today).toArray(),
+    db.kistInstallments.where("dueDate").aboveOrEqual(today).filter((k) => !k.isPaid).limit(300).toArray(),
+  ]);
+  const promises: DueDate[] = [];
+  for (const c of customers) {
+    const list = await db.transactions.where("customerId").equals(c.id).toArray();
+    promises.push({ kind: "c", id: c.id, name: c.name, date: c.promiseDate!, owed: customerBalanceOf(list) });
+  }
+  for (const sp of suppliers) {
+    const list = await db.transactions.where("supplierId").equals(sp.id).toArray();
+    promises.push({ kind: "s", id: sp.id, name: sp.name, date: sp.promiseDate!, owed: supplierBalanceOf(sp.openingBalance ?? 0, list) });
+  }
+  const names = new Map((await db.customers.bulkGet([...new Set(inst.map((k) => k.customerId))])).filter(Boolean).map((c) => [c!.id, c!.name]));
+  const kists = inst
+    .filter((k) => names.has(k.customerId))
+    .map((k) => ({ id: k.id, customerId: k.customerId, name: names.get(k.customerId)!, dueDate: k.dueDate, amount: k.amount, no: k.installmentNumber }));
+  return { promises, kists };
 }
 
 // ── Browser: once a day on open ──────────────────────────────────────────────
@@ -233,9 +327,11 @@ export function startChequeReminders(): () => void {
     if (timer) clearTimeout(timer);
     timer = setTimeout(async () => {
       // Only rebuild when a cheque (or the reminder settings) really changed.
-      const [cheques, s] = await Promise.all([db.cheques.toArray(), settingsNow()]);
+      const [cheques, s, dues] = await Promise.all([db.cheques.toArray(), settingsNow(), duesAhead(todayLocal())]);
       const sig = JSON.stringify([
         cheques.map((c) => [c.id, c.status, c.chequeDate, c.amount, c.partyName]),
+        dues.promises.map((p) => [p.id, p.date, p.owed]),
+        dues.kists.map((k) => [k.id, k.dueDate, k.amount]),
         s?.chequeReminders,
         s?.chequeRemindDays,
         s?.remindHour,
@@ -251,7 +347,7 @@ export function startChequeReminders(): () => void {
   void import("@capacitor/local-notifications").then(({ LocalNotifications }) =>
     LocalNotifications.addListener("localNotificationActionPerformed", (e) => {
       const route = (e.notification.extra as { route?: string } | undefined)?.route;
-      if (route !== "/cheques") return;
+      if (!route || !/^\/(cheques|khata\/[cs]\/[\w-]+)$/.test(route)) return;
       // Move inside the running app (a full reload would ask for the PIN again).
       window.history.pushState({}, "", route);
       window.dispatchEvent(new PopStateEvent("popstate"));
