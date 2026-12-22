@@ -1,4 +1,5 @@
 import { useDeferredValue, useMemo, useState } from "react";
+import { useGrowingList } from "@/hooks/useGrowingList";
 import { phoneHit, searchList } from "@/lib/textMatch";
 import { Link, useSearchParams } from "react-router-dom";
 import { ChevronRight, HandCoins, Mic, MoreVertical, Plus, Search, Users, Truck, X } from "lucide-react";
@@ -104,6 +105,7 @@ export default function KhataHome() {
     else sorted.sort((a, b) => b.balance - a.balance || byName(a.name, b.name));
     return sorted;
   }, [kind, customers, suppliers, searchText, sort, today]);
+  const grow = useGrowingList(people);
 
   const dueCount = useMemo(
     () => ((kind === "c" ? customers : suppliers) ?? []).filter((c) => c.balance > 0 && c.promiseDate && c.promiseDate <= today).length,
@@ -266,7 +268,7 @@ export default function KhataHome() {
           <p className="py-10 text-center text-muted-foreground">{tr("no_match", { q: query })}</p>
         ) : (
           <ul className="overflow-hidden rounded-2xl border border-border bg-card divide-y divide-border">
-            {people.map((p) => (
+            {grow.shown.map((p) => (
               <li key={p.id} className="list-row">
                 <Link
                   to={`/khata/${kind}/${p.id}`}
@@ -298,6 +300,11 @@ export default function KhataHome() {
                 </Link>
               </li>
             ))}
+            {grow.more && (
+              <li ref={grow.sentinel} aria-hidden className="py-4 text-center text-sm text-muted-foreground">
+                …
+              </li>
+            )}
           </ul>
         )}
       </div>

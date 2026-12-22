@@ -1,4 +1,5 @@
 import { useCan } from "@/hooks/useActor";
+import { useGrowingList } from "@/hooks/useGrowingList";
 import { phoneHit, searchList } from "@/lib/textMatch";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -107,6 +108,7 @@ export default function ItemsHome() {
     return [...src].sort(cmp[sort]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [products, searchText, filter, cat, sort, sellers]);
+  const grow = useGrowingList(list);
 
   function onCode(code: string) {
     const c = code.trim();
@@ -262,7 +264,7 @@ export default function ItemsHome() {
           </div>
         ) : (
           <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-            {list.map((p) => {
+            {grow.shown.map((p) => {
               const out = isOut(p);
               const low = isLow(p);
               return (
@@ -296,6 +298,11 @@ export default function ItemsHome() {
                 </li>
               );
             })}
+            {grow.more && (
+              <li ref={grow.sentinel} aria-hidden className="py-4 text-center text-sm text-muted-foreground">
+                …
+              </li>
+            )}
           </ul>
         )}
       </div>

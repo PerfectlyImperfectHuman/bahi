@@ -17,22 +17,30 @@ import {
   type Kind,
 } from "@/lib/db";
 import { toLocalDateInput } from "@/lib/utils";
-import type { Customer, Product, Supplier, Transaction } from "@/types";
+import type { Customer, Product, StockAdjustment, Supplier, Transaction } from "@/types";
+import { memoLast, useAllAdjustments, useAllCustomers, useAllProducts, useAllSuppliers, useAllTransactions } from "@/data/liveStore";
 import { getSyncStatus, subscribeSyncStatus, type SyncStatus } from "@/lib/syncStatus";
+
+const stockMemo = new Map<string, (p: Product[], t: Transaction[], a: StockAdjustment[], b: string | null) => Product[]>();
+function stockFor(products: Product[], txns: Transaction[], adj: StockAdjustment[], branch: string | null): Product[] {
+  const key = branch ?? "*";
+  let f = stockMemo.get(key);
+  if (!f) stockMemo.set(key, (f = memoLast(withComputedStock)));
+  return f(products, txns, adj, branch);
+}
 
 /** Products with computed current stock. `undefined` while loading. */
 export function useProducts(at?: string | null): Product[] | undefined {
   // With Pro branches, the stock at this phone's branch (or at `at`; null = whole shop).
   const mine = useSyncExternalStore(subscribeBranch, getBranch, getBranch);
   const branch = at === undefined ? mine : at;
-  return useLiveQuery(async () => {
-    const [products, txns, adjustments] = await Promise.all([
-      db.products.toArray(),
-      db.transactions.toArray(),
-      db.stockAdjustments.toArray(),
-    ]);
-    return withComputedStock(products, txns, adjustments, branch);
-  }, [branch]);
+  const products = useAllProducts();
+  const txns = useAllTransactions();
+  const adjustments = useAllAdjustments();
+  return useMemo(
+    () => (products && txns && adjustments ? stockFor(products, txns, adjustments, branch) : undefined),
+    [products, txns, adjustments, branch],
+  );
 }
 
 export interface KhataExtras {
@@ -75,14 +83,8 @@ export interface CustomerWithBalance extends Customer, KhataExtras {
   lastActivity: string | null;
 }
 
-/** Customers with their udhar balance. `undefined` while loading. */
-export function useCustomersWithBalance(): CustomerWithBalance[] | undefined {
-  const customers = useLiveQuery(() => db.customers.toArray(), []);
-  const txns = useLiveQuery(() => db.transactions.toArray(), []);
-  return useMemo(() => {
-    if (!customers || !txns) return undefined;
+const customersMemo = memoLast((customers: Customer[], txns: Transaction[], today: string): CustomerWithBalance[] => {
     const balances = customerBalanceMap(txns);
-    const today = toLocalDateInput();
     const byC = groupBy(txns, "customerId");
     return customers.map((c) => {
       const list = byC.get(c.id) ?? [];
@@ -95,7 +97,14 @@ export function useCustomersWithBalance(): CustomerWithBalance[] | undefined {
         lastActivity: last,
       };
     });
-  }, [customers, txns]);
+});
+
+/** Customers with their udhar balance. `undefined` while loading. */
+export function useCustomersWithBalance(): CustomerWithBalance[] | undefined {
+  const customers = useAllCustomers();
+  const txns = useAllTransactions();
+  const today = toLocalDateInput();
+  return useMemo(() => (customers && txns ? customersMemo(customers, txns, today) : undefined), [customers, txns, today]);
 }
 
 export interface SupplierWithBalance extends Supplier, KhataExtras {
@@ -103,12 +112,8 @@ export interface SupplierWithBalance extends Supplier, KhataExtras {
   lastActivity: string | null;
 }
 
-export function useSuppliersWithBalance(): SupplierWithBalance[] | undefined {
-  const suppliers = useLiveQuery(() => db.suppliers.toArray(), []);
-  const txns = useLiveQuery(() => db.transactions.where("partyType").equals("supplier").toArray(), []);
-  return useMemo(() => {
-    if (!suppliers || !txns) return undefined;
-    const today = toLocalDateInput();
+const suppliersMemo = memoLast((suppliers: Supplier[], all: Transaction[], today: string): SupplierWithBalance[] => {
+    const txns = all.filter((t) => t.partyType === "supplier");
     const bySupplier = groupBy(txns, "supplierId");
     return suppliers.map((s) => {
       const list = bySupplier.get(s.id) ?? [];
@@ -121,7 +126,13 @@ export function useSuppliersWithBalance(): SupplierWithBalance[] | undefined {
         lastActivity: last,
       };
     });
-  }, [suppliers, txns]);
+});
+
+export function useSuppliersWithBalance(): SupplierWithBalance[] | undefined {
+  const suppliers = useAllSuppliers();
+  const txns = useAllTransactions();
+  const today = toLocalDateInput();
+  return useMemo(() => (suppliers && txns ? suppliersMemo(suppliers, txns, today) : undefined), [suppliers, txns, today]);
 }
 
 export function useSettings() {
