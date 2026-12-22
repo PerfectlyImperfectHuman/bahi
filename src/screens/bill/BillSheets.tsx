@@ -2,6 +2,7 @@
  * The Bill screen's side sheets: recent bills (reprint, share, repeat,
  * return, undo), picking what came back, bills on hold, and bill options.
  */
+import { searchScore } from "@/lib/textMatch";
 import { useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { toast } from "sonner";
@@ -70,8 +71,8 @@ export function RecentBillsSheet({
     return all.filter(
       (t) =>
         (t.receiptNo ?? "").toLowerCase().includes(s) ||
-        (t.customerId && (names.get(t.customerId) ?? "").toLowerCase().includes(s)) ||
-        (t.items ?? []).some((i) => i.name.toLowerCase().includes(s)),
+        (t.customerId && searchScore(s, names.get(t.customerId) ?? "") > 0) ||
+        (t.items ?? []).some((i) => searchScore(s, i.name) > 0),
     );
   }, [bills, q, names]);
   const today = new Date();

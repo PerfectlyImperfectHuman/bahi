@@ -1,4 +1,5 @@
 import { useCan } from "@/hooks/useActor";
+import { phoneHit, searchList } from "@/lib/textMatch";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowDownUp, MoreVertical, Package, Plus, ScanLine, Search, Truck, X } from "lucide-react";
@@ -91,7 +92,8 @@ export default function ItemsHome() {
     if (filter === "low") src = src.filter(isLow);
     if (filter === "out") src = src.filter(isOut);
     if (cat) src = src.filter((p) => p.category === cat);
-    if (q) src = src.filter((p) => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q));
+    // Searching: best match first (Urdu ⇄ Roman, spelling slips, codes).
+    if (q) return searchList(src, q, (p) => p.name, (p, s) => !!p.sku && p.sku.toLowerCase().includes(s.toLowerCase()));
     const rank = new Map((sellers ?? []).map((id, i) => [id, i]));
     const cmp: Record<Sort, (a: Product, b: Product) => number> = {
       name: (a, b) => byName(a.name, b.name),

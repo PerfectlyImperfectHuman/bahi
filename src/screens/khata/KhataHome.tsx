@@ -1,4 +1,5 @@
 import { useDeferredValue, useMemo, useState } from "react";
+import { phoneHit, searchList } from "@/lib/textMatch";
 import { Link, useSearchParams } from "react-router-dom";
 import { ChevronRight, HandCoins, Mic, MoreVertical, Plus, Search, Users, Truck, X } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -91,12 +92,11 @@ export default function KhataHome() {
             promise: s.balance > 0 ? s.promiseDate ?? "" : "",
             age: s.balance > 0 ? daysSince(s.owedSince, today) : 0,
           }));
-    const q = searchText.trim().toLowerCase();
-    const digits = q.replace(/\D/g, "");
-    const filtered = q
-      ? src.filter((p) => p.name.toLowerCase().includes(q) || (digits.length >= 3 && p.phone.replace(/\D/g, "").includes(digits)))
-      : src;
+    const q = searchText.trim();
+    // Searching: best match first (Urdu ⇄ Roman, spelling slips, phone digits).
+    const filtered = q ? searchList(src, q, (p) => p.name, (p, s) => phoneHit(p.phone, s)) : src;
     const sorted = sort === "due" ? filtered.filter((p) => p.promise && p.promise <= today) : [...filtered];
+    if (q && sort !== "due") return sorted;
     if (sort === "due") sorted.sort((a, b) => a.promise.localeCompare(b.promise));
     else if (sort === "name") sorted.sort((a, b) => byName(a.name, b.name));
     else if (sort === "oldest") sorted.sort((a, b) => b.age - a.age || b.balance - a.balance);

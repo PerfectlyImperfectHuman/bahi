@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { phoneHit, searchList, searchScore } from "@/lib/textMatch";
 import { Link, useSearchParams } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { toast } from "sonner";
@@ -98,8 +99,8 @@ export default function ChequesScreen() {
       (c) =>
         c.type === type &&
         (!needle ||
-          c.partyName.toLowerCase().includes(needle) ||
-          c.bankName.toLowerCase().includes(needle) ||
+          searchScore(needle, c.partyName) > 0 ||
+          searchScore(needle, c.bankName) > 0 ||
           (!!digits && (c.chequeNo.replace(/[^\d]/g, "").includes(digits) || String(c.amount).startsWith(digits)))),
     );
     const byDate = (a: Cheque, b: Cheque) => a.chequeDate.localeCompare(b.chequeDate);
@@ -718,7 +719,7 @@ function NewChequeSheet({
   const received = type === "received";
   const people: Party[] = (received ? customers : suppliers).filter((p) => p.isActive !== false);
   const q = name.trim().toLowerCase();
-  const matches = party || !q ? [] : people.filter((p) => p.name.toLowerCase().includes(q) || (p.phone ?? "").includes(q)).slice(0, 5);
+  const matches = party || !q ? [] : searchList(people, q, (p) => p.name, (p, s) => phoneHit(p.phone, s)).slice(0, 5);
 
   const banks = useMemo(() => {
     const used = [...new Set(cheques.map((c) => c.bankName).filter(Boolean))];

@@ -1,4 +1,5 @@
 import { preloadLogo } from "@/lib/logo";
+import { phoneHit, searchList } from "@/lib/textMatch";
 import { getPrintPrefs } from "@/lib/print/bt";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCan } from "@/hooks/useActor";
@@ -319,16 +320,12 @@ export default function BillScreen() {
 
   const typed = splitQty(query);
   const results = useMemo(() => {
-    const q = typed.rest.toLowerCase();
+    const q = typed.rest.trim();
     if (!q) return [];
-    const starts: Product[] = [];
-    const has: Product[] = [];
-    for (const p of products) {
-      const n = p.name.toLowerCase();
-      if (n.startsWith(q) || p.sku === q) starts.push(p);
-      else if (n.includes(q) || (q.length >= 3 && p.sku.includes(q))) has.push(p);
-    }
-    return [...starts, ...has].slice(0, 40);
+    // A code typed in full comes first; then names, best match first (Urdu ⇄ Roman, spelling slips).
+    const code = products.filter((p) => p.sku && p.sku === q);
+    const named = searchList(products, q, (p) => p.name, (p, s) => s.length >= 3 && !!p.sku && p.sku.includes(s));
+    return [...code, ...named.filter((p) => !code.includes(p))].slice(0, 40);
   }, [products, typed.rest]);
 
   const quick = useMemo(() => {

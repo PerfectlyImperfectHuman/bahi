@@ -47,8 +47,23 @@ const UR: Record<string, string> = {
 };
 const isUrLetter = (c: string) => c in UR || c === "و" || c === "ی";
 
+/** A small memo: search runs these on every item for every key press. */
+function memo(fn: (s: string) => string): (s: string) => string {
+  const cache = new Map<string, string>();
+  return (s: string) => {
+    let v = cache.get(s);
+    if (v === undefined) {
+      if (cache.size > 20000) cache.clear();
+      v = fn(s);
+      cache.set(s, v);
+    }
+    return v;
+  };
+}
+
 /** Urdu script in Latin letters. Latin text comes back folded and unchanged. */
-export function latin(s: string): string {
+export const latin = memo(latinOf);
+function latinOf(s: string): string {
   const f = fold(s);
   if (!/[\u0600-\u06FF]/.test(f)) return f;
   let out = "";
@@ -68,7 +83,8 @@ export function latin(s: string): string {
 }
 
 /** Sound skeleton of one word: "Muhammad", "Mohammed", "محمد" → "mmd"→"md". */
-export function soundKey(word: string): string {
+export const soundKey = memo(soundKeyOf);
+function soundKeyOf(word: string): string {
   let w = latin(word).replace(/[^a-z]/g, "");
   if (!w) return "";
   w = w
@@ -249,4 +265,10 @@ export function searchList<T>(items: T[], query: string, text: (x: T) => string,
     if (s > 0) scored.push({ x, s, i });
   });
   return scored.sort((a, b) => b.s - a.s || a.i - b.i).map((r) => r.x);
+}
+
+/** A phone number typed in a search box (3+ digits) found in a saved number. */
+export function phoneHit(phone: string | undefined, query: string): boolean {
+  const d = fold(query).replace(/\D/g, "");
+  return d.length >= 3 && (phone ?? "").replace(/\D/g, "").includes(d);
 }

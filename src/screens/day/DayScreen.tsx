@@ -1,4 +1,5 @@
 import { useBranchId, useBranchNames } from "@/hooks/useBranch";
+import { searchScore } from "@/lib/textMatch";
 import { useCan } from "@/hooks/useActor";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -127,7 +128,7 @@ export default function DayScreen() {
           : r.kind === "m"
             ? r.m.note
             : `${r.who} ${r.t.description} ${r.t.items?.map((i) => i.name).join(" ") ?? ""} ${r.t.receiptNo ?? ""}`;
-      return words.toLowerCase().includes(term);
+      return words.toLowerCase().includes(term) || searchScore(term, words) > 0;
     });
   }, [view, filter, q, tr]);
 

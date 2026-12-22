@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { phoneHit, searchList } from "@/lib/textMatch";
 import { Plus, Search, UserX } from "lucide-react";
 import { addCustomer } from "@/lib/db";
 import { useTr } from "@/lib/tr";
@@ -32,11 +33,9 @@ export function CustomerPicker({
   const [phone, setPhone] = useState("");
 
   const list = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    const digits = s.replace(/\D/g, "");
-    const src = customers.filter((c) => c.isActive !== false);
-    const hit = s ? src.filter((c) => c.name.toLowerCase().includes(s) || (digits.length >= 3 && c.phone.replace(/\D/g, "").includes(digits))) : src;
-    return [...hit].sort((a, b) => (b.lastActivity ?? "").localeCompare(a.lastActivity ?? "")).slice(0, 60);
+    const s = q.trim();
+    const src = [...customers.filter((c) => c.isActive !== false)].sort((a, b) => (b.lastActivity ?? "").localeCompare(a.lastActivity ?? ""));
+    return (s ? searchList(src, s, (c) => c.name, (c, x) => phoneHit(c.phone, x)) : src).slice(0, 60);
   }, [customers, q]);
 
   // Someone already in the khata with this name or phone: offer them instead.

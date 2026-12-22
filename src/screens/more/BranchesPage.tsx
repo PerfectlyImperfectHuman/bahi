@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { searchList } from "@/lib/textMatch";
 import { Navigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { toast } from "sonner";
@@ -320,7 +321,7 @@ function MoveStock({ branches, here, onClose }: { branches: { id: string; name: 
   const found = useMemo(() => {
     if (!data) return [];
     const s = q.trim().toLowerCase();
-    const list = s ? data.products.filter((p) => p.name.toLowerCase().includes(s) || (p.sku ?? "").includes(s)) : data.products;
+    const list = s ? searchList(data.products, s, (p) => p.name, (p, x) => !!p.sku && p.sku.includes(x)) : data.products;
     const at = data.stock.get(from);
     return list
       .slice()

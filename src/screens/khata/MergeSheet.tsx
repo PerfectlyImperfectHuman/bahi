@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { phoneHit, searchScore } from "@/lib/textMatch";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Search } from "lucide-react";
@@ -34,7 +35,7 @@ export function MergeSheet({ open, onClose, kind, from }: { open: boolean; onClo
     const fromPhone = from.phone.replace(/\D/g, "").slice(-10);
     return all
       .filter((p) => p.id !== from.id)
-      .filter((p) => !term || p.name.toLowerCase().includes(term) || (digits.length >= 3 && p.phone.replace(/\D/g, "").includes(digits)))
+      .filter((p) => !term || searchScore(term, p.name) > 0 || phoneHit(p.phone, q))
       .map((p) => {
         // Likely the same person first: same phone, or a name that starts the same.
         const phone = p.phone.replace(/\D/g, "").slice(-10);
