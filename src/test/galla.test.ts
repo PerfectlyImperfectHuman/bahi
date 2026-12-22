@@ -164,6 +164,38 @@ describe("galla writes", () => {
     expect(g.book).toHaveLength(6);
   });
 
+  it("carries a typed opening from long ago (no count for months)", async () => {
+    const today = todayLocal();
+    await setDayCash(addDaysLocal(today, -70), "opening", 5000);
+    await addTransaction({ type: "sale", amount: 1000, date: at(addDaysLocal(today, -65)) });
+    const g = await loadGalla(today);
+    const last = g.book[g.book.length - 1];
+    expect(last).toMatchObject({ opening: 6000, openingFrom: "carried" });
+    expect(g.book).toHaveLength(63);
+    expect(g.txns).toHaveLength(0); // only the shown days go back to the screen
+  });
+
+  it("a forgotten expense written after the count fixes the difference instead of doubling it", async () => {
+    const today = todayLocal();
+    await setDayCash(today, "opening", 1000);
+    await addTransaction({ type: "sale", amount: 500, date: new Date(Date.now() - 3 * 3600_000).toISOString() });
+    // Counted 1200 against 1500 expected: 300 short.
+    await setDayCount(today, 1200, 1500);
+    let day = (await loadGalla(today, 1)).book.at(-1)!;
+    expect(day.diff).toBe(-300);
+    expect(day.close).toBe(1200);
+    // Remembered a 300 expense from earlier in the day.
+    await addExpense({ amount: 300, note: "", category: "Other", date: new Date(Date.now() - 2 * 3600_000).toISOString() });
+    day = (await loadGalla(today, 1)).book.at(-1)!;
+    expect(day.diff).toBe(0);
+    expect(day.close).toBe(1200);
+    // A sale after the count still adds to the cash.
+    await addTransaction({ type: "sale", amount: 100, date: new Date(Date.now() + 60_000).toISOString() });
+    day = (await loadGalla(today, 1)).book.at(-1)!;
+    expect(day.diff).toBe(0);
+    expect(day.close).toBe(1300);
+  });
+
   it("keeps how an expense was paid; wallet expenses don't leave the galla", async () => {
     const e = await addExpense({ amount: 120, note: "chai", category: "Tea / Food", date: at(D1), method: "wallet" });
     expect(e.method).toBe("wallet");

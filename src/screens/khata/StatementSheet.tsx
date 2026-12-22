@@ -12,6 +12,7 @@ import { Chips } from "@/ui/Segmented";
 import { Money } from "@/ui/Money";
 import { shareImage } from "@/lib/fileShare";
 import { describe, type RegisterLine } from "./register";
+import { balanceText } from "../shared";
 import { statementPicture } from "./statementImage";
 import type { PartyKind } from "./PartyFormSheet";
 import type { Customer, Supplier } from "@/types";
@@ -95,8 +96,13 @@ export function StatementSheet({
   const plusLabel = tr(isC ? "col_gave" : "col_took");
   const minusLabel = tr(isC ? "col_got" : "col_paid");
 
+  // A balance below zero is an advance, never shown as a bare amount that reads as "owed".
+  const bal = (n: number) => balanceText(n, tr);
+
   async function sharePicture() {
     setDrawing(true);
+    const cut = Math.max(0, view.rows.length - 120);
+    const shown = view.rows.slice(cut);
     try {
       const blob = await statementPicture({
         rtl: lang === "ur",
@@ -115,15 +121,16 @@ export function StatementSheet({
           footer: tr("stmt_generated"),
           payTo: tr("msg_pay_to"),
         },
-        rows: view.rows.slice(-300).map((r) => ({
+        rows: shown.map((r) => ({
           date: fmtDate(r.t.date),
           text: describe(r, tr),
           plus: r.plus ? formatCurrency(r.plus) : "",
           minus: r.minus ? formatCurrency(r.minus) : "",
-          balance: formatCurrency(r.balance),
+          balance: bal(r.balance),
         })),
-        opening: formatCurrency(view.openBal),
-        closing: formatCurrency(view.closing),
+        // When older rows are left off the picture, open from the balance just before the first row drawn.
+        opening: bal(cut > 0 ? view.rows[cut - 1].balance : view.openBal),
+        closing: bal(view.closing),
         plusTotal: formatCurrency(view.plus),
         minusTotal: formatCurrency(view.minus),
         closingOwed: isC && view.closing > 0,
@@ -146,12 +153,12 @@ export function StatementSheet({
     return [
       head,
       periodText,
-      `${tr("opening_short")}: ${formatCurrency(view.openBal)}`,
+      `${tr("opening_short")}: ${bal(view.openBal)}`,
       body,
       "———",
       `${plusLabel}: ${formatCurrency(view.plus)}`,
       `${minusLabel}: ${formatCurrency(view.minus)}`,
-      `*${tr("closing_short")}: ${formatCurrency(view.closing)}*`,
+      `*${tr("closing_short")}: ${bal(view.closing)}*`,
       settings?.paymentInfo && view.closing > 0 ? `\n${tr("msg_pay_to")}\n${settings.paymentInfo}` : "",
     ]
       .filter(Boolean)
@@ -208,13 +215,18 @@ export function StatementSheet({
         <div className="mt-4 grid grid-cols-3 overflow-hidden rounded-2xl border border-border text-center">
           <Stat label={plusLabel} value={view.plus} tone={isC ? "gave" : "plain"} />
           <Stat label={minusLabel} value={view.minus} tone="got" className="border-x border-border" />
-          <Stat label={tr("closing_short")} value={view.closing} tone="plain" strong />
+          <Stat
+            label={view.closing < 0 ? `${tr("closing_short")} · ${tr("advance")}` : tr("closing_short")}
+            value={Math.abs(view.closing)}
+            tone={view.closing < 0 ? "got" : "plain"}
+            strong
+          />
         </div>
 
         <ul className="mt-4 divide-y divide-border rounded-2xl border border-border text-sm">
           <li className="flex justify-between px-4 py-2.5 text-muted-foreground">
             <span>{tr("opening_short")}</span>
-            <span className="num" dir="ltr">{formatCurrency(view.openBal)}</span>
+            <span className="num" dir="ltr">{bal(view.openBal)}</span>
           </li>
           {view.rows.length === 0 && <li className="px-4 py-6 text-center text-muted-foreground">{tr("no_entries_period")}</li>}
           {view.rows.map((r) => (
@@ -240,7 +252,7 @@ export function StatementSheet({
               <div style={{ borderTop: "1px dashed #000", margin: "4px 0" }} />
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span>{tr("opening_short")}</span>
-                <span>{formatCurrency(view.openBal)}</span>
+                <span>{bal(view.openBal)}</span>
               </div>
               {view.rows.map((r) => (
                 <div key={r.t.id} style={{ display: "flex", justifyContent: "space-between", gap: 4 }}>
@@ -254,7 +266,7 @@ export function StatementSheet({
               <div style={{ borderTop: "1px solid #000", margin: "4px 0" }} />
               <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700 }}>
                 <span>{tr("closing_short")}</span>
-                <span>{formatCurrency(view.closing)}</span>
+                <span>{bal(view.closing)}</span>
               </div>
               {settings?.paymentInfo && <div style={{ marginTop: 6, whiteSpace: "pre-wrap" }}>{settings.paymentInfo}</div>}
             </div>

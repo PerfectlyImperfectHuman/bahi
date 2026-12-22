@@ -12,15 +12,17 @@
  * opening or a count, the galla starts at 0.
  */
 import { requirePerm } from "./actor";
-import { branchStamp, dayKey, getBranch, inBranch, splitDayKey } from "./branchState";
+import { branchStamp, dayKey, getBranch, inBranch, MAIN_BRANCH, splitDayKey } from "./branchState";
 import type { CashMove, DayCash, Expense, PaymentMethod, Transaction } from "@/types";
 import { addDaysLocal, isWithin, roundMoney, startOfLocalDay, endOfLocalDay, sumMoney, toLocalDateInput } from "@/lib/utils";
 import { db } from "./schema";
 import { addTrash, asRec, deleteRecord, nowIso, putRecord, requireAmount, validIso, ValidationError, writeTx } from "./core";
 import { profitOf, summarizeDay } from "./ledger";
 
-/** How far back the carried galla is followed. */
+/** How many past days the Roznamcha shows. */
 export const CARRY_DAYS = 62;
+/** How far back the carried galla is followed to the last typed opening or count. */
+const MAX_BOOK_DAYS = 1100;
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const inDay = (iso: string, ymd: string) => isWithin(iso, startOfLocalDay(ymd), endOfLocalDay(ymd));
@@ -184,12 +186,23 @@ export function gallaBook(
     }
     const expected = roundMoney(opening + flows.cashIn - flows.cashOut);
     const counted = c?.counted ?? null;
-    const diff = counted === null ? null : roundMoney(counted - (c?.countedExpected ?? expected));
+    let diff: number | null = null;
+    if (counted !== null) {
+      if (c?.countedAt) {
+        // Compare the count with what was written up to the moment of counting. An entry
+        // added later but dated before the count (a forgotten expense, a staff sale that
+        // synced late, a corrected amount) changes the difference, not the cash after it.
+        const at = c.countedAt;
+        const before = <T extends { date: string }>(l: T[] | undefined) => (l ?? []).filter((x) => x.date <= at);
+        const f = dayFlows(d, before(tBy.get(d)), before(eBy.get(d)), before(mBy.get(d)));
+        diff = roundMoney(counted - roundMoney(opening + f.cashIn - f.cashOut));
+      } else diff = roundMoney(counted - (c?.countedExpected ?? expected));
+    }
     const close = Math.max(0, roundMoney(expected + (diff ?? 0)));
     const day: GallaDay = { date: d, opening, openingFrom, flows, expected, counted, diff, close };
     out.push(day);
     prev = day;
-    if (out.length > 400) break;
+    if (out.length > MAX_BOOK_DAYS) break;
   }
   return out;
 }
@@ -201,7 +214,19 @@ export function gallaBook(
  */
 export async function loadGalla(ymd: string, days = CARRY_DAYS, branch: string | null = getBranch()) {
   if (!DAY_RE.test(ymd)) throw new ValidationError("Bad day");
-  const from = addDaysLocal(ymd, -days);
+  const shownFrom = addDaysLocal(ymd, -days);
+  // The cash carried in starts at the last typed opening or count, even if that was long ago
+  // (many shops type the opening once and never count): follow the book back to it.
+  const mainId = (branch ?? MAIN_BRANCH) === MAIN_BRANCH;
+  const anchor = await db.dayCash
+    .where("id")
+    .below(shownFrom)
+    .reverse()
+    .filter((c) => (mainId ? !c.id.includes("__") : c.id.endsWith(`__${branch}`)) && (c.opening !== undefined || c.counted !== undefined))
+    .first();
+  const oldest = addDaysLocal(ymd, -MAX_BOOK_DAYS);
+  const anchorDay = anchor ? splitDayKey(anchor.id).day : null;
+  const from = anchorDay && anchorDay < shownFrom ? (anchorDay > oldest ? anchorDay : oldest) : shownFrom;
   // Padded a day each side so entries saved with an offset are still caught.
   const lo = startOfLocalDay(addDaysLocal(from, -1)).toISOString();
   const hi = endOfLocalDay(addDaysLocal(ymd, 1)).toISOString();
@@ -219,7 +244,19 @@ export async function loadGalla(ymd: string, days = CARRY_DAYS, branch: string |
     expenses = expenses.filter(mine);
     moves = moves.filter(mine);
   }
-  return { from, txns, expenses, moves, cash, book: gallaBook(from, ymd, txns, expenses, moves, cash) };
+  const book = gallaBook(from, ymd, txns, expenses, moves, cash);
+  if (from === shownFrom) return { from, txns, expenses, moves, cash, book };
+  // Only the shown days go back to the screen; the older ones were needed for the carry.
+  const lo2 = startOfLocalDay(addDaysLocal(shownFrom, -1)).toISOString();
+  const recent = <T extends { date: string }>(l: T[]) => l.filter((x) => x.date >= lo2);
+  return {
+    from: shownFrom,
+    txns: recent(txns),
+    expenses: recent(expenses),
+    moves: recent(moves),
+    cash: cash.slice(-(days + 1)),
+    book: book.slice(-(days + 1)),
+  };
 }
 
 // ── Writes ──────────────────────────────────────────────────────────────────
