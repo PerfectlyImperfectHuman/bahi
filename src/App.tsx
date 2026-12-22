@@ -313,7 +313,9 @@ export default function App() {
         <ModeProvider>
           <Toaster position="top-center" richColors />
           {phase === "first_run" ? (
-            <BrowserRouter>
+            // Its own key: the main app gets a fresh router that reads the address
+            // the first-run screen set (e.g. "Restore a backup file").
+            <BrowserRouter key="first-run">
               <FirstRun onComplete={handleFirstRunComplete} />
             </BrowserRouter>
           ) : phase === "pin" && settings && hasValidPin(settings) ? (
@@ -323,7 +325,7 @@ export default function App() {
               staffMode={staffOn(settings)}
             />
           ) : (
-            <BrowserRouter>
+            <BrowserRouter key="main">
               <Suspense fallback={null}>
                 <BranchSync />
                 <Routes>
