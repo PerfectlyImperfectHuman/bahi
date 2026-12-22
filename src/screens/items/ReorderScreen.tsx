@@ -19,6 +19,9 @@ import { Button } from "@/ui/Button";
 import { Segmented } from "@/ui/Segmented";
 import { unitLabel } from "./ItemSheet";
 
+/** "3", "1.5", "0.1": short and readable for fast and slow sellers alike. */
+const fmtRate = (r: number) => (r >= 10 ? String(Math.round(r)) : r >= 1 ? String(Math.round(r * 10) / 10) : String(Math.round(r * 100) / 100));
+
 export default function ReorderScreen() {
   const tr = useTr();
   const { lang: language } = useLanguage();
@@ -27,14 +30,15 @@ export default function ReorderScreen() {
   const settings = useSettings();
   const suppliers = useLiveQuery(() => db.suppliers.toArray(), []);
   const txns = useLiveQuery(() => db.transactions.where("date").aboveOrEqual(new Date(Date.now() - 400 * 86_400_000).toISOString()).toArray(), []);
+  const adjustments = useLiveQuery(() => db.stockAdjustments.where("date").aboveOrEqual(new Date(Date.now() - 70 * 86_400_000).toISOString()).toArray(), []);
   const [cover, setCover] = useState<"7" | "14" | "30">("14");
   /** Amounts the shopkeeper changed (base units). */
   const [edits, setEdits] = useState<Record<string, number>>({});
   const [skip, setSkip] = useState<Record<string, boolean>>({});
 
   const list = useMemo(
-    () => (products && txns ? reorderList(products, txns, today, { coverDays: Number(cover) }) : undefined),
-    [products, txns, today, cover],
+    () => (products && txns ? reorderList(products, txns, today, { coverDays: Number(cover), adjustments: adjustments ?? [] }) : undefined),
+    [products, txns, adjustments, today, cover],
   );
   const groups = useMemo(() => {
     const m = new Map<string, ReorderLine[]>();
@@ -151,6 +155,11 @@ export default function ReorderScreen() {
                               ? tr("reorder_left_days", { n: l.stock, unit: unitLabel(l.product.unit), d: l.daysLeft })
                               : tr("reorder_left", { n: l.stock, unit: unitLabel(l.product.unit) })}
                         </span>
+                        {l.perDay > 0 && (
+                          <span className="block text-xs text-muted-foreground">
+                            {tr(l.leadLearnt ? "reorder_speed_learnt" : "reorder_speed", { n: fmtRate(l.perDay), unit: unitLabel(l.product.unit), d: l.leadDays })}
+                          </span>
+                        )}
                         {l.product.orderedAt && (
                           <span className="block text-xs text-muted-foreground">{tr("reorder_ordered_on", { date: formatDate(l.product.orderedAt) })}</span>
                         )}

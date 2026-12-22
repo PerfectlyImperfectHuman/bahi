@@ -1,3 +1,4 @@
+import { addDaysLocal } from "@/lib/utils";
 import { describe, expect, it } from "vitest";
 import {
   db,
@@ -129,23 +130,59 @@ describe("reorder list", () => {
   const sale = (pid: string, qty: number, day: string, perPack?: number): Transaction =>
     ({ id: crypto.randomUUID(), type: "sale", amount: 1, date: new Date(`${day}T12:00:00`).toISOString(), items: [{ productId: pid, name: pid, qty, unitPrice: 1, costPrice: 0, perPack }] }) as Transaction;
 
+  const days = (n: number, from = "2026-12-22") => Array.from({ length: n }, (_, i) => addDaysLocal(from, -i));
+  const purchase = (pid: string, qty: number, day: string, supplierId = "s1"): Transaction =>
+    ({ id: crypto.randomUUID(), type: "purchase", supplierId, amount: 1, date: new Date(`${day}T12:00:00`).toISOString(), items: [{ productId: pid, name: pid, qty, unitPrice: 1, costPrice: 1 }] }) as Transaction;
+
   it("lists low and fast-selling items, rounds to cartons, and finds the supplier", () => {
-    const txns: Transaction[] = [
-      sale("fast", 2, "2026-12-10", 12), // 24 pieces in 30 days
-      sale("fast", 36, "2026-12-15"),
-      { id: "pu", type: "purchase", supplierId: "s1", amount: 1, date: new Date("2026-11-01T12:00:00").toISOString(), items: [{ productId: "fast", name: "fast", qty: 1, unitPrice: 1, costPrice: 1 }] } as Transaction,
-    ];
+    // Sells 3 a day, every day for 8 weeks; 10 left.
+    const txns = [...days(56).map((d) => sale("fast", 3, d)), purchase("fast", 200, "2026-10-01")];
     const list = reorderList(
-      [P("fast", 5, 0, { packs: [{ name: "Carton", qty: 12, price: 0 }] }), P("low", 2, 5), P("fine", 100, 5), P("untracked", 0, 0)],
+      [P("fast", 10, 0, { packs: [{ name: "Carton", qty: 12, price: 0 }] }), P("low", 2, 5), P("fine", 100, 5), P("untracked", 0, 0)],
       txns,
       "2026-12-22",
     );
     expect(list.map((l) => l.product.id)).toEqual(["low", "fast"]);
     const fast = list.find((l) => l.product.id === "fast")!;
-    expect(fast.perDay).toBe(2);
+    expect(fast.perDay).toBe(3);
     expect(fast.supplierId).toBe("s1");
-    expect(fast.packs).toEqual({ name: "Carton", n: 2, per: 12 }); // 2/day × 14 − 5 = 23 pieces → 2 cartons
-    expect(fast.qty).toBe(24);
+    expect(fast.leadDays).toBe(3); // nothing learnt yet: the default
+    expect(fast.safety).toBe(0); // perfectly even sales need no extra
+    // Up to 3/day × (3 days to arrive + 14 to cover) = 51 → 41 more → 4 cartons.
+    expect(fast.packs).toEqual({ name: "Carton", n: 4, per: 12 });
+    expect(fast.qty).toBe(48);
+  });
+
+  it("leaves out days the shelf was empty (a plain average would say it stopped selling)", () => {
+    // Sold 4 a day until 30 days ago, then ran out: nothing sold since.
+    const txns = days(26, "2026-11-22").map((d) => sale("rice", 4, d));
+    const [line] = reorderList([P("rice", 0, 0, { openingStock: 104 })], txns, "2026-12-22");
+    expect(line.why).toBe("out");
+    expect(line.perDay).toBe(4);
+    expect(line.qty).toBe(68); // 4 × (3 + 14)
+  });
+
+  it("uses Croston/SBA for an item that sells now and then", () => {
+    // One sold every 10 days.
+    const txns = ["2026-10-28", "2026-11-07", "2026-11-17", "2026-11-27", "2026-12-07", "2026-12-17"].map((d) => sale("oil", 1, d));
+    const [line] = reorderList([P("oil", 0, 1, { openingStock: 6 })], txns, "2026-12-22");
+    expect(line.slow).toBe(true);
+    expect(line.perDay).toBeGreaterThan(0.08);
+    expect(line.perDay).toBeLessThan(0.11);
+  });
+
+  it("keeps extra for uneven sales", () => {
+    const txns = days(56).map((d, i) => sale("milk", i % 2 ? 1 : 9, d));
+    const [line] = reorderList([P("milk", 12, 0)], txns, "2026-12-22");
+    expect(line.safety).toBeGreaterThan(8); // 1.65 × σ(≈4) × √3
+    expect(line.why).toBe("running");
+  });
+
+  it("learns how many days the supplier takes", () => {
+    const txns = [...days(56).map((d) => sale("ghee", 1, d)), purchase("ghee", 30, "2026-12-08", "s9")];
+    const [line] = reorderList([P("ghee", 5, 0, { supplierId: "s9", orderedAt: new Date("2026-12-01T10:00:00").toISOString() })], txns, "2026-12-22");
+    expect(line.leadDays).toBe(7);
+    expect(line.leadLearnt).toBe(true);
   });
 
   it("writes the WhatsApp order", () => {
