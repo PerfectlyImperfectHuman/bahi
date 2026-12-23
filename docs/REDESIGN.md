@@ -831,3 +831,42 @@ Details in `docs/LOGIN_SETUP.md`.
 - The banner's wording is now about signing in (it said "connect your phone
   number"), and its button opens the sign-in sheet directly.
 
+
+## Play Store readiness (December 2026)
+
+Full steps for the owner: `docs/PLAY_STORE.md`. What changed in the app:
+
+- **Delete my account** (More → Account, at the bottom; `src/lib/accountDelete.ts`).
+  - The owner confirms with Google again, or with the account PIN.
+  - It then deletes:
+    - every record under `users/{uid}`;
+    - shop details, PIN recovery and the number's lookup;
+    - all customer balance pages this account made, on any phone;
+    - shared-catalog entries for barcodes on this phone;
+    - old-style backups;
+    - finally the sign-in itself.
+  - The khata on the phone stays unless "Also erase the khata on this phone" is ticked; the phone then works without an account.
+  - Rules: the owner first writes `shops/{uid}/private/closing` (server time). For one hour after that, the owner may hard-delete their own data. Outside that hour nothing can be hard-deleted, as before.
+  - Balance pages may now be listed, but only by their owner.
+  - **Deploy the rules** before release.
+  - Tests: `src/test/emulator.test.ts`. They cover the wrong PIN, a different Google account, another account trying to delete, the number becoming free again, and the khata being kept or erased.
+- **Privacy policy and deletion pages:**
+  - `public/privacy.html` and `public/delete-account.html` (English + Urdu), served as `/privacy` and `/delete-account` (`vercel.json`).
+  - The service worker leaves them alone. Before this fix it would have answered them with the app, and saved them as the app.
+  - Linked from the sign-in step of setup and from More → Help.
+  - Replace `SUPPORT_EMAIL` in both files.
+- **Android:**
+  - Location permissions are limited to Android 11 and older. Bluetooth scanning is "never for location", which the code already asked for.
+  - `SCHEDULE_EXACT_ALARM` is removed. Reminders are inexact (`isExactNotification: false`). Before, the plugin would have opened the phone's "Alarms & reminders" settings when reminders were scheduled.
+  - Bluetooth, location, GPS and microphone hardware are not required.
+- **Release build:**
+  - Signing from `android/keystore.properties` or `BAHI_UPLOAD_*` environment variables.
+  - The version comes from `package.json` (1.2.3 → versionCode 10203).
+  - `npm run android:release` builds the AAB.
+- **Icons:**
+  - The green book everywhere: website (`icon-192/512`, a maskable icon, the Apple touch icon), Android launcher (adaptive, legacy and round), and the launch screen (Android 12+ splash attributes plus green splash images).
+  - The old "DM dukan" icon and Capacitor's placeholder splash are gone.
+- **Store graphics** in `docs/play-store/`:
+  - 512 icon;
+  - feature graphic;
+  - 6 screenshots each in English and Urdu, 1080×1920.

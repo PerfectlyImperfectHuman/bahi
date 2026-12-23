@@ -50,6 +50,21 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <!-- Barcode scanning (getUserMedia in the WebView). Optional hardware so tablets without a camera can still install. -->
     <uses-permission android:name="android.permission.CAMERA" />
+
+    <!-- Play Store: what the plugins add that Bahi does not need.
+         Bluetooth printers: on Android 12+ Bahi scans "never for location"
+         (BleClient.initialize androidNeverForLocation), so location is only
+         needed on Android 11 and older, where Bluetooth scanning requires it. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" tools:replace="android:maxSdkVersion" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="30" tools:replace="android:maxSdkVersion" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="s" tools:replace="android:usesPermissionFlags" />
+    <!-- Reminders are scheduled as inexact (reminders.ts): no exact alarms. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />
+    <!-- Install on phones and tablets without GPS or Bluetooth too. -->
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 </manifest>

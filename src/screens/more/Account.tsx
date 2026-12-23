@@ -8,7 +8,7 @@
  */
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Copy, Eye, EyeOff, KeyRound, Phone, RefreshCw, RotateCcw, ShieldAlert, ShieldCheck, UserPlus } from "lucide-react";
+import { CheckCircle2, Copy, Download, Eye, EyeOff, KeyRound, Phone, RefreshCw, RotateCcw, ShieldAlert, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import type { User } from "firebase/auth";
 import {
   accountLabel,
@@ -35,6 +35,10 @@ import {
   signOutAccount,
 } from "@/lib/authService";
 import { getLegacyBackupInfo } from "@/lib/cloudBackup";
+import { deleteAccount } from "@/lib/accountDelete";
+import { exportData, markExported } from "@/lib/db";
+import { saveTextFile, isKept } from "@/lib/fileShare";
+import { todayLocal } from "@/lib/utils";
 import { startSync } from "@/lib/syncService";
 import { AccountMismatchError } from "@/lib/db";
 import { useTr } from "@/lib/tr";
@@ -794,6 +798,103 @@ export function OtherPhones({ pro }: { pro?: boolean }) {
           )}
           <PinField label={tr("acc_new_pin", { n: NEW_PIN_LENGTH })} value={pin} onChange={setPin} autoFocus={sheet === "pin"} />
           <PinField label={tr("pin_confirm")} value={pin2} onChange={setPin2} onEnter={save} />
+        </div>
+      </Sheet>
+    </section>
+  );
+}
+
+// ── Delete the account (Google Play requires it) ─────────────────────────────
+
+/**
+ * Deletes everything Bahi keeps online for this shop and the sign-in itself.
+ * The khata on this phone stays unless the person ticks "erase this phone too".
+ */
+export function DeleteAccount() {
+  const tr = useTr();
+  const user = getCurrentUser();
+  const [open, setOpen] = useState(false);
+  const [pin, setPin] = useState("");
+  const [erase, setErase] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [busy, run] = useBusy();
+  if (!user) return null;
+  const google = !!googleEmailOf(user);
+  const phone = currentAccountPhone();
+  const needPin = !google && !!phone;
+
+  const close = () => {
+    if (busy) return;
+    setOpen(false);
+    setPin("");
+    setErase(false);
+  };
+  const backup = () =>
+    run(async () => {
+      const res = await saveTextFile(`bahi-backup-${todayLocal()}.json`, await exportData());
+      if (isKept(res)) {
+        await markExported();
+        toast.success(tr("backup_saved"));
+      }
+    });
+  const go = () =>
+    run(async () => {
+      if (needPin && !isValidSignInPin(pin)) return void toast.error(tr("acc_enter_pin"));
+      setProgress(0);
+      try {
+        await deleteAccount({ pin: needPin ? pin : undefined, eraseThisPhone: erase, onProgress: setProgress });
+        toast.success(tr("del_done"), { duration: 8000 });
+        setOpen(false);
+        setTimeout(() => window.location.replace("/"), 1500);
+      } catch (err) {
+        setProgress(null);
+        if (googleCancelled(err)) return;
+        const code = errCode(err);
+        if (code === "bahi/wrong-pin") {
+          setPin("");
+          return void toast.error(tr("pin_wrong"));
+        }
+        toast.error(code === "auth/user-mismatch" ? tr("google_err_wrong") : `${authError(err, tr)} ${tr("del_try_again")}`, { duration: 10_000 });
+      }
+    });
+
+  return (
+    <section className="pt-4">
+      <button type="button" onClick={() => setOpen(true)} className="flex min-h-11 items-center gap-2 px-1 text-sm font-medium text-destructive hover:underline">
+        <Trash2 className="h-4 w-4" />
+        {tr("del_open")}
+      </button>
+      <Sheet
+        open={open}
+        onClose={close}
+        title={tr("del_title")}
+        footer={
+          <Button size="lg" block variant="gave" loading={busy && progress !== null} disabled={busy || (needPin && !isValidSignInPin(pin))} onClick={go}>
+            {progress !== null ? tr("del_progress", { n: progress }) : tr("del_confirm")}
+          </Button>
+        }
+      >
+        <div className="space-y-4 text-sm">
+          <ul className="list-disc space-y-1.5 ps-5">
+            <li>{tr("del_what1")}</li>
+            <li>{tr("del_what2")}</li>
+            <li>{tr("del_what3")}</li>
+          </ul>
+          <Button variant="secondary" size="sm" icon={<Download className="h-4 w-4" />} disabled={busy} onClick={backup}>
+            {tr("del_backup_first")}
+          </Button>
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-border p-3">
+            <input type="checkbox" checked={erase} onChange={(e) => setErase(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-[hsl(var(--destructive))]" />
+            <span>
+              <span className="block font-medium">{tr("del_erase_phone")}</span>
+              <span className="block text-muted-foreground">{tr(erase ? "del_erase_yes" : "del_erase_no")}</span>
+            </span>
+          </label>
+          {needPin ? (
+            <PinField label={tr("acc_pin_label")} value={pin} onChange={setPin} onEnter={go} />
+          ) : (
+            <p className="text-muted-foreground">{tr("del_google_confirm")}</p>
+          )}
         </div>
       </Sheet>
     </section>

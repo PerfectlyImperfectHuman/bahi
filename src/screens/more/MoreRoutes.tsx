@@ -42,6 +42,7 @@ import {
   markExported,
   clearDeviceData,
 } from "@/lib/db";
+import { shareBaseUrl } from "@/data/share";
 import { useTr } from "@/lib/tr";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useFeature, useMode } from "@/contexts/ModeContext";
@@ -59,7 +60,7 @@ import { Button } from "@/ui/Button";
 import { Segmented } from "@/ui/Segmented";
 import { inputClass } from "@/ui/Field";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { AccountSheet, AccountSafety, OtherPhones } from "./Account";
+import { AccountSheet, AccountSafety, DeleteAccount, OtherPhones } from "./Account";
 import { BackupPage, BinPage } from "./DataPages";
 import { StaffPage } from "./StaffPage";
 import { FbrPage } from "./FbrPage";
@@ -686,6 +687,7 @@ function AccountPage() {
             <Button variant="danger-ghost" block onClick={() => setConfirmRemove(true)} disabled={busy}>
               {tr("sign_out_remove")}
             </Button>
+            <DeleteAccount />
           </>
         )}
       </div>
@@ -951,6 +953,14 @@ function HelpPage() {
             )}
           </div>
         </div>
+        <p className="flex flex-wrap gap-x-4 gap-y-1 px-1 text-sm">
+          <a className="inline-flex min-h-11 items-center text-primary underline" href={`${shareBaseUrl()}/privacy`} target="_blank" rel="noreferrer">
+            {tr("privacy_policy")}
+          </a>
+          <a className="inline-flex min-h-11 items-center text-primary underline" href={`${shareBaseUrl()}/delete-account`} target="_blank" rel="noreferrer">
+            {tr("del_how")}
+          </a>
+        </p>
         <div className="rounded-2xl border border-border bg-card p-4">
           <p className="font-semibold">{tr("credits_title")}</p>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{tr("share_sources")}</p>

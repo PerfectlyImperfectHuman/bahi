@@ -201,6 +201,19 @@ export async function linkDevice(uid: string): Promise<"already" | "linked"> {
  * Forget the link and remove every shop record from THIS device only
  * (the cloud copy is untouched). Used for "sign out and remove data".
  */
+/**
+ * Forget the cloud account this phone was linked to (the account was
+ * deleted). The khata stays on the phone; unsent changes for that account
+ * are dropped. Signing in to another account later uploads it there.
+ */
+export async function unlinkDevice(): Promise<void> {
+  await db.transaction("rw", ["meta", "syncQueue"], async () => {
+    await db.meta.delete("linkedUid");
+    await db.meta.delete("linkedAt");
+    await db.syncQueue.clear();
+  });
+}
+
 export async function clearDeviceData(): Promise<void> {
   requirePerm("settings");
   await db.transaction("rw", [...db.tables.map((t) => t.name)], async () => {

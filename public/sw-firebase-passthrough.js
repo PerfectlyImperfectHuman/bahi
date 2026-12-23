@@ -20,9 +20,10 @@
  *    the first time the scanner needs it (most phones use the built-in reader).
  */
 
-const CACHE = "bahi-app-v2";
+const CACHE = "bahi-app-v3";
 const PREV_LIST = "/__bahi-prev-build.json";
 const FONT_CACHE = "bahi-fonts-v1";
+const STATIC_PAGES = /^\/(privacy|delete-account)(\.html)?\/?$|^\/legal\.css$/;
 const SHELL = ["/", "/index.html", "/manifest.json", "/favicon.svg", "/icon-192.png", "/icon-512.png"];
 const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 /** How long a navigation waits for the network before using the cached shell. */
@@ -178,6 +179,9 @@ self.addEventListener("fetch", (event) => {
     return; // Firebase & everything else: not intercepted
   }
 
+  // The privacy policy and account-deletion pages are plain pages, not the
+  // app: never answer them with the app, and never save them as the app.
+  if (STATIC_PAGES.test(url.pathname)) return;
   if (request.mode === "navigate") {
     event.respondWith(shellFirstNavigation(event));
     event.waitUntil(refreshPrecache());

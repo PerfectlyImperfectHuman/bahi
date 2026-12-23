@@ -132,9 +132,13 @@ The Google "Web client ID" is public, not a secret. It is in
 
 ## What to set up (one time, free)
 
-**Firestore rules: deploy them again.** The shop-details rule is new. Until it
-is deployed, shop details simply don't travel between phones (nothing else
-breaks): `npx firebase-tools deploy --only firestore:rules --project bahi---digital-khata`.
+**Firestore rules: deploy them again.** The shop-details and delete-account
+rules are new. Until they are deployed, shop details don't travel between
+phones and "Delete my account" stops with an error before deleting anything
+(nothing else breaks): `npx firebase-tools deploy --only firestore:rules --project bahi---digital-khata`.
+
+**Google Play:** the Play-installed app is signed with Google's key, so its
+SHA-1 must be added to Firebase too. See `docs/PLAY_STORE.md`, step 4.
 
 **Website: nothing.** As of 22 Dec 2026 the Firebase project already has the
 Google provider on, and `shop-management-software.vercel.app` is an authorised

@@ -179,4 +179,106 @@ describe.skipIf(!RUN)("sign-in against real Firebase (emulator)", () => {
     });
     await A.signOutAccount();
   });
+
+  // ── Deleting the account (Play Store requirement) ─────────────────────────
+  const EMU_DOCS = "http://127.0.0.1:8085/v1/projects/demo-bahi/databases/(default)/documents";
+  const ADMIN = { Authorization: "Bearer owner", "Content-Type": "application/json" };
+  /** Write as the emulator admin (skips the rules), to set up a shop's cloud data. */
+  const adminPut = (path: string, fields: Record<string, string>) =>
+    fetch(`${EMU_DOCS}/${path}`, {
+      method: "PATCH",
+      headers: ADMIN,
+      body: JSON.stringify({ fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, { stringValue: v }])) }),
+    }).then((r) => expect(r.ok).toBe(true));
+  const adminExists = async (path: string) => (await fetch(`${EMU_DOCS}/${path}`, { headers: ADMIN })).ok;
+  const adminCount = async (path: string) => ((await (await fetch(`${EMU_DOCS}/${path}?pageSize=1000`, { headers: ADMIN })).json()).documents ?? []).length;
+  async function seedShop(uid: string, n = 3) {
+    for (let i = 0; i < n; i++) await adminPut(`users/${uid}/customers/c${i}`, { name: `Customer ${i}` });
+    await adminPut(`users/${uid}/transactions/t1`, { note: "sale" });
+    await adminPut(`shops/${uid}/profile/main`, { shopName: "Delete Me Store" });
+    await adminPut(`backups/${uid}/tables/_meta`, { v: "1" });
+    // A balance page made on another phone (this phone doesn't know its token).
+    await adminPut(`shared/page${uid.slice(0, 12)}`, { owner: uid, shopName: "Delete Me Store" });
+  }
+
+  it("rules: records cannot be hard-deleted in normal use, nor by another account while it deletes its own", async () => {
+    const id = rnd();
+    h.token = googleToken("g-v" + id, `v${id}@gmail.com`);
+    const victim = await A.signInWithGoogle();
+    await seedShop(victim.uid, 1);
+    const { doc, deleteDoc, setDoc, serverTimestamp } = await import("firebase/firestore");
+    // The owner, without starting a deletion: refused.
+    await expect(deleteDoc(doc(fb.firestore, "users", victim.uid, "customers", "c0"))).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(deleteDoc(doc(fb.firestore, "shops", victim.uid, "profile", "main"))).rejects.toMatchObject({ code: "permission-denied" });
+    // The closing marker must carry the server's time, nothing else.
+    await expect(setDoc(doc(fb.firestore, "shops", victim.uid, "private", "closing"), { at: new Date("2030-01-01"), v: 1 })).rejects.toMatchObject({ code: "permission-denied" });
+    await A.signOutAccount();
+    // Another account starts deleting ITS shop: still cannot touch the victim's.
+    h.token = googleToken("g-x" + id, `x${id}@gmail.com`);
+    await A.signInWithGoogle();
+    const x = fb.auth.currentUser!;
+    await setDoc(doc(fb.firestore, "shops", x.uid, "private", "closing"), { at: serverTimestamp(), v: 1 });
+    await expect(setDoc(doc(fb.firestore, "shops", victim.uid, "private", "closing"), { at: serverTimestamp(), v: 1 })).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(deleteDoc(doc(fb.firestore, "users", victim.uid, "customers", "c0"))).rejects.toMatchObject({ code: "permission-denied" });
+    // Balance pages can be listed only by their owner.
+    const { collection, getDocs, query, where } = await import("firebase/firestore");
+    await expect(getDocs(query(collection(fb.firestore, "shared"), where("owner", "==", victim.uid)))).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(getDocs(collection(fb.firestore, "shared"))).rejects.toMatchObject({ code: "permission-denied" });
+    expect((await getDocs(query(collection(fb.firestore, "shared"), where("owner", "==", x.uid)))).size).toBe(0);
+    await A.signOutAccount();
+    expect(await adminExists(`users/${victim.uid}/customers/c0`)).toBe(true);
+  });
+
+  it("Delete my account (phone + PIN): wrong PIN changes nothing; right PIN removes all cloud data and the sign-in", async () => {
+    const D = await import("@/lib/accountDelete");
+    const phone = phoneNo();
+    const { user } = await A.registerWithPhonePin(phone, "135790");
+    const uid = user.uid;
+    await seedShop(uid);
+    expect(await adminExists(`shops/${uid}/private/recovery`)).toBe(true);
+    await expect(D.deleteAccount({ pin: "999999", eraseThisPhone: false })).rejects.toMatchObject({ code: "bahi/wrong-pin" });
+    expect(await adminCount(`users/${uid}/customers`)).toBe(3);
+
+    // The khata on this phone stays (not ticked).
+    const { db } = await import("@/data/schema");
+    await db.customers.put({ id: "local1", name: "Kept on phone" } as never);
+    let seen = 0;
+    await D.deleteAccount({ pin: "135790", eraseThisPhone: false, onProgress: (n) => (seen = n) });
+    expect(seen).toBeGreaterThanOrEqual(5);
+    expect(await adminCount(`users/${uid}/customers`)).toBe(0);
+    expect(await adminCount(`users/${uid}/transactions`)).toBe(0);
+    for (const p of [`shops/${uid}/profile/main`, `shops/${uid}/private/recovery`, `shops/${uid}/private/closing`, `backups/${uid}/tables/_meta`, `shared/page${uid.slice(0, 12)}`])
+      expect(await adminExists(p)).toBe(false);
+    expect(fb.auth.currentUser).toBeNull();
+    await expect(A.signInWithPhonePin(phone, "135790")).rejects.toBeTruthy();
+    expect(await db.customers.get("local1")).toBeTruthy();
+    expect(await db.meta.get("linkedUid")).toBeUndefined();
+    // The number is free again: a new account can be made with it.
+    const again = await A.registerWithPhonePin(phone, "246802");
+    expect(again.user.uid).not.toBe(uid);
+    await A.signOutAccount();
+  });
+
+  it("Delete my account (Google): needs the same Google account; can erase this phone too", async () => {
+    const D = await import("@/lib/accountDelete");
+    const id = rnd();
+    h.token = googleToken("g-d" + id, `d${id}@gmail.com`);
+    const u = await A.signInWithGoogle();
+    await seedShop(u.uid, 2);
+    // Picking a different Google account to confirm: refused, nothing deleted.
+    h.token = googleToken("g-other" + id, `other${id}@gmail.com`);
+    await expect(D.deleteAccount({ eraseThisPhone: true })).rejects.toMatchObject({ code: "auth/user-mismatch" });
+    expect(await adminCount(`users/${u.uid}/customers`)).toBe(2);
+    const { db } = await import("@/data/schema");
+    await db.customers.put({ id: "local2", name: "Erase me" } as never);
+    h.token = googleToken("g-d" + id, `d${id}@gmail.com`);
+    await D.deleteAccount({ eraseThisPhone: true });
+    expect(await adminCount(`users/${u.uid}/customers`)).toBe(0);
+    expect(await adminExists(`shops/${u.uid}/profile/main`)).toBe(false);
+    expect(await db.customers.count()).toBe(0);
+    // Signing in with that Google account again starts a brand-new, empty account.
+    const fresh = await A.signInWithGoogle();
+    expect(fresh.uid).not.toBe(u.uid);
+    await A.signOutAccount();
+  });
 });

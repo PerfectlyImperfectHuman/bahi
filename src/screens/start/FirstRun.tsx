@@ -14,6 +14,7 @@ import { Segmented } from "@/ui/Segmented";
 import { Field } from "@/ui/Field";
 import { Button } from "@/ui/Button";
 import { GoogleButton } from "@/ui/GoogleButton";
+import { shareBaseUrl } from "@/data/share";
 
 // The phone-number sign-in sheet loads Firebase: only when asked for.
 const AccountSheet = lazy(() => import("@/screens/more/Account").then((m) => ({ default: m.AccountSheet })));
@@ -347,6 +348,9 @@ export default function FirstRun({ onComplete }: { onComplete: () => void }) {
               <Button variant="ghost" size="lg" block disabled={busy} onClick={afterSafe}>
                 {tr("later")}
               </Button>
+              <a className="mx-auto flex min-h-11 w-fit items-center text-sm text-muted-foreground underline" href={`${shareBaseUrl()}/privacy`} target="_blank" rel="noreferrer">
+                {tr("privacy_policy")}
+              </a>
             </div>
           </>
         )}

@@ -292,6 +292,16 @@ export async function accountMaintenance(): Promise<void> {
   await dropLegacyRcHash(user.uid);
 }
 
+/** The id of a number's PIN-recovery lookup document (deleting an account). */
+export function recoveryLookupId(phone: string): Promise<string> {
+  return sha256hex(normalisePhone(phone));
+}
+
+/** This phone forgets a number's sign-in (the account was deleted). */
+export function forgetLocalAccount(phone: string): void {
+  removeLocalAccount(phone);
+}
+
 async function getUidByPhone(phone: string): Promise<string | null> {
   const h = await sha256hex(normalisePhone(phone));
   const snap = await getDoc(doc(firestore, "recoveryLookup", h));

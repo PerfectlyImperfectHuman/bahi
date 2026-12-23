@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Play Store upload key: never commit
+*.jks
+*.keystore
+keystore.properties

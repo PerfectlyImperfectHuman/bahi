@@ -256,6 +256,10 @@ async function scheduleOnce(): Promise<void> {
       title: p.title,
       body: p.body,
       schedule: { at: p.at, allowWhileIdle: true },
+      // A reminder a few minutes late is fine. Exact alarms would need a
+      // special permission (Play allows it only for alarm/calendar apps) and
+      // the plugin would open the phone's "Alarms & reminders" screen.
+      isExactNotification: false,
       extra: { route: p.route, chequeId: p.chequeId },
       smallIcon: "ic_stat_bahi",
     })),
