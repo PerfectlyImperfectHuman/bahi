@@ -271,7 +271,7 @@ export default function DayScreen() {
                 {f.takenOut > 0 && <Line label={tr("cash_taken_out")} value={f.takenOut} sign="−" />}
                 {countGap !== 0 && <Line label={tr(countGap < 0 ? "count_short_line" : "count_over_line")} value={Math.abs(countGap)} sign={countGap < 0 ? "−" : "+"} />}
               </dl>
-              <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-border bg-muted/40 px-5 py-3 text-sm text-muted-foreground">
+              <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-border bg-muted/40 px-5 py-3 text-sm text-muted-foreground [&>span]:min-w-0">
                 <span>
                   {tr("udhar_given")} <Money value={f.udharGiven} tone={f.udharGiven ? "gave" : "muted"} className="font-medium" />
                 </span>
@@ -325,14 +325,13 @@ export default function DayScreen() {
 
             {/* Profit on what was sold (needs purchase prices) */}
             {advanced && view.profit.revenue > 0 && (
-              <section className="flex items-start gap-3 rounded-2xl border border-border bg-card px-5 py-3.5">
+              <section className="flex items-center gap-3 rounded-2xl border border-border bg-card px-5 py-3.5">
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent text-accent-foreground">
                   <TrendingUp className="h-4 w-4" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm text-muted-foreground">{tr("day_profit")}</p>
                   <Money value={view.profit.profit} signed tone={view.profit.profit < 0 ? "gave" : "got"} className="block text-lg font-semibold" />
-                  {view.profit.unknown > 0 && <p className="mt-0.5 text-xs text-muted-foreground">{tr("day_profit_unknown", { n: view.profit.unknown })}</p>}
                 </div>
               </section>
             )}

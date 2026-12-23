@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 export function Group({ children, className, title }: { children: ReactNode; className?: string; title?: ReactNode }) {
   return (
     <section className={className}>
-      {title && <h3 className="px-1 pb-2 text-sm font-semibold text-muted-foreground">{title}</h3>}
+      {title && <h3 className="px-1 pb-2 text-[0.8125rem] font-semibold text-muted-foreground">{title}</h3>}
       <div className="overflow-hidden rounded-2xl border border-border bg-card divide-y divide-border">{children}</div>
     </section>
   );

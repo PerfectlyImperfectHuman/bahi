@@ -99,8 +99,6 @@ export function BranchesPage() {
     <>
       <TopBar title={tr("branches")} back="/more" />
       <div className="mx-auto w-full max-w-md space-y-6 px-4 pb-28 pt-4 lg:pb-10">
-        <p className="text-sm text-muted-foreground">{tr("branch_page_body")}</p>
-
         {(branches?.length ?? 0) > 1 && (
           <Group title={tr("branch_this_phone")}>
             {open.map((b) => (
@@ -258,14 +256,11 @@ function BranchForm({ cur, onClose }: { cur: Branch | null; onClose: () => void 
     >
       <div className="space-y-4">
         <Field label={tr("branch_name")} value={name} onChange={(e) => setName(e.target.value.slice(0, 80))} placeholder={tr("branch_name_ph")} />
-        <Field label={`${tr("address")} · ${tr("optional")}`} value={address} onChange={(e) => setAddress(e.target.value.slice(0, 200))} hint={tr("branch_address_hint")} />
+        <Field label={`${tr("address")} · ${tr("optional")}`} value={address} onChange={(e) => setAddress(e.target.value.slice(0, 200))} />
         <Field label={`${tr("phone")} · ${tr("optional")}`} value={phone} onChange={(e) => setPhone(e.target.value.slice(0, 30))} inputMode="tel" dir="ltr" />
         {cur && (
           <div className="flex items-center justify-between gap-3 rounded-xl border border-border p-3">
-            <div className="min-w-0">
-              <p className="font-medium">{tr("branch_open")}</p>
-              <p className="text-sm text-muted-foreground">{tr("branch_open_sub")}</p>
-            </div>
+            <p className="min-w-0 font-medium">{tr("branch_open")}</p>
             <Switch on={active} onChange={() => setActive(!active)} label={tr("branch_open")} />
           </div>
         )}

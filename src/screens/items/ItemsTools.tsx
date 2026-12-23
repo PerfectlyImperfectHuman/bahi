@@ -45,20 +45,20 @@ export function ToolsMenu({ open, onClose, onPick, products }: { open: boolean; 
   return (
     <Sheet open={open} onClose={onClose} title={tr("items_tools")} focusField={false}>
       <Group>
-        <Row icon={<ToolIcon><ScanLine className="h-5 w-5" /></ToolIcon>} title={tr("tool_add_many")} subtitle={tr("tool_add_many_hint")} onClick={() => onPick("add_many")} chevron />
-        {has && <Row icon={<ToolIcon><Percent className="h-5 w-5" /></ToolIcon>} title={tr("tool_prices")} subtitle={tr("tool_prices_hint")} onClick={() => onPick("prices")} chevron />}
-        {has && <Row icon={<ToolIcon><Send className="h-5 w-5" /></ToolIcon>} title={tr("tool_price_list")} subtitle={tr("tool_price_list_hint")} onClick={() => onPick("price_list")} chevron />}
+        <Row icon={<ToolIcon><ScanLine className="h-5 w-5" /></ToolIcon>} title={tr("tool_add_many")} onClick={() => onPick("add_many")} chevron />
+        {has && <Row icon={<ToolIcon><Percent className="h-5 w-5" /></ToolIcon>} title={tr("tool_prices")} onClick={() => onPick("prices")} chevron />}
+        {has && <Row icon={<ToolIcon><Send className="h-5 w-5" /></ToolIcon>} title={tr("tool_price_list")} onClick={() => onPick("price_list")} chevron />}
       </Group>
       {pro && has && (
         <Group className="mt-4">
-          <Row icon={<ToolIcon><Truck className="h-5 w-5" /></ToolIcon>} title={tr("reorder_title")} subtitle={tr("tool_reorder_hint")} onClick={() => { onClose(); navigate("/reorder"); }} chevron />
-          <Row icon={<ToolIcon><CalendarClock className="h-5 w-5" /></ToolIcon>} title={tr("watch_title")} subtitle={tr("tool_watch_hint")} onClick={() => { onClose(); navigate("/stock-watch"); }} chevron />
+          <Row icon={<ToolIcon><Truck className="h-5 w-5" /></ToolIcon>} title={tr("reorder_title")} onClick={() => { onClose(); navigate("/reorder"); }} chevron />
+          <Row icon={<ToolIcon><CalendarClock className="h-5 w-5" /></ToolIcon>} title={tr("watch_title")} onClick={() => { onClose(); navigate("/stock-watch"); }} chevron />
         </Group>
       )}
       <Group className="mt-4">
-        {has && <Row icon={<ToolIcon><FileDown className="h-5 w-5" /></ToolIcon>} title={tr("tool_export")} subtitle={tr("tool_export_hint")} onClick={() => void exportFile()} />}
-        <Row icon={<ToolIcon><FileUp className="h-5 w-5" /></ToolIcon>} title={tr("tool_import")} subtitle={tr("tool_import_hint")} onClick={() => onPick("import")} chevron />
-        <Row icon={<ToolIcon><Globe2 className="h-5 w-5" /></ToolIcon>} title={tr("tool_sharing")} subtitle={tr("tool_sharing_hint")} onClick={() => onPick("sharing")} chevron />
+        {has && <Row icon={<ToolIcon><FileDown className="h-5 w-5" /></ToolIcon>} title={tr("tool_export")} onClick={() => void exportFile()} />}
+        <Row icon={<ToolIcon><FileUp className="h-5 w-5" /></ToolIcon>} title={tr("tool_import")} onClick={() => onPick("import")} chevron />
+        <Row icon={<ToolIcon><Globe2 className="h-5 w-5" /></ToolIcon>} title={tr("tool_sharing")} onClick={() => onPick("sharing")} chevron />
       </Group>
     </Sheet>
   );
@@ -74,12 +74,11 @@ export function SharingSheet({ open, onClose }: { open: boolean; onClose: () => 
   const signedIn = !!sync.uid;
   return (
     <Sheet open={open} onClose={onClose} title={tr("share_title")} focusField={false}>
-      <p className="text-sm leading-relaxed text-muted-foreground">{tr("share_body")}</p>
+      <p className="text-sm text-muted-foreground">{tr("share_body")}</p>
       {!signedIn && <p className="mt-3 rounded-xl bg-muted px-3 py-2.5 text-sm">{tr("share_signed_out")}</p>}
       <Group className="mt-4">
         <Row
           title={tr("share_names")}
-          subtitle={tr("share_names_hint")}
           right={<Switch on={share.names} onChange={() => void updateSettings({ shareNames: !share.names })} label={tr("share_names")} />}
         />
         <Row
@@ -90,7 +89,6 @@ export function SharingSheet({ open, onClose }: { open: boolean; onClose: () => 
         />
         <Row
           title={tr("share_costs")}
-          subtitle={tr("share_costs_hint")}
           className={cn(!share.names && "opacity-50")}
           right={<Switch on={share.costs} onChange={() => share.names && void updateSettings({ shareCosts: !share.costs })} label={tr("share_costs")} />}
         />

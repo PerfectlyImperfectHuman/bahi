@@ -4,8 +4,8 @@
  * sell and buy it for. Also the name suggestions shown while typing.
  */
 import { useEffect, useState } from "react";
-import { CloudOff, Globe2, Loader2, MapPin, Scale, Search, Store, Undo2 } from "lucide-react";
-import { useTr, type TrKey } from "@/lib/tr";
+import { CloudOff, Loader2, MapPin, Scale, Search, Undo2 } from "lucide-react";
+import { useTr } from "@/lib/tr";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { gs1CheckDigitOk } from "@/lib/scan";
 import { cn, formatCurrency } from "@/lib/utils";
@@ -19,7 +19,6 @@ import {
   type LookupProgress,
   type NameSuggestion,
   type PriceHint,
-  type SourceName,
 } from "@/lib/lookup";
 
 export type LookupState = (LookupProgress & { code: string }) | null;
@@ -52,17 +51,6 @@ export function useLookup(code: string, enabled: boolean): LookupState {
   return state;
 }
 
-const SOURCE_KEY: Record<SourceName, TrKey> = {
-  saved: "src_saved",
-  seed: "src_seed",
-  bahi: "src_bahi",
-  food: "src_food",
-  beauty: "src_beauty",
-  pet: "src_pet",
-  products: "src_products",
-  prices: "src_prices",
-};
-
 /** Barcode problems that need no internet to spot. */
 export function codeNote(code: string): "scale" | "typo" | null {
   const c = code.trim();
@@ -79,7 +67,6 @@ export function LookupCard({
   filled,
   onUndo,
   showPrices = true,
-  willShare,
 }: {
   code: string;
   state: LookupState;
@@ -87,8 +74,7 @@ export function LookupCard({
   filled: number;
   onUndo?: () => void;
   showPrices?: boolean;
-  /** This shop shares names: say so when nobody knows the product yet. */
-  willShare: boolean;
+  willShare?: boolean;
 }) {
   const tr = useTr();
   const { lang } = useLanguage();
@@ -125,7 +111,7 @@ export function LookupCard({
       );
     return (
       <Note icon={<Search className="h-4 w-4" />} tone="muted" live>
-        {tr("lookup_none")} {willShare && tr("lookup_first_share")}
+        {tr("lookup_none")}
         {origin && (
           <span className="mt-1 flex items-center gap-1 text-xs">
             <MapPin className="h-3.5 w-3.5" /> {tr("barcode_from", { place: origin })}
@@ -155,39 +141,33 @@ export function LookupCard({
                 <MapPin className="h-3.5 w-3.5" /> {tr("barcode_from", { place: origin })}
               </span>
             )}
-            {info.shops > 0 && (
-              <span className="flex items-center gap-1">
-                <Store className="h-3.5 w-3.5" /> {tr("lookup_shops_named", { n: info.shops })}
-              </span>
-            )}
           </p>
         </div>
       </div>
 
       {showPrices && (info.sell || info.buy || info.seen) && (
         <dl className="grid gap-px border-t border-primary/20 bg-primary/10 text-sm">
-          {info.sell && <PriceRow label={tr("lookup_sell_at")} hint={info.sell} unit={tr("lookup_shops", { n: info.sell.count })} />}
-          {info.buy && <PriceRow label={tr("lookup_buy_at")} hint={info.buy} unit={tr("lookup_shops", { n: info.buy.count })} />}
-          {info.seen && <PriceRow label={tr("lookup_seen_at")} hint={info.seen} unit={tr("lookup_times", { n: info.seen.count })} />}
+          {info.sell && <PriceRow label={tr("lookup_sell_at")} hint={info.sell} />}
+          {info.buy && <PriceRow label={tr("lookup_buy_at")} hint={info.buy} />}
+          {info.seen && <PriceRow label={tr("lookup_seen_at")} hint={info.seen} />}
         </dl>
       )}
 
-      <div className="flex items-center gap-2 border-t border-primary/20 px-3 py-2 text-xs text-muted-foreground">
-        {asking ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : <Globe2 className="h-3.5 w-3.5 shrink-0" />}
-        <span className="min-w-0 flex-1">
-          {tr("lookup_found_in")} {info.sources.map((s) => tr(SOURCE_KEY[s])).join(" · ")}
-        </span>
+      {(asking || (filled > 0 && onUndo)) && (
+      <div className="flex items-center gap-2 border-t border-primary/20 px-3 py-1 text-xs text-muted-foreground">
+        <span className="min-w-0 flex-1">{asking && <Loader2 className="h-3.5 w-3.5 animate-spin" />}</span>
         {filled > 0 && onUndo && (
           <button type="button" onClick={onUndo} className="flex h-9 shrink-0 items-center gap-1 rounded-full px-3 font-medium text-primary hover:bg-primary/10">
             <Undo2 className="h-3.5 w-3.5" /> {tr("lookup_undo")}
           </button>
         )}
       </div>
+      )}
     </div>
   );
 }
 
-function PriceRow({ label, hint, unit }: { label: string; hint: PriceHint; unit: string }) {
+function PriceRow({ label, hint }: { label: string; hint: PriceHint }) {
   return (
     <div className="flex items-start justify-between gap-3 bg-card/80 px-3 py-2">
       <dt className="pt-0.5 text-muted-foreground">{label}</dt>
@@ -195,17 +175,11 @@ function PriceRow({ label, hint, unit }: { label: string; hint: PriceHint; unit:
         <span className="num block font-semibold" dir="ltr">
           {formatCurrency(hint.value)}
         </span>
-        <span className="block text-xs text-muted-foreground">
-          {hint.count > 1 && hint.low !== hint.high && (
-            <>
-              <bdi className="num" dir="ltr">
-                {formatCurrency(hint.low)}–{formatCurrency(hint.high)}
-              </bdi>
-              {" · "}
-            </>
-          )}
-          <bdi>{unit}</bdi>
-        </span>
+        {hint.count > 1 && hint.low !== hint.high && (
+          <bdi className="num block text-xs text-muted-foreground" dir="ltr">
+            {formatCurrency(hint.low)}–{formatCurrency(hint.high)}
+          </bdi>
+        )}
       </dd>
     </div>
   );

@@ -870,3 +870,38 @@ Full steps for the owner: `docs/PLAY_STORE.md`. What changed in the app:
   - 512 icon;
   - feature graphic;
   - 6 screenshots each in English and Urdu, 1080×1920.
+
+## Munshi: new name, less text, family first (December 2026)
+
+- **Name.** The app is now **Munshi** (منشی), the shop's own bookkeeper.
+  - It is renamed in every string, the web title and manifest, the Android label, the privacy and delete pages, and the store text.
+  - The package id stays `com.bahi.digitalkhata`: Firebase and Play are tied to it, and users never see it.
+  - The database name and storage keys stay too, so existing data keeps working.
+  - New daily backup files go to `Documents/Munshi/Munshi backup.json`.
+- **Status bar.** The app draws edge to edge on Android.
+  - `--sat` / `--sab` in `index.css` take the larger of `env(safe-area-inset-*)` and Capacitor's injected `--safe-area-inset-*`. Every top bar, sheet, toast and bottom bar uses them, so nothing hides under the clock or the gesture bar.
+  - Status-bar icons follow the app theme (`SystemBars.setStyle`).
+- **Back button** (`lib/nativeBack.ts`). It works in this order:
+  1. close the camera, dialog or sheet;
+  2. go to the previous screen, across tabs too;
+  3. a screen opened directly goes to Khata;
+  4. on Khata, the app is sent to the background (not closed).
+- **Less text.**
+  - Intro paragraphs, notes, disclaimers and descriptive subtitles are gone from every screen.
+  - Empty states are one line.
+  - Sign-in and first run are a title, one line and the buttons.
+- **Family first.**
+  - Anyone signed in on their own phone is family with full access.
+  - "Staff" is now **Helpers** (مددگار), for hired help only (Pro). Its roles are "Bills only" and "Trusted", and its page says family don't need it.
+- **Look.**
+  - Calmer grey page.
+  - White cards with a soft offset shadow instead of outlines (light theme; dark keeps outlines).
+  - Top bars without a rule line.
+  - Frosted bottom bar.
+  - Buttons grow instead of clipping long Urdu text.
+  - Buttons press with a slight scale.
+- **Icon.** It is the same green book with a tick, redrawn:
+  - curved pages with thickness and a soft shadow;
+  - an emerald gradient;
+  - a small gold bookmark.
+  - It is generated for web, adaptive launcher (gradient background layer), splash and Play.

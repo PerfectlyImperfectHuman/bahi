@@ -8,7 +8,7 @@
  */
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Copy, Download, Eye, EyeOff, KeyRound, Phone, RefreshCw, RotateCcw, ShieldAlert, ShieldCheck, Trash2, UserPlus } from "lucide-react";
+import { CheckCircle2, Copy, Download, Eye, EyeOff, KeyRound, Phone, RefreshCw, RotateCcw, ShieldAlert, Trash2, UserPlus } from "lucide-react";
 import type { User } from "firebase/auth";
 import {
   accountLabel,
@@ -127,7 +127,7 @@ function PinField({
 }
 
 /** The recovery code, big and copyable, with the "I saved it" tick. */
-function CodeCard({ code, saved, onSaved, extra }: { code: string; saved: boolean; onSaved: (v: boolean) => void; extra?: string }) {
+function CodeCard({ code, saved, onSaved }: { code: string; saved: boolean; onSaved: (v: boolean) => void }) {
   const tr = useTr();
   const [copied, setCopied] = useState(false);
   const copy = () =>
@@ -151,13 +151,11 @@ function CodeCard({ code, saved, onSaved, extra }: { code: string; saved: boolea
       </div>
       <p className="flex gap-2 rounded-2xl bg-warning/10 p-3 text-sm">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-        <span>
-          {tr("acc_code_body")} {tr("acc_code_tips")} {extra}
-        </span>
+        <span className="min-w-0">{tr("acc_code_body")}</span>
       </p>
       <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
         <input type="checkbox" checked={saved} onChange={(e) => onSaved(e.target.checked)} className="h-5 w-5 shrink-0 accent-[hsl(var(--primary))]" />
-        {tr("acc_code_saved")}
+        <span className="min-w-0">{tr("acc_code_saved")}</span>
       </label>
     </div>
   );
@@ -317,11 +315,9 @@ export function AccountSheet({
   const shownPhone = <bdi dir="ltr">{phone}</bdi>;
   const subtitle: Partial<Record<Step, React.ReactNode>> = {
     start: intro?.body ?? tr("acc_start_body"),
-    phone: tr("acc_phone_body"),
     choose: shownPhone,
     signin: shownPhone,
-    signup: tr("acc_new_body", { n: NEW_PIN_LENGTH }),
-    reset: tr("acc_reset_body"),
+    signup: tr("acc_new_body"),
   };
 
   const footer =
@@ -347,7 +343,7 @@ export function AccountSheet({
       </Button>
     ) : undefined;
 
-  const textLink = "flex min-h-11 w-full items-center justify-center text-sm font-medium text-muted-foreground hover:text-foreground";
+  const textLink = "flex min-h-11 w-full items-center justify-center px-2 text-center text-sm font-medium text-muted-foreground hover:text-foreground";
 
   return (
     <Sheet
@@ -361,17 +357,8 @@ export function AccountSheet({
       {step === "start" && (
         <div className="space-y-3 pb-1">
           <GoogleButton label={tr("google_continue")} loading={busy} onClick={google} />
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-success" />
-            {tr("google_no_remember")}
-          </p>
-          <div className="flex items-center gap-3 pt-2 text-xs text-muted-foreground" aria-hidden>
-            <span className="h-px flex-1 bg-border" />
-            {tr("acc_or")}
-            <span className="h-px flex-1 bg-border" />
-          </div>
           <button type="button" disabled={busy} className={textLink} onClick={() => go("phone")}>
-            <Phone className="me-2 h-4 w-4" />
+            <Phone className="me-2 h-4 w-4 shrink-0" />
             {tr("acc_use_phone")}
           </button>
           {onLater && (
@@ -401,12 +388,8 @@ export function AccountSheet({
               className={cn(inputClass, "num ps-11 text-lg tracking-wider")}
             />
           </div>
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-success" />
-            {tr("acc_trust")}
-          </p>
           <button type="button" className={textLink} onClick={() => go("start")}>
-            <GoogleMark className="me-2 h-4 w-4" />
+            <GoogleMark className="me-2 h-4 w-4 shrink-0" />
             {tr("acc_use_google")}
           </button>
         </div>
@@ -416,10 +399,10 @@ export function AccountSheet({
         <div className="space-y-2">
           {(
             [
-              ["signup", <UserPlus key="i" className="h-5 w-5" />, "acc_new", "acc_new_sub"],
-              ["signin", <RotateCcw key="i" className="h-5 w-5" />, "acc_have", "acc_have_sub"],
+              ["signup", <UserPlus key="i" className="h-5 w-5" />, "acc_new"],
+              ["signin", <RotateCcw key="i" className="h-5 w-5" />, "acc_have"],
             ] as const
-          ).map(([to, icon, t, sub]) => (
+          ).map(([to, icon, t]) => (
             <button
               key={to}
               type="button"
@@ -427,10 +410,7 @@ export function AccountSheet({
               className="flex w-full items-center gap-4 rounded-2xl border border-border bg-card p-4 text-start transition-colors hover:border-primary/50 hover:bg-primary/5"
             >
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">{icon}</span>
-              <span>
-                <span className="block font-semibold">{tr(t)}</span>
-                <span className="block text-sm text-muted-foreground">{tr(sub)}</span>
-              </span>
+              <span className="min-w-0 font-semibold">{tr(t)}</span>
             </button>
           ))}
           <button type="button" className={textLink} onClick={() => go("phone")}>
@@ -443,7 +423,7 @@ export function AccountSheet({
         <div className="space-y-2">
           <PinField label={tr("acc_pin_label")} value={pin} onChange={setPin} onEnter={signIn} autoFocus />
           <button type="button" className={cn(textLink, "text-primary hover:text-primary")} onClick={() => go("reset")}>
-            <KeyRound className="me-2 h-4 w-4" />
+            <KeyRound className="me-2 h-4 w-4 shrink-0" />
             {tr("acc_forgot")}
           </button>
           <button type="button" className={textLink} onClick={() => go("phone")}>
@@ -496,7 +476,6 @@ export function AccountSheet({
           <p className="mt-3 max-w-full truncate font-semibold" dir="ltr">
             {user ? accountLabel(user) : phone}
           </p>
-          <p className="mt-1 text-sm text-muted-foreground">{tr("acc_done_body")}</p>
         </div>
       )}
     </Sheet>
@@ -585,13 +564,11 @@ export function AccountSafety() {
             <p className="truncate text-sm text-muted-foreground" dir="ltr">
               {gmail}
             </p>
-            <p className="mt-1 text-sm text-muted-foreground">{tr("google_linked_body")}</p>
           </div>
         </div>
       ) : (
         <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4">
           <p className="font-semibold">{tr("google_link_title")}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{tr("google_link_body")}</p>
           <div className="mt-3">
             <GoogleButton label={tr("google_link")} loading={busy && !mode} onClick={addGoogle} />
           </div>
@@ -601,7 +578,7 @@ export function AccountSafety() {
       {phone && !gmail && (weakPin || oldCode) && (
         <div className="flex gap-3 rounded-2xl border border-warning/40 bg-warning/10 p-4 text-sm">
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
-          <div className="space-y-1">
+          <div className="min-w-0 space-y-1">
             {weakPin && <p>{tr("sec_weak_pin", { n: NEW_PIN_LENGTH })}</p>}
             {oldCode && <p>{tr(rcVersion === 0 ? "sec_no_code" : "sec_old_code")}</p>}
           </div>
@@ -651,20 +628,20 @@ export function AccountSafety() {
           </Button>
         }
       >
-        <CodeCard code={newCode} saved={saved} onSaved={setSaved} extra={tr("sec_old_dead")} />
+        <CodeCard code={newCode} saved={saved} onSaved={setSaved} />
       </Sheet>
     </section>
   );
 }
 
-// ── Another phone (two people, one shop) ─────────────────────────────────────
+// ── Family phones (one shop, one khata) ──────────────────────────────────────
 
 /**
- * How a second person gets the same khata on their own phone. With Google:
- * the same Google account, or (keeping the owner's Google private) a phone
- * number + PIN added to the same account. Each phone keeps its own lock.
+ * A family member gets the same khata, with full access, on their own phone:
+ * the same Google account, or (keeping your Google private) a phone number +
+ * PIN added to the same account. `pro` is no longer used here.
  */
-export function OtherPhones({ pro }: { pro?: boolean }) {
+export function OtherPhones(_props: { pro?: boolean }) {
   const tr = useTr();
   const [, bump] = useState(0);
   const user = getCurrentUser();
@@ -716,7 +693,7 @@ export function OtherPhones({ pro }: { pro?: boolean }) {
       <h2 className="px-1 text-sm font-semibold text-muted-foreground">{tr("two_title")}</h2>
       <div className="space-y-3 rounded-2xl border border-border bg-card p-4 text-sm">
         <p className="text-muted-foreground">{tr("two_body")}</p>
-        <ol className="list-decimal space-y-2 ps-5">
+        <ul className="list-disc space-y-2 ps-5">
           {gmail && (
             <li>
               {tr("two_google", { email: "\u0000" })
@@ -751,31 +728,24 @@ export function OtherPhones({ pro }: { pro?: boolean }) {
           ) : (
             <li>
               {tr("two_not_my_google")}
-              <Button className="mt-2" size="sm" variant="secondary" icon={<Phone className="h-4 w-4" />} onClick={() => setSheet("add")}>
+              <Button className="mt-2 max-w-full" size="sm" variant="secondary" icon={<Phone className="h-4 w-4 shrink-0" />} onClick={() => setSheet("add")}>
                 {tr("two_set_phone")}
               </Button>
             </li>
           )}
-        </ol>
+        </ul>
         {phone && gmail && (
-          <button type="button" className="text-sm font-medium text-primary" onClick={() => setSheet("pin")}>
+          <button type="button" className="min-h-11 text-start text-sm font-medium text-primary" onClick={() => setSheet("pin")}>
             {tr("two_new_pin")}
           </button>
         )}
-        <p className="flex gap-2 border-t border-border pt-3 text-muted-foreground">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-          <span>
-            {tr("two_lock")}
-            {pro && <> {tr("two_staff")}</>}
-          </span>
-        </p>
       </div>
 
       <Sheet
         open={!!sheet}
         onClose={() => !busy && close()}
         title={tr(sheet === "add" ? "two_sheet_title" : "two_new_pin")}
-        subtitle={sheet === "add" ? tr("two_sheet_body", { n: NEW_PIN_LENGTH }) : undefined}
+        subtitle={sheet === "add" ? tr("two_sheet_body") : undefined}
         footer={
           <Button size="lg" block loading={busy} disabled={!pinsOk || (sheet === "add" && !numOk)} onClick={save}>
             {tr("confirm")}
@@ -807,7 +777,7 @@ export function OtherPhones({ pro }: { pro?: boolean }) {
 // ── Delete the account (Google Play requires it) ─────────────────────────────
 
 /**
- * Deletes everything Bahi keeps online for this shop and the sign-in itself.
+ * Deletes everything Munshi keeps online for this shop and the sign-in itself.
  * The khata on this phone stays unless the person ticks "erase this phone too".
  */
 export function DeleteAccount() {
@@ -875,19 +845,18 @@ export function DeleteAccount() {
         }
       >
         <div className="space-y-4 text-sm">
-          <ul className="list-disc space-y-1.5 ps-5">
-            <li>{tr("del_what1")}</li>
-            <li>{tr("del_what2")}</li>
-            <li>{tr("del_what3")}</li>
-          </ul>
-          <Button variant="secondary" size="sm" icon={<Download className="h-4 w-4" />} disabled={busy} onClick={backup}>
+          <p className="flex gap-2 font-medium text-destructive">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+            <span className="min-w-0">{tr("del_what1")}</span>
+          </p>
+          <Button variant="secondary" size="sm" className="max-w-full" icon={<Download className="h-4 w-4 shrink-0" />} disabled={busy} onClick={backup}>
             {tr("del_backup_first")}
           </Button>
           <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-border p-3">
             <input type="checkbox" checked={erase} onChange={(e) => setErase(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-[hsl(var(--destructive))]" />
-            <span>
+            <span className="min-w-0">
               <span className="block font-medium">{tr("del_erase_phone")}</span>
-              <span className="block text-muted-foreground">{tr(erase ? "del_erase_yes" : "del_erase_no")}</span>
+              {erase && <span className="block text-destructive">{tr("del_erase_yes")}</span>}
             </span>
           </label>
           {needPin ? (

@@ -63,15 +63,13 @@ export function PartyLink({ customer }: { customer: Customer }) {
 
   return (
     <div className="mt-4 rounded-2xl border border-border bg-card px-4 py-3">
-      <div className="flex items-start gap-3">
+      <div className="flex items-center gap-3">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-muted">
           <Link2 className="h-5 w-5" />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block font-medium">{tr("link_title")}</span>
-          <span className="block text-sm text-muted-foreground">
-            {signedIn === false ? tr("link_need_account") : tr(token ? "link_on_hint" : "link_off_hint", { name: customer.name })}
-          </span>
+          {signedIn === false && <span className="block text-sm text-muted-foreground">{tr("link_need_account")}</span>}
           {token && (
             <span className="num mt-1 block truncate text-xs text-muted-foreground" dir="ltr">
               {url}

@@ -511,7 +511,6 @@ export function ItemSheet({
                   className={cn(inputClass, "num")}
                   dir="ltr"
                 />
-                <p className="mt-1 text-xs text-muted-foreground">{tr("low_alert_hint")}</p>
               </div>
               {editing && (
                 <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-input px-3 py-3">

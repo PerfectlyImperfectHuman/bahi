@@ -43,7 +43,7 @@ import {
   clearDeviceData,
 } from "@/lib/db";
 import { shareBaseUrl } from "@/data/share";
-import { useTr } from "@/lib/tr";
+import { useTr, type TrKey } from "@/lib/tr";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useFeature, useMode } from "@/contexts/ModeContext";
 import { MODE_INFO, modeIncludes, type AppMode } from "@/lib/modeConfig";
@@ -166,20 +166,20 @@ function MoreHub() {
         <Group>
           {can("settings", actor) && (
             <>
-              <Row to="/more/shop" icon={<Icon><Store className="h-5 w-5" /></Icon>} title={settings?.shopName || tr("shop_details")} subtitle={tr("shop_details_sub")} chevron />
+              <Row to="/more/shop" icon={<Icon><Store className="h-5 w-5" /></Icon>} title={settings?.shopName || tr("shop_details")} chevron />
               <Row to="/more/level" icon={<Icon><Layers className="h-5 w-5" /></Icon>} title={tr("app_level")} subtitle={MODE_INFO[mode].label[lang === "ur" ? 1 : 0]} chevron />
             </>
           )}
           {pro && (
             <>
-              {can("profit", actor) && <Row to="/reports" icon={<Icon><BarChart3 className="h-5 w-5" /></Icon>} title={tr("reports")} subtitle={tr("reports_sub")} chevron />}
-              {can("cheques", actor) && <Row to="/cheques" icon={<Icon><FileCheck2 className="h-5 w-5" /></Icon>} title={tr("cheques")} subtitle={chequesDue ? <span className="font-medium text-primary">{tr("chq_due_count", { n: chequesDue })}</span> : tr("cheques_sub")} chevron />}
+              {can("profit", actor) && <Row to="/reports" icon={<Icon><BarChart3 className="h-5 w-5" /></Icon>} title={tr("reports")} chevron />}
+              {can("cheques", actor) && <Row to="/cheques" icon={<Icon><FileCheck2 className="h-5 w-5" /></Icon>} title={tr("cheques")} subtitle={chequesDue ? <span className="font-medium text-primary">{tr("chq_due_count", { n: chequesDue })}</span> : undefined} chevron />}
               {branchesOn && (
                 <Row
                   to="/more/branches"
                   icon={<Icon tone={branchId ? "ok" : "plain"}><Building2 className="h-5 w-5" /></Icon>}
                   title={tr("branches")}
-                  subtitle={branchId ? tr("branch_at", { name: branchNames.get(branchId) ?? "" }) : tr("branches_sub")}
+                  subtitle={branchId ? tr("branch_at", { name: branchNames.get(branchId) ?? "" }) : undefined}
                   chevron
                 />
               )}
@@ -188,12 +188,12 @@ function MoreHub() {
                   to="/more/fbr"
                   icon={<Icon tone={settings?.fbr?.enabled ? "ok" : "plain"}><Receipt className="h-5 w-5" /></Icon>}
                   title={tr("fbr")}
-                  subtitle={settings?.fbr?.enabled ? tr("fbr_on_short", { env: tr(settings.fbr.env === "live" ? "fbr_live" : "fbr_sandbox") }) : tr("fbr_sub")}
+                  subtitle={settings?.fbr?.enabled ? tr("fbr_on_short", { env: tr(settings.fbr.env === "live" ? "fbr_live" : "fbr_sandbox") }) : tr("off")}
                   chevron
                 />
               )}
               {can("staff", actor) && (
-                <Row to="/more/staff" icon={<Icon><Users className="h-5 w-5" /></Icon>} title={tr("staff")} subtitle={settings?.staffMode ? tr("staff_mode_on_short") : tr("staff_sub")} chevron />
+                <Row to="/more/staff" icon={<Icon><Users className="h-5 w-5" /></Icon>} title={tr("staff")} subtitle={settings?.staffMode ? tr("staff_mode_on_short") : undefined} chevron />
               )}
             </>
           )}
@@ -225,7 +225,7 @@ function MoreHub() {
             chevron
           />
           <Row to="/more/lock" icon={<Icon><Lock className="h-5 w-5" /></Icon>} title={tr("app_lock")} subtitle={settings?.pinEnabled || deviceUnlockOn() ? tr("on") : tr("off")} chevron />
-          <Row to="/more/bin" icon={<Icon><Trash2 className="h-5 w-5" /></Icon>} title={tr("recycle_bin")} subtitle={tr("recycle_bin_sub")} chevron />
+          <Row to="/more/bin" icon={<Icon><Trash2 className="h-5 w-5" /></Icon>} title={tr("recycle_bin")} chevron />
         </Group>
         )}
 
@@ -251,10 +251,9 @@ function MoreHub() {
         </Group>
 
         <Group>
-          <Row to="/more/help" icon={<Icon><LifeBuoy className="h-5 w-5" /></Icon>} title={tr("help")} subtitle={tr("help_sub")} chevron />
+          <Row to="/more/help" icon={<Icon><LifeBuoy className="h-5 w-5" /></Icon>} title={tr("help")} chevron />
         </Group>
 
-        <p className="pb-2 text-center text-xs text-muted-foreground">Bahi · {tr("offline_note")}</p>
       </div>
     </>
   );
@@ -422,7 +421,6 @@ function ShopPage() {
             placeholder={tr("payment_info_ph")}
             className={cn(inputClass, "h-auto py-3")}
           />
-          <p className="mt-1 text-xs text-muted-foreground">{tr("payment_info_hint")}</p>
         </div>
         {adv && field("receiptFooter", tr("receipt_footer"), tr("receipt_footer_ph"))}
         <div className="grid grid-cols-2 gap-3">
@@ -439,7 +437,6 @@ function ShopPage() {
         {adv && (
           <section className="rounded-2xl border border-border bg-card p-4">
             <p className="font-semibold">{tr("logo")}</p>
-            <p className="mt-0.5 text-sm text-muted-foreground">{tr("logo_sub")}</p>
             <div className="mt-3 flex items-center gap-3">
               <div className="grid h-20 w-32 shrink-0 place-items-center overflow-hidden rounded-xl border border-dashed border-border bg-white">
                 {s.logo ? (
@@ -485,6 +482,13 @@ function ShopPage() {
 
 // ── App level ────────────────────────────────────────────────────────────────
 
+/** Three short ticks per level: what it adds, at a glance. */
+const LEVEL_TICKS: Record<AppMode, TrKey[]> = {
+  simple: ["lvl_simple_1", "lvl_simple_2", "lvl_simple_3"],
+  advanced: ["lvl_adv_1", "lvl_adv_2", "lvl_adv_3"],
+  pro: ["lvl_pro_1", "lvl_pro_2", "lvl_pro_3"],
+};
+
 function LevelPage() {
   const tr = useTr();
   const { lang } = useLanguage();
@@ -494,7 +498,6 @@ function LevelPage() {
     <>
       <TopBar title={tr("app_level")} back="/more" />
       <div className="mx-auto w-full max-w-2xl space-y-3 px-4 pb-10 pt-4 lg:px-6">
-        <p className="text-sm text-muted-foreground">{tr("level_intro")}</p>
         {(["simple", "advanced", "pro"] as AppMode[]).map((m) => {
           const info = MODE_INFO[m];
           const on = mode === m;
@@ -517,17 +520,16 @@ function LevelPage() {
               </div>
               <p className="ms-9 mt-1 text-sm text-muted-foreground">{info.who[L]}</p>
               <ul className="ms-9 mt-2 space-y-1">
-                {info.adds.map((a) => (
-                  <li key={a[0]} className="flex items-start gap-2 text-sm">
+                {LEVEL_TICKS[m].map((k) => (
+                  <li key={k} className="flex items-start gap-2 text-sm">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                    {a[L]}
+                    {tr(k)}
                   </li>
                 ))}
               </ul>
             </button>
           );
         })}
-        <p className="text-sm text-muted-foreground">{tr("level_safe")}</p>
       </div>
     </>
   );
@@ -683,7 +685,6 @@ function AccountPage() {
                 </Button>
               </div>
             )}
-            <p className="text-sm text-muted-foreground">{tr("cloud_how")}</p>
             <Button variant="danger-ghost" block onClick={() => setConfirmRemove(true)} disabled={busy}>
               {tr("sign_out_remove")}
             </Button>
@@ -778,7 +779,7 @@ function LockPage() {
     }
     setDeviceBusy(true);
     try {
-      const r = await turnOnDeviceUnlock({ title: tr("lock_device_row"), subtitle: tr("unlock_prompt_sub"), shop: s.shopName || "Bahi" });
+      const r = await turnOnDeviceUnlock({ title: tr("lock_device_row"), subtitle: tr("unlock_prompt_sub"), shop: s.shopName || "Munshi" });
       if (r === "ok") {
         setDeviceOn(true);
         setVerified(true);
@@ -809,7 +810,6 @@ function LockPage() {
     <>
       <TopBar title={tr("app_lock")} back="/more" />
       <div className="mx-auto w-full max-w-md space-y-5 px-4 pb-10 pt-4">
-        <p className="text-sm text-muted-foreground">{tr("lock_page_body")}</p>
         {!unlocked ? (
           <div className="space-y-4 rounded-2xl border border-border bg-card p-5">
             <p className="text-center text-sm text-muted-foreground">{tr(active ? "lock_verify_first" : "lock_verify_phone")}</p>
@@ -857,9 +857,9 @@ function LockPage() {
                   icon={<Icon><Fingerprint className="h-5 w-5" /></Icon>}
                   title={<span className="whitespace-normal">{tr("lock_device_row")}</span>}
                   subtitle={
-                    <span className="whitespace-normal">
-                      {staffOnNow ? tr("lock_device_staff") : !deviceCan && !deviceOn ? tr("lock_device_none") : tr(active ? "lock_device_hint" : "lock_device_hint2")}
-                    </span>
+                    staffOnNow || (!deviceCan && !deviceOn) ? (
+                      <span className="whitespace-normal">{tr(staffOnNow ? "lock_device_staff" : "lock_device_none")}</span>
+                    ) : undefined
                   }
                   right={
                     <Switch
@@ -875,7 +875,6 @@ function LockPage() {
             <Group title={tr("lock_pin_group")}>
               <Row
                 title={tr("lock_require")}
-                subtitle={<span className="whitespace-normal">{/^\d{4}$/.test(s.pinCode) ? tr("lock_pin_why") : tr("lock_require_hint")}</span>}
                 right={<Switch on={s.pinEnabled} onChange={() => void toggle()} label={tr("lock_require")} />}
               />
             </Group>
@@ -885,11 +884,12 @@ function LockPage() {
               <PinDots filled={pair.a.length} />
               <p className="mb-1 mt-3 text-sm font-medium text-muted-foreground">{tr("pin_confirm")}</p>
               <PinDots filled={pair.b.length} />
-              <p className="mb-3 mt-2 text-xs text-muted-foreground">{tr("pin_set_hint")}</p>
-              <PinNumpad
-                onDigit={(d) => setPair(({ a, b }) => (a.length < 4 ? { a: a + d, b } : b.length < 4 ? { a, b: b + d } : { a, b }))}
-                onBackspace={() => setPair(({ a, b }) => (b.length ? { a, b: b.slice(0, -1) } : { a: a.slice(0, -1), b }))}
-              />
+              <div className="mt-4">
+                <PinNumpad
+                  onDigit={(d) => setPair(({ a, b }) => (a.length < 4 ? { a: a + d, b } : b.length < 4 ? { a, b: b + d } : { a, b }))}
+                  onBackspace={() => setPair(({ a, b }) => (b.length ? { a, b: b.slice(0, -1) } : { a: a.slice(0, -1), b }))}
+                />
+              </div>
             </div>
             ) : (
               <Button variant="secondary" block icon={<KeyRound className="h-4 w-4" />} onClick={() => setShowPinPad(true)}>
@@ -961,19 +961,16 @@ function HelpPage() {
             {tr("del_how")}
           </a>
         </p>
-        <div className="rounded-2xl border border-border bg-card p-4">
-          <p className="font-semibold">{tr("credits_title")}</p>
-          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{tr("share_sources")}</p>
-          <p className="mt-2 text-sm">
-            <a className="text-primary underline" href="https://world.openfoodfacts.org" target="_blank" rel="noreferrer">
-              openfoodfacts.org
-            </a>
-            {" · "}
-            <a className="text-primary underline" href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noreferrer">
-              ODbL
-            </a>
-          </p>
-        </div>
+        <p className="px-1 text-xs leading-relaxed text-muted-foreground">
+          {tr("share_sources")}{" "}
+          <a className="text-primary underline" href="https://world.openfoodfacts.org" target="_blank" rel="noreferrer">
+            openfoodfacts.org
+          </a>
+          {" · "}
+          <a className="text-primary underline" href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noreferrer">
+            ODbL
+          </a>
+        </p>
       </div>
     </>
   );

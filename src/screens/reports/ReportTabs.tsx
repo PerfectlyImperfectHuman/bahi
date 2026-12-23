@@ -102,7 +102,7 @@ export function SummaryTab({ d, onKhata }: { d: ReportData; onKhata: () => void 
       </section>
 
       {(f.moneyIn > 0 || f.moneyOut > 0) && (
-        <Card title={tr("rp_money_flow")} note={tr("rp_flow_note")} label={tr("rp_money_flow")}>
+        <Card title={tr("rp_money_flow")} label={tr("rp_money_flow")}>
           <dl className="space-y-2 text-sm">
             <Line label={tr("rp_in_sales")} value={f.sales} sign="+" />
             <Line label={tr("rp_in_received")} value={f.received} sign="+" />
@@ -172,21 +172,19 @@ function ProfitCard({ d }: { d: ReportData }) {
         {hasCost && <Line label={tr(c.profit >= 0 ? "rp_profit" : "rp_loss")} value={c.profit} sign="=" strong tone={c.profit >= 0 ? "got" : "gave"} />}
       </dl>
 
-      {hasCost && c.estimatedCost > 0 && (
-        <p className="mt-2 text-xs text-muted-foreground">{tr("rp_cost_estimated", { amount: formatCurrency(c.estimatedCost) })}</p>
-      )}
-      {d.pace && <p className="mt-3 rounded-xl bg-muted/60 px-3 py-2 text-sm">{tr("rp_pace", { amount: formatCurrency(d.pace.projected) })}</p>}
-
-      {(!hasCost || c.uncosted > 0) && c.revenue > 0 && (
-        <div className="mt-3 rounded-xl bg-muted/60 p-3 text-sm">
-          <p className="text-muted-foreground">{tr("rp_no_cost_note")}</p>
-          <Link to="/items" className="mt-1 inline-flex items-center gap-1 font-medium text-primary">
-            {tr("rp_no_cost_cta")}
-            <ChevronRight className="h-4 w-4 rtl:rotate-180" />
-          </Link>
-        </div>
-      )}
+      {(!hasCost || c.uncosted > 0) && c.revenue > 0 && <AddCostLink className="mt-3" />}
     </section>
+  );
+}
+
+/** The one nudge left when some sales have no cost price: a link, no explanation. */
+function AddCostLink({ className }: { className?: string }) {
+  const tr = useTr();
+  return (
+    <Link to="/items" className={cn("inline-flex h-10 items-center gap-1 text-sm font-medium text-primary", className)}>
+      {tr("rp_no_cost_cta")}
+      <ChevronRight className="h-4 w-4 rtl:rotate-180" />
+    </Link>
   );
 }
 
@@ -247,7 +245,7 @@ function HoursCard({ hours, lang }: { hours: ReportData["hours"]; lang: Lang }) 
   const best = cols.reduce((a, b) => (b.value > a.value ? b : a));
   const label = (h: number) => `${hourName(h, lang)} – ${hourName((h + 1) % 24, lang)}`;
   return (
-    <Card title={tr("rp_busy_hours")} note={tr("rp_hours_note")} label={tr("rp_busy_hours")}>
+    <Card title={tr("rp_busy_hours")} label={tr("rp_busy_hours")}>
       <Columns
         cols={cols.map((h) => ({ key: String(h.hour), label: hourName(h.hour, lang).replace(/\s/g, ""), long: label(h.hour), value: h.value }))}
         ticks={cols.length > 8 ? cols.filter((_, i) => i % 3 === 0).map((h) => String(h.hour)) : undefined}
@@ -325,7 +323,7 @@ export function ItemsTab({ d }: { d: ReportData }) {
               ]}
             />
             {list.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{tr("rp_no_cost_note")}</p>
+              <AddCostLink />
             ) : (
               <BarList
                 key={sort}
@@ -359,7 +357,6 @@ export function ItemsTab({ d }: { d: ReportData }) {
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
             {tr("rp_below_cost")}
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">{tr("rp_below_cost_note")}</p>
           <ul className="-mx-4 mt-2 divide-y divide-border">
             {below.slice(0, 8).map((i) => (
               <li key={i.key}>
@@ -414,7 +411,7 @@ export function ItemsTab({ d }: { d: ReportData }) {
       )}
 
       {d.running.length > 0 && (
-        <Card title={tr("rp_running_out")} right={<NowBadge />} note={tr("rp_running_out_note")} label={tr("rp_running_out")}>
+        <Card title={tr("rp_running_out")} right={<NowBadge />} label={tr("rp_running_out")}>
           <ul className="-mx-4 divide-y divide-border">
             {d.running.slice(0, 10).map((r) => (
               <li key={r.id}>
@@ -423,10 +420,7 @@ export function ItemsTab({ d }: { d: ReportData }) {
                     <span dir="auto" className="block truncate font-medium rtl:text-right">
                       {r.name}
                     </span>
-                    <span className="block text-xs text-muted-foreground">
-                      {tr("rp_sold_in", { qty: qtyText(r.sold, r.unit), n: r.days })}
-                      {r.stock > 0 && ` · ${tr("rp_left_qty", { qty: qtyText(r.stock, r.unit) })}`}
-                    </span>
+                    {r.stock > 0 && <span className="block text-xs text-muted-foreground">{tr("rp_left_qty", { qty: qtyText(r.stock, r.unit) })}</span>}
                   </span>
                   <span className={cn("shrink-0 text-sm font-medium", r.daysLeft === 0 ? "text-destructive" : "text-warning")}>
                     {r.daysLeft === 0 ? tr("rp_finished") : tr("rp_days_left", { n: r.daysLeft })}
@@ -518,7 +512,7 @@ export function KhataTab({ d }: { d: ReportData }) {
                           </span>
                           <span className="block text-xs text-muted-foreground">{tr(s.neverPaid ? "rp_never_paid" : "rp_slow_days", { n: s.days })}</span>
                         </span>
-                        <Money value={s.balance} tone="gave" className="font-semibold" />
+                        <Money value={s.balance} tone="gave" className="shrink-0 font-semibold" />
                       </Link>
                     </li>
                   ))}
@@ -619,11 +613,12 @@ export function ExpensesTab({ d, lang }: { d: ReportData; lang: Lang }) {
 
       {(m.wallet > 0 || m.bank > 0) && (
         <Card title={tr("paid_from")}>
-          <div className="grid grid-cols-3 gap-3">
-            <Figure label={tr("method_galla")} value={m.cash} />
-            <Figure label={tr("method_wallet")} value={m.wallet} />
-            <Figure label={tr("method_bank")} value={m.bank} />
-          </div>
+          {/* Rows, not three columns: three amounts side by side don't fit a phone. */}
+          <dl className="space-y-2 text-sm">
+            <Line label={tr("method_galla")} value={m.cash} />
+            <Line label={tr("method_wallet")} value={m.wallet} />
+            <Line label={tr("method_bank")} value={m.bank} />
+          </dl>
         </Card>
       )}
 

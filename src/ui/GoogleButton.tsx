@@ -31,7 +31,7 @@ export function GoogleButton({ label, loading, disabled, onClick }: { label: str
       onClick={onClick}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className="flex h-14 w-full items-center justify-center gap-3 rounded-2xl border border-border bg-white px-4 text-base font-semibold text-[#1f1f1f] shadow-sm transition-colors hover:bg-[#f8f9fa] active:bg-[#f1f3f4] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 dark:border-[#8e918f]"
+      className="flex min-h-14 w-full items-center justify-center gap-3 rounded-2xl border border-border bg-white px-4 text-base font-semibold text-[#1f1f1f] shadow-sm transition-colors hover:bg-[#f8f9fa] active:bg-[#f1f3f4] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 dark:border-[#8e918f]"
     >
       {loading ? (
         <span className="h-5 w-5 animate-spin rounded-full border-2 border-[#1f1f1f]/20 border-t-[#1f1f1f]" />

@@ -243,7 +243,6 @@ export function CashMoveSheet({
       }
     >
       <div className="space-y-4">
-        <p className="text-sm text-muted-foreground">{tr("move_hint")}</p>
         <Segmented
           value={dir}
           onChange={setDir}
@@ -321,7 +320,6 @@ export function OpeningSheet({
         </Button>
       }
     >
-      <p className="mb-3 text-sm text-muted-foreground">{day?.openingFrom === "carried" ? tr("opening_carried_hint") : tr("opening_hint")}</p>
       <MoneyInput id="cash-amount" label={tr("opening_cash")} value={v} onChange={setV} strong />
       {carried !== null && isSet && (
         <button
@@ -488,7 +486,6 @@ export function CountSheet({
       {touched && counted > 0 && (
         <div className="mt-4">
           <MoneyInput id="count-home" label={tr("take_home_now")} value={home} onChange={setHome} />
-          <p className="mt-1.5 text-xs text-muted-foreground">{tr("take_home_hint")}</p>
           <p className="mt-2 text-sm font-medium">{tr("tomorrow_starts", { amount: formatCurrency(roundMoney(counted - takeHome)) })}</p>
         </div>
       )}
@@ -564,9 +561,9 @@ export function PastDaysSheet({ open, onClose, book, onPick }: { open: boolean; 
 
 function Total({ label, value, tone, className, signed }: { label: string; value: number; tone: "got" | "gave" | "plain"; className?: string; signed?: boolean }) {
   return (
-    <div className={cn("px-2 py-3", className)}>
+    <div className={cn("min-w-0 px-1.5 py-3", className)}>
       <p className="truncate text-xs text-muted-foreground">{label}</p>
-      <Money value={value} tone={value === 0 ? "muted" : tone} signed={signed} className="mt-0.5 block font-semibold" />
+      <Money value={value} tone={value === 0 ? "muted" : tone} signed={signed} className="mt-0.5 block text-sm font-semibold sm:text-base" />
     </div>
   );
 }

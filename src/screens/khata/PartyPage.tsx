@@ -215,7 +215,7 @@ export default function PartyPage() {
               )}
             >
               <CalendarClock className="h-4 w-4 shrink-0" />
-              <span className="flex-1">
+              <span className="min-w-0 flex-1">
                 {promise
                   ? overdue
                     ? tr(isC ? "promise_overdue" : "pay_overdue", { date: dayHeader(promise, tr, lang) })
@@ -310,7 +310,7 @@ export default function PartyPage() {
             <p className="rounded-2xl border border-dashed border-border px-6 py-10 text-center text-muted-foreground">{tr("no_entries_match")}</p>
           ) : lines.length === 0 ? (
             <p className="rounded-2xl border border-dashed border-border px-6 py-10 text-center text-muted-foreground">
-              {tr(isC ? "first_entry_hint" : "first_entry_hint_s")}
+              {tr("first_entry_hint")}
             </p>
           ) : (
             <div className="overflow-clip rounded-2xl border border-border bg-card">
@@ -518,13 +518,13 @@ function QuickAction({
   accent?: boolean;
 }) {
   const cls = cn(
-    "flex flex-col items-center gap-1.5 rounded-xl py-2.5 text-sm font-medium transition-colors hover:bg-muted active:bg-secondary",
+    "flex min-w-0 flex-col items-center gap-1.5 rounded-xl py-2.5 text-sm font-medium transition-colors hover:bg-muted active:bg-secondary",
     accent ? "text-success" : "text-foreground",
   );
   const body = (
     <>
       <span className={cn("grid h-10 w-10 place-items-center rounded-full", accent ? "bg-success/10" : "bg-muted")}>{icon}</span>
-      <span className="text-foreground">{label}</span>
+      <span className="max-w-full truncate text-[0.8125rem] text-foreground">{label}</span>
     </>
   );
   return href ? (

@@ -251,7 +251,7 @@ export function PaySheet({
       <div className="space-y-5">
         {/* Total */}
         <div className="rounded-2xl bg-muted/60 p-4">
-          <div className="flex items-baseline justify-between gap-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
             <span className="text-sm text-muted-foreground">{returning ? tr("refund_total") : tr("total")}</span>
             <span className="num text-4xl font-bold" dir="ltr">
               {formatCurrency(t.total)}
@@ -345,7 +345,6 @@ export function PaySheet({
           )}
         </div>
 
-        {returning && <p className="-mb-2 text-sm font-medium text-muted-foreground">{tr("refund_how")}</p>}
         <Segmented
           value={pay}
           onChange={setPay}
@@ -365,16 +364,16 @@ export function PaySheet({
             pay === "udhar" && !customer ? "border-destructive/50 bg-destructive/5" : "border-input bg-card hover:bg-muted",
           )}
         >
-          {customer ? <Avatar name={customer.name} size="sm" /> : <UserRound className="h-6 w-6 text-muted-foreground" />}
+          {customer ? <Avatar name={customer.name} size="sm" /> : <UserRound className="h-6 w-6 shrink-0 text-muted-foreground" />}
           <span className="min-w-0 flex-1">
             <span className="block truncate font-medium">{customer ? customer.name : pay === "udhar" ? tr("choose_customer_req") : tr("choose_customer_opt")}</span>
             {customer && customer.balance !== 0 && (
-              <span className="text-sm text-muted-foreground">
+              <span className="block truncate text-sm text-muted-foreground">
                 {tr("current_balance")} <bdi className="num">{balanceText(customer.balance, tr)}</bdi>
               </span>
             )}
           </span>
-          <ChevronRight className="h-5 w-5 text-muted-foreground rtl:rotate-180" />
+          <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground rtl:rotate-180" />
         </button>
 
         {pay === "online" && (
@@ -464,7 +463,6 @@ export function PaySheet({
         {pay === "udhar" && (
           <div className="space-y-3">
             {!returning && <MoneyInput id="bill-paid" label={`${tr("paid_now")} · ${tr("optional")}`} value={paidNow} onChange={setPaidNow} />}
-            {returning && customer && <p className="text-sm text-muted-foreground">{tr("refund_khata_help", { name: customer.name })}</p>}
             {customer && (
               <div className="rounded-xl bg-muted px-4 py-3 text-sm">
                 {!returning &&

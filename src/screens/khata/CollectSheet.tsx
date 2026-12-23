@@ -116,7 +116,7 @@ export function CollectSheet({ open, onClose, customers, today }: { open: boolea
       open={open}
       onClose={onClose}
       title={tr("collect_dues")}
-      subtitle={owing.length ? tr("collect_sub", { n: owing.length, amount: formatCurrency(total) }) : undefined}
+      subtitle={owing.length ? tr(owing.length === 1 ? "collect_sub_one" : "collect_sub", { n: owing.length, amount: formatCurrency(total) }) : undefined}
       wide
       focusField={false}
       footer={
@@ -182,7 +182,7 @@ export function CollectSheet({ open, onClose, customers, today }: { open: boolea
                     <span className="block truncate font-medium">{c.name}</span>
                     <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                       {promised && <span className="font-medium text-destructive">{tr(c.promiseDate === today ? "due_today" : "overdue")}</span>}
-                      {days > 0 && <span className={cn(days > 60 && "text-destructive")}>{tr("owes_for_days", { n: days })}</span>}
+                      {days > 0 && <span className={cn(days > 60 && "text-destructive")}>{tr("age_short", { n: days })}</span>}
                       {cheque > 0 && <span className="font-medium text-success">{tr("cheque_covers", { amount: formatCurrency(cheque) })}</span>}
                       {reminded && (
                         <span className="inline-flex items-center gap-0.5 text-success">

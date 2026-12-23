@@ -416,7 +416,7 @@ export function ReturnPickSheet({ bill, onClose, onPick }: { bill: Transaction |
       ) : (
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-sm text-muted-foreground">{tr("return_pick_help")}</p>
+            <p className="min-w-0 text-sm text-muted-foreground">{tr("return_pick_help")}</p>
             <button
               type="button"
               onClick={() => {
@@ -528,14 +528,14 @@ export function HeldSheet({
               <li key={h.id} className="flex items-center gap-2 px-3 py-2.5">
                 <button type="button" onClick={() => onResume(h.id)} className="min-w-0 flex-1 rounded-lg px-1 py-1 text-start hover:bg-muted/50">
                   <span className="flex items-center gap-2">
-                    <span className="truncate font-medium">{who ?? h.cart.map((l) => l.name).join(", ")}</span>
+                    <span dir="auto" className="truncate font-medium">{who ?? h.cart.map((l) => l.name).join(", ")}</span>
                     {h.returning && <span className="shrink-0 rounded-full bg-warning/15 px-2 py-0.5 text-xs font-semibold text-warning">{tr("txn_return")}</span>}
                   </span>
-                  <span className="num block text-sm text-muted-foreground" dir="ltr">
+                  <span className="num block truncate text-sm text-muted-foreground" dir="ltr">
                     {time(h.at)} · {tr("n_items", { n: h.cart.length })} · {formatCurrency(total)}
                   </span>
                 </button>
-                <Button size="sm" onClick={() => onResume(h.id)}>
+                <Button size="sm" className="shrink-0" onClick={() => onResume(h.id)}>
                   {tr("resume")}
                 </Button>
                 <button type="button" onClick={() => onDrop(h.id)} aria-label={tr("delete")} className="-me-1 grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted">
@@ -597,9 +597,9 @@ export function BillOptionsSheet({
     <Sheet open={open} onClose={onClose} title={tr("bill_options")} focusField={false}>
       <div className="space-y-5">
         <Group>
-          <Row icon={<RotateCcw className="h-5 w-5 text-muted-foreground" />} title={tr("return_mode")} subtitle={tr("return_mode_on")} right={<Switch on={returning} onChange={close(onReturning)} label={tr("return_mode")} />} />
+          <Row icon={<RotateCcw className="h-5 w-5 text-muted-foreground" />} title={tr("return_mode")} right={<Switch on={returning} onChange={close(onReturning)} label={tr("return_mode")} />} />
           {wholesale !== undefined && onWholesale && (
-            <Row title={tr("wholesale_rates")} subtitle={tr("wholesale_rates_sub")} right={<Switch on={wholesale} onChange={close(onWholesale)} label={tr("wholesale_rates")} />} />
+            <Row title={tr("wholesale_rates")} right={<Switch on={wholesale} onChange={close(onWholesale)} label={tr("wholesale_rates")} />} />
           )}
           {canHold && <Row icon={<PauseCircle className="h-5 w-5 text-muted-foreground" />} title={tr("hold_bill")} onClick={close(onHold)} chevron />}
           <Row title={tr("held_n", { n: heldCount })} onClick={close(onHeld)} chevron />

@@ -73,7 +73,7 @@ export function SafetyAsk() {
         onLater={done}
         intro={{
           title: tr("ask_title"),
-          body: tr("ask_body", { c: info.customers, n: info.entries }),
+          body: tr("ask_body"),
         }}
         onSuccess={() => {
           done();

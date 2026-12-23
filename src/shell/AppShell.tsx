@@ -100,12 +100,12 @@ export default function AppShell() {
 
       {/* Phone bottom bar */}
       {isRoot && (
-        <nav className="lg:hidden fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card pb-[var(--sab)]">
+        <nav className="lg:hidden fixed inset-x-0 bottom-0 z-30 border-t border-border/60 bg-card/95 pb-[var(--sab)] supports-[backdrop-filter]:bg-card/85 supports-[backdrop-filter]:backdrop-blur-md">
           <div className="mx-auto flex max-w-md">
             {items.map((n) =>
               n.primary ? (
                 <NavLink key={n.key} to={n.to} className="flex flex-1 flex-col items-center justify-center gap-0.5 h-16 text-xs font-semibold text-primary">
-                  <span className="-mt-6 grid h-14 w-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 ring-4 ring-background">
+                  <span className="-mt-6 grid h-14 w-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-[0_6px_16px_-4px_hsl(var(--primary)/0.45)] ring-4 ring-card transition-transform active:scale-95">
                     <n.icon className="h-6 w-6" strokeWidth={2.2} />
                   </span>
                   {tr(n.label)}
@@ -117,17 +117,17 @@ export default function AppShell() {
                 end={n.to === "/"}
                 className={({ isActive }) =>
                   cn(
-                    "flex flex-1 flex-col items-center justify-center gap-0.5 h-16 text-xs font-medium transition-colors",
+                    "flex min-w-0 flex-1 flex-col items-center justify-center gap-1 h-16 text-[0.6875rem] font-medium transition-colors",
                     isActive ? "text-primary" : "text-muted-foreground",
                   )
                 }
               >
                 {({ isActive }) => (
                   <>
-                    <span className={cn("flex h-7 w-14 items-center justify-center rounded-full transition-colors", isActive && "bg-accent")}>
+                    <span className={cn("flex h-7 w-12 items-center justify-center rounded-full transition-colors", isActive && "bg-accent")}>
                       <n.icon className="w-5 h-5" strokeWidth={isActive ? 2.4 : 2} />
                     </span>
-                    {tr(n.label)}
+                    <span className="max-w-full truncate px-0.5">{tr(n.label)}</span>
                   </>
                 )}
               </NavLink>

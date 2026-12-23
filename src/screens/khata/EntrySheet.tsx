@@ -276,7 +276,7 @@ export function EntrySheet({
                   aria-pressed={method === m}
                   onClick={() => setMethod(m)}
                   className={cn(
-                    "h-11 rounded-xl border text-sm font-medium transition-colors",
+                    "min-h-11 min-w-0 rounded-xl border px-1.5 py-1 text-sm font-medium leading-tight transition-colors",
                     method === m ? "border-primary bg-accent text-accent-foreground" : "border-input bg-card hover:bg-muted",
                   )}
                 >

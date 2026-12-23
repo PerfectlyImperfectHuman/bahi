@@ -179,10 +179,10 @@ export function StatementSheet({
               <Printer className="h-5 w-5" />
               <span className="hidden sm:inline">{tr("print")}</span>
             </Button>
-            <Button size="lg" variant="secondary" icon={<ImageIcon className="h-5 w-5" />} loading={drawing} onClick={() => void sharePicture()}>
+            <Button size="lg" variant="secondary" className="min-w-0 px-2.5 sm:px-5" icon={<ImageIcon className="h-5 w-5" />} loading={drawing} onClick={() => void sharePicture()}>
               {tr("share_picture")}
             </Button>
-            <Button size="lg" variant="got" icon={<MessageCircle className="h-5 w-5" />} onClick={() => shareOnWhatsApp(asText(), party.phone || undefined)}>
+            <Button size="lg" variant="got" className="min-w-0 px-2.5 sm:px-5" icon={<MessageCircle className="h-5 w-5" />} onClick={() => shareOnWhatsApp(asText(), party.phone || undefined)}>
               {tr("whatsapp")}
             </Button>
           </div>
@@ -279,9 +279,9 @@ export function StatementSheet({
 
 function Stat({ label, value, tone, className, strong }: { label: string; value: number; tone: "gave" | "got" | "plain"; className?: string; strong?: boolean }) {
   return (
-    <div className={cn("px-2 py-3", className)}>
+    <div className={cn("min-w-0 px-1.5 py-3", className)}>
       <p className="text-xs text-muted-foreground">{label}</p>
-      <Money value={value} tone={tone} className={cn("mt-0.5 block", strong ? "font-bold" : "font-semibold")} />
+      <Money value={value} tone={tone} className={cn("mt-0.5 block text-sm sm:text-base", strong ? "font-bold" : "font-semibold")} />
     </div>
   );
 }

@@ -89,7 +89,7 @@ export function PrinterPage() {
     if (!p) return;
     setBusy("test");
     try {
-      await printCanvas(drawTestPage(settings?.shopName || "Bahi", printerWidth), p, { cut: prefs.cut });
+      await printCanvas(drawTestPage(settings?.shopName || "Munshi", printerWidth), p, { cut: prefs.cut });
       toast.success(tr("bt_test_sent"));
     } catch (e) {
       toast.error(tr(printErrorKey(e)));
@@ -172,7 +172,7 @@ export function PrinterPage() {
           {classic && (
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2 px-1">
-                <p className="text-sm font-medium">{tr("bt_paired")}</p>
+                <p className="min-w-0 truncate text-sm font-medium">{tr("bt_paired")}</p>
                 <Button size="sm" variant="ghost" loading={busy === "list"} icon={<RefreshCw className="h-4 w-4" />} onClick={() => void loadPaired()}>
                   {tr("refresh")}
                 </Button>
@@ -210,9 +210,9 @@ export function PrinterPage() {
 
         {chosen && (
           <Group title={tr("bt_options")}>
-            <Row title={tr("bt_auto")} subtitle={tr("bt_auto_sub")} right={<Switch on={!!prefs.auto} onChange={() => setPrintPrefs({ auto: !prefs.auto })} label={tr("bt_auto")} />} />
-            <Row title={tr("bt_cut")} subtitle={tr("bt_cut_sub")} right={<Switch on={!!prefs.cut} onChange={() => setPrintPrefs({ cut: !prefs.cut })} label={tr("bt_cut")} />} />
-            <Row title={tr("bt_drawer")} subtitle={tr("bt_drawer_sub")} right={<Switch on={!!prefs.drawer} onChange={() => setPrintPrefs({ drawer: !prefs.drawer })} label={tr("bt_drawer")} />} />
+            <Row title={tr("bt_auto")} right={<Switch on={!!prefs.auto} onChange={() => setPrintPrefs({ auto: !prefs.auto })} label={tr("bt_auto")} />} />
+            <Row title={tr("bt_cut")} right={<Switch on={!!prefs.cut} onChange={() => setPrintPrefs({ cut: !prefs.cut })} label={tr("bt_cut")} />} />
+            <Row title={tr("bt_drawer")} right={<Switch on={!!prefs.drawer} onChange={() => setPrintPrefs({ drawer: !prefs.drawer })} label={tr("bt_drawer")} />} />
             {prefs.drawer && (
               <Row
                 icon={<Vault className="h-5 w-5 text-muted-foreground" />}
@@ -227,7 +227,6 @@ export function PrinterPage() {
             )}
           </Group>
         )}
-        <p className="px-1 text-xs text-muted-foreground">{tr("bt_honest")}</p>
       </div>
     </>
   );

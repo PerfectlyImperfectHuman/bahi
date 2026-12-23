@@ -70,7 +70,7 @@ export function KhataToolsMenu({
             <Row
               icon={<ToolIcon><HandCoins className="h-5 w-5" /></ToolIcon>}
               title={tr("collect_dues")}
-              subtitle={owing.length ? tr("collect_sub", { n: owing.length, amount: formatCurrency(total) }) : tr("nobody_owes")}
+              subtitle={owing.length ? tr(owing.length === 1 ? "collect_sub_one" : "collect_sub", { n: owing.length, amount: formatCurrency(total) }) : tr("nobody_owes")}
               onClick={onCollect}
               chevron
             />

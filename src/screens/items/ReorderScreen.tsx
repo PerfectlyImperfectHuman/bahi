@@ -19,9 +19,6 @@ import { Button } from "@/ui/Button";
 import { Segmented } from "@/ui/Segmented";
 import { unitLabel } from "./ItemSheet";
 
-/** "3", "1.5", "0.1": short and readable for fast and slow sellers alike. */
-const fmtRate = (r: number) => (r >= 10 ? String(Math.round(r)) : r >= 1 ? String(Math.round(r * 10) / 10) : String(Math.round(r * 100) / 100));
-
 export default function ReorderScreen() {
   const tr = useTr();
   const { lang: language } = useLanguage();
@@ -94,7 +91,6 @@ export default function ReorderScreen() {
         actions={list?.length ? <IconButton label={tr("chq_csv")} onClick={() => void exportCsv()}><FileDown className="h-5 w-5" /></IconButton> : null}
       />
       <Page className="space-y-4 pb-28 lg:pb-8">
-        <p className="text-sm text-muted-foreground">{tr("reorder_hint")}</p>
         <div>
           <p className="mb-1.5 text-sm font-medium text-muted-foreground">{tr("reorder_cover")}</p>
           <Segmented
@@ -114,7 +110,6 @@ export default function ReorderScreen() {
           <div className="rounded-2xl border border-dashed border-border p-8 text-center">
             <Check className="mx-auto h-8 w-8 text-primary" />
             <p className="mt-2 font-medium">{tr("reorder_none")}</p>
-            <p className="mt-1 text-sm text-muted-foreground">{tr("reorder_none_hint")}</p>
           </div>
         )}
         {groups.map(([sid, lines]) => {
@@ -129,7 +124,7 @@ export default function ReorderScreen() {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{s?.name ?? tr("reorder_no_supplier")}</span>
                   <span className="block text-sm text-muted-foreground">
-                    {s?.phone ? <bdi dir="ltr">{s.phone}</bdi> : sid ? tr("reorder_no_phone") : tr("reorder_set_supplier")}
+                    {s?.phone ? <bdi dir="ltr">{s.phone}</bdi> : sid ? tr("reorder_no_phone") : null}
                   </span>
                 </span>
               </header>
@@ -147,22 +142,13 @@ export default function ReorderScreen() {
                         className="h-5 w-5 shrink-0 accent-[hsl(var(--primary))]"
                       />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">{l.product.name}</span>
-                        <span className={cn("block text-sm", l.why === "out" ? "font-medium text-destructive" : l.why === "low" ? "text-warning" : "text-muted-foreground")}>
-                          {l.why === "out"
-                            ? tr("reorder_out")
-                            : l.daysLeft !== null
-                              ? tr("reorder_left_days", { n: l.stock, unit: unitLabel(l.product.unit), d: l.daysLeft })
-                              : tr("reorder_left", { n: l.stock, unit: unitLabel(l.product.unit) })}
+                        <span dir="auto" className="block truncate font-medium">{l.product.name}</span>
+                        <span className={cn("block truncate text-sm", l.why === "out" ? "font-medium text-destructive" : l.why === "low" ? "text-warning" : "text-muted-foreground")}>
+                          {l.why === "out" ? tr("reorder_out") : tr("reorder_left", { n: l.stock, unit: unitLabel(l.product.unit) })}
+                          {l.product.orderedAt && (
+                            <span className="font-normal text-muted-foreground"> · {tr("reorder_ordered_on", { date: formatDate(l.product.orderedAt) })}</span>
+                          )}
                         </span>
-                        {l.perDay > 0 && (
-                          <span className="block text-xs text-muted-foreground">
-                            {tr(l.leadLearnt ? "reorder_speed_learnt" : "reorder_speed", { n: fmtRate(l.perDay), unit: unitLabel(l.product.unit), d: l.leadDays })}
-                          </span>
-                        )}
-                        {l.product.orderedAt && (
-                          <span className="block text-xs text-muted-foreground">{tr("reorder_ordered_on", { date: formatDate(l.product.orderedAt) })}</span>
-                        )}
                       </span>
                       <span className="flex shrink-0 items-center gap-1">
                         <button type="button" onClick={() => step(l, -1)} aria-label={tr("less")} className="grid h-9 w-9 place-items-center rounded-full border border-border hover:bg-muted">

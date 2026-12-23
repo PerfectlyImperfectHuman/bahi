@@ -138,7 +138,7 @@ export function BackupPage() {
             <p className="font-semibold text-foreground">
               {tr(fileBackupSupported() ? "last_backup_off" : "last_backup")}: {agoText(settings?.lastExportAt, tr)}
             </p>
-            <p className="mt-0.5 text-muted-foreground">{old ? tr("backup_old") : tr("backup_ok")}</p>
+            {old && settings?.lastExportAt && <p className="mt-0.5 text-muted-foreground">{tr("backup_old")}</p>}
           </div>
         </div>
 
@@ -193,16 +193,13 @@ export function BackupPage() {
 
         <section className="rounded-2xl border border-border bg-card p-4">
           <p className="font-semibold">{tr("import_title")}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{tr("restore_hint")}</p>
-          {fileBackupSupported() && <p className="mt-2 text-sm text-muted-foreground">{tr("file_backup_where", { folder: BACKUP_FOLDER })}</p>}
+          {fileBackupSupported() && <p className="mt-1 text-sm text-muted-foreground">{tr("file_backup_where", { folder: BACKUP_FOLDER })}</p>}
           <Button size="lg" block variant="secondary" className="mt-4" icon={<Upload className="h-5 w-5" />} onClick={pickFile}>
             {tr("restore_backup")}
           </Button>
         </section>
 
         <Spreadsheets />
-
-        <SafetyCopies onPreview={setPreview} />
 
         <section className="rounded-2xl border border-destructive/30 bg-card p-4">
           <p className="font-semibold text-destructive">{tr("danger_title")}</p>
@@ -324,12 +321,9 @@ function DailyFile() {
 
   return (
     <section className="rounded-2xl border border-border bg-card p-4">
-      <div className="flex items-start gap-3">
-        <FolderCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
-        <div className="min-w-0 flex-1">
-          <p className="font-semibold">{tr("file_backup_title")}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{tr("file_backup_body", { folder: BACKUP_FOLDER })}</p>
-        </div>
+      <div className="flex items-center gap-3">
+        <FolderCheck className="h-5 w-5 shrink-0 text-primary" aria-hidden />
+        <p className="min-w-0 flex-1 font-semibold">{tr("file_backup_title")}</p>
         <Switch
           on={on}
           label={tr("file_backup_title")}
@@ -574,7 +568,7 @@ export function BinPage() {
       <div className="mx-auto w-full max-w-2xl space-y-6 px-4 pb-10 pt-4 lg:px-6">
         {entries && entries.length === 0 ? (
           <div className="rounded-2xl border border-border bg-card">
-            <EmptyState icon={<Trash2 className="h-6 w-6" />} title={tr("bin_empty_title")} body={tr("bin_empty_body")} />
+            <EmptyState icon={<Trash2 className="h-6 w-6" />} title={tr("bin_empty_title")} />
           </div>
         ) : (
           <>
@@ -785,7 +779,6 @@ function Spreadsheets() {
   return (
     <section className="rounded-2xl border border-border bg-card p-4">
       <p className="font-semibold">{tr("sheets_title")}</p>
-      <p className="mt-0.5 text-sm text-muted-foreground">{tr("sheets_body")}</p>
       <div className="mt-3 grid gap-2">
         <Button
           variant="secondary"

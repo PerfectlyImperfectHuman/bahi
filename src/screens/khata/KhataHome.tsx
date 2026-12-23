@@ -131,7 +131,7 @@ export default function KhataHome() {
 
   return (
     <>
-      <header className="sticky top-0 z-20 border-b border-border/70 bg-background/95 pt-[var(--sat)] supports-[backdrop-filter]:bg-background/85 supports-[backdrop-filter]:backdrop-blur">
+      <header className="sticky top-0 z-20 bg-background/95 pt-[var(--sat)] supports-[backdrop-filter]:bg-background/85 supports-[backdrop-filter]:backdrop-blur">
         <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-4 lg:px-6">
           <img src="/favicon.svg" alt="" className="w-7 h-7 rounded-lg lg:hidden" />
           <h1 className="ur-title min-w-0 flex-1 truncate text-[1.0625rem] font-semibold">{settings?.shopName || tr("app_name")}</h1>
@@ -195,7 +195,7 @@ export default function KhataHome() {
             <span className="min-w-0 flex-1">
               <span className="block font-medium">{tr("collect_dues")}</span>
               <span className="block truncate text-sm text-muted-foreground">
-                {tr("collect_sub", { n: owingCount, amount: formatCurrency(toCollect) })}
+                {tr(owingCount === 1 ? "collect_sub_one" : "collect_sub", { n: owingCount, amount: formatCurrency(toCollect) })}
                 {promisedToday > 0 && <span className="font-medium text-destructive"> · {tr("collect_promised", { n: promisedToday })}</span>}
               </span>
             </span>
@@ -258,7 +258,6 @@ export default function KhataHome() {
             <EmptyState
               icon={kind === "c" ? <Users className="w-7 h-7" /> : <Truck className="w-7 h-7" />}
               title={tr(kind === "c" ? "empty_customers_title" : "empty_suppliers_title")}
-              body={tr(kind === "c" ? "empty_customers_body" : "empty_suppliers_body")}
               action={
                 <Button size="lg" icon={<Plus className="w-5 h-5" />} onClick={() => setAdding(true)}>
                   {tr(kind === "c" ? "add_first_customer" : "add_first_supplier")}
@@ -279,23 +278,23 @@ export default function KhataHome() {
                   <Avatar name={p.name} />
                   <div className="min-w-0 flex-1">
                     <p dir="auto" className="truncate font-medium rtl:text-right">{p.name}</p>
-                    <p className="flex items-center gap-2 truncate text-sm text-muted-foreground">
+                    <p className="flex min-w-0 items-center gap-1.5 overflow-hidden text-sm text-muted-foreground">
                       {p.promise && p.promise <= today && (
-                        <span className="rounded-full bg-destructive/10 px-2 py-px text-xs font-medium text-destructive">
+                        <span className="shrink-0 rounded-full bg-destructive/10 px-2 py-px text-xs font-medium text-destructive">
                           {p.promise === today ? tr("due_today") : tr("overdue")}
                         </span>
                       )}
                       {kind === "c" && p.age > 30 && !(p.promise && p.promise <= today) && (
-                        <span className={cn("rounded-full px-2 py-px text-xs font-medium", p.age > 60 ? "bg-destructive/10 text-destructive" : "bg-warning/15 text-warning-foreground")}>
-                          {tr("owes_for_days", { n: p.age })}
+                        <span className={cn("shrink-0 rounded-full px-2 py-px text-xs font-medium tabular-nums", p.age > 60 ? "bg-destructive/10 text-destructive" : "bg-warning/15 text-warning")}>
+                          {tr("age_short", { n: p.age })}
                         </span>
                       )}
                       {p.overLimit && (
-                        <span className="rounded-full bg-destructive/10 px-2 py-px text-xs font-medium text-destructive">
+                        <span className="shrink-0 rounded-full bg-destructive/10 px-2 py-px text-xs font-medium text-destructive">
                           {tr("over_limit")}
                         </span>
                       )}
-                      <span className="truncate">{relativeDay(p.lastActivity, tr, lang) || p.phone}</span>
+                      <span className="min-w-0 truncate">{relativeDay(p.lastActivity, tr, lang) || p.phone}</span>
                     </p>
                   </div>
                   <BalanceTag kind={kind} balance={p.balance} />
@@ -354,13 +353,13 @@ export default function KhataHome() {
 
 function BalanceTag({ kind, balance }: { kind: PartyKind; balance: number }) {
   const tr = useTr();
-  const label =
-    balance === 0 ? tr("settled") : kind === "c" ? (balance > 0 ? tr("owes_you") : tr("advance")) : balance > 0 ? tr("you_owe") : tr("advance");
+  // Colour already says who owes whom; words only where colour can't.
+  const label = balance === 0 ? tr("settled") : balance < 0 ? tr("advance") : "";
   const tone = balance === 0 ? "muted" : kind === "c" ? (balance > 0 ? "gave" : "got") : balance > 0 ? "plain" : "got";
   return (
     <div className="shrink-0 text-end">
       {balance !== 0 && <Money value={balance} tone={tone} className="block font-semibold" />}
-      <span className="text-xs text-muted-foreground">{label}</span>
+      {label && <span className="text-xs text-muted-foreground">{label}</span>}
     </div>
   );
 }

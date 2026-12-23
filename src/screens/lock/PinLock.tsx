@@ -369,28 +369,25 @@ export default function PinLock({ expectedPin, onSuccess, staffMode }: { expecte
             {googleEmail && (
               <section className="rounded-2xl border border-primary/40 bg-card p-4">
                 <h2 className="flex items-center gap-2 font-semibold">
-                  <ShieldCheck className="h-5 w-5 text-primary" aria-hidden />
+                  <ShieldCheck className="h-5 w-5 shrink-0 text-primary" aria-hidden />
                   {tr("lock_google_title")}
                 </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {tr("lock_google_body")}{" "}
-                  <bdi dir="ltr" className="break-all font-medium text-foreground">
-                    {googleEmail}
-                  </bdi>
+                <p className="mt-1 break-all text-sm text-muted-foreground">
+                  <bdi dir="ltr">{googleEmail}</bdi>
                 </p>
                 <Button className="mt-3" block loading={checking} onClick={() => void handleGoogleUnlock()}>
-                  {tr("lock_google_btn")}
+                  {tr("lock_open")}
                 </Button>
               </section>
             )}
             {accountPhone && (
               <section className="rounded-2xl border border-border bg-card p-4">
                 <h2 className="flex items-center gap-2 font-semibold">
-                  <KeyRound className="h-5 w-5 text-primary" aria-hidden />
+                  <KeyRound className="h-5 w-5 shrink-0 text-primary" aria-hidden />
                   {tr("lock_acc_title")}
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {tr("lock_acc_body")} <bdi className="num font-medium text-foreground">{accountPhone}</bdi>
+                  <bdi dir="ltr" className="num">{accountPhone}</bdi>
                 </p>
                 <input
                   type="password"
@@ -419,16 +416,13 @@ export default function PinLock({ expectedPin, onSuccess, staffMode }: { expecte
 
             <section className="rounded-2xl border border-border bg-card p-4">
               <h2 className="flex items-center gap-2 font-semibold">
-                <Clock className="h-5 w-5 text-primary" aria-hidden />
+                <Clock className="h-5 w-5 shrink-0 text-primary" aria-hidden />
                 {tr("lock_wait_title")}
               </h2>
               {resetRemaining === null ? (
-                <>
-                  <p className="mt-1 text-sm text-muted-foreground">{tr("lock_wait_body")}</p>
-                  <Button className="mt-3" variant="secondary" block onClick={() => void handleRequestReset()}>
-                    {tr("lock_request")}
-                  </Button>
-                </>
+                <Button className="mt-3" variant="secondary" block onClick={() => void handleRequestReset()}>
+                  {tr("lock_request")}
+                </Button>
               ) : resetRemaining > 0 ? (
                 <p className="mt-1 text-sm text-muted-foreground">{tr("lock_pending", { n: Math.ceil(resetRemaining / 3_600_000) })}</p>
               ) : (

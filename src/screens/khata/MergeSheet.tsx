@@ -62,13 +62,13 @@ export function MergeSheet({ open, onClose, kind, from }: { open: boolean; onClo
 
   return (
     <>
-      <Sheet open={open} onClose={onClose} title={tr("merge_title", { name: from.name })} subtitle={tr("merge_help", { name: from.name })}>
+      <Sheet open={open} onClose={onClose} title={tr("merge_title", { name: from.name })}>
         <div className="relative">
           <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("search")} aria-label={tr("search")} className={cn(inputClass, "ps-9")} />
         </div>
         <ul className="mt-3 divide-y divide-border rounded-2xl border border-border">
-          {list.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted-foreground">{tr("no_entries_match")}</li>}
+          {list.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted-foreground">{tr("no_match", { q })}</li>}
           {list.map((p) => (
             <li key={p.id}>
               <button type="button" onClick={() => setInto({ id: p.id, name: p.name })} className="flex w-full items-center gap-3 px-4 py-2.5 text-start hover:bg-muted/60 active:bg-muted">
@@ -81,7 +81,7 @@ export function MergeSheet({ open, onClose, kind, from }: { open: boolean; onClo
                     </span>
                   )}
                 </span>
-                <Money value={p.balance} tone={p.balance === 0 ? "muted" : "plain"} className="text-sm font-semibold" />
+                <Money value={p.balance} tone={p.balance === 0 ? "muted" : "plain"} className="shrink-0 text-sm font-semibold" />
               </button>
             </li>
           ))}

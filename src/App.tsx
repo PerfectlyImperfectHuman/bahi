@@ -279,38 +279,10 @@ export default function App() {
 
   if (phase === "splash") {
     return (
-      <div className="min-h-screen bg-[#0d9668] flex items-center justify-center">
+      <div className="min-h-screen bg-[linear-gradient(135deg,#14a776,#06684a)] flex items-center justify-center">
         <div className="text-center space-y-3">
-          <svg viewBox="0 0 100 100" className="w-16 h-16 mx-auto">
-            <path
-              d="M11,31 Q11,27 15,28 L47,34 L47,77 L15,71 Q11,70 11,66 Z"
-              fill="white"
-              opacity="0.95"
-            />
-            <path
-              d="M89,31 Q89,27 85,28 L53,34 L53,77 L85,71 Q89,70 89,66 Z"
-              fill="white"
-              opacity="0.95"
-            />
-            <rect
-              x="45"
-              y="32"
-              width="10"
-              height="46"
-              rx="3"
-              fill="rgba(255,255,255,0.2)"
-            />
-            <path
-              d="M61,53 L68,61 L83,43"
-              stroke="white"
-              strokeWidth="4.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-              opacity="0.7"
-            />
-          </svg>
-          <p className="text-white/80 text-sm font-medium">Munshi</p>
+          <img src="/mark.svg" alt="" className="mx-auto h-28 w-28" />
+          <p className="text-base font-semibold tracking-wide text-white/90">Munshi</p>
         </div>
       </div>
     );

@@ -237,7 +237,6 @@ export default function ItemsHome() {
             <EmptyState
               icon={<Package className="h-7 w-7" />}
               title={tr("empty_items_title")}
-              body={tr("empty_items_body")}
               action={
                 <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-center">
                   <Button size="lg" icon={<Plus className="h-5 w-5" />} onClick={() => setAdding({})}>

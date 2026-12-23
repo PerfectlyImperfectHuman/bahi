@@ -100,22 +100,21 @@ export function ProItemFields({
 
   return (
     <div className="space-y-4 rounded-2xl border border-primary/30 bg-accent/30 p-4">
-      <p className="text-xs font-semibold uppercase tracking-wide text-primary">Pro</p>
-
       <div>
         <MoneyInput id="item-wholesale" label={`${tr("wholesale_price")} · ${tr("optional")}`} value={d.wholesale} onChange={(v) => set({ ...d, wholesale: v })} />
-        <p className={cn("mt-1 text-sm", ws > 0 && cost > 0 && ws < cost ? "font-medium text-destructive" : "text-muted-foreground")}>
-          {ws > 0 && cost > 0 && ws < cost
-            ? tr("below_cost", { amount: formatCurrency(cost) })
-            : ws > 0 && price > 0
-              ? tr("wholesale_saves", { amount: formatCurrency(roundMoney(price - ws)) })
-              : tr("wholesale_hint")}
-        </p>
+        {ws > 0 && (cost > 0 || price > 0) && (
+          <p className={cn("mt-1 text-sm", cost > 0 && ws < cost ? "font-medium text-destructive" : "text-muted-foreground")}>
+            {cost > 0 && ws < cost
+              ? tr("below_cost", { amount: formatCurrency(cost) })
+              : price > 0
+                ? tr("wholesale_saves", { amount: formatCurrency(roundMoney(price - ws)) })
+                : null}
+          </p>
+        )}
       </div>
 
       <div>
         <p className="mb-1.5 text-sm font-medium text-muted-foreground">{tr("packs_title")}</p>
-        {d.packs.length === 0 && <p className="mb-2 text-sm text-muted-foreground">{tr("packs_hint", { unit })}</p>}
         <div className="space-y-3">
           {d.packs.map((pk, i) => {
             const q = Number(pk.qty);
@@ -233,7 +232,6 @@ export function ProItemFields({
             dir="ltr"
             className={cn(inputClass, "num")}
           />
-          <p className="mt-1 text-sm text-muted-foreground">{tr("fbr_item_pct_hint")}</p>
         </div>
       )}
 
@@ -248,10 +246,7 @@ export function ProItemFields({
             { value: "serial", label: tr("track_serial") },
           ]}
         />
-        <p className="mt-1 text-sm text-muted-foreground">
-          {d.track === "expiry" ? tr("track_expiry_hint") : d.track === "serial" ? tr("track_serial_hint") : tr("track_none_hint")}
-          {d.track && !editing ? ` ${tr("track_after_save")}` : ""}
-        </p>
+        {d.track && !editing && <p className="mt-1 text-sm text-muted-foreground">{tr("track_after_save")}</p>}
       </div>
 
       <Scanner
@@ -283,10 +278,10 @@ export function BatchesCard({ product }: { product: Product }) {
   return (
     <div className="rounded-2xl border border-border bg-card p-4">
       <div className="flex items-center justify-between gap-2">
-        <p className="flex items-center gap-2 font-medium">
-          <CalendarClock className="h-5 w-5 text-primary" /> {tr("batches_title")}
+        <p className="flex min-w-0 items-center gap-2 font-medium">
+          <CalendarClock className="h-5 w-5 shrink-0 text-primary" /> <span className="truncate">{tr("batches_title")}</span>
         </p>
-        <Button size="sm" icon={<PackagePlus className="h-4 w-4" />} onClick={() => setAdding(true)}>
+        <Button size="sm" className="shrink-0" icon={<PackagePlus className="h-4 w-4" />} onClick={() => setAdding(true)}>
           {tr("batch_new")}
         </Button>
       </div>
@@ -435,7 +430,6 @@ export function BatchSheet({ open, onClose, product }: { open: boolean; onClose:
             dir="ltr"
             className="num h-14 w-full rounded-2xl border-2 border-input bg-background px-4 text-2xl font-bold outline-none focus:border-ring"
           />
-          <p className="mt-1 text-sm text-muted-foreground">{tr("batch_adds_stock")}</p>
         </div>
       </div>
     </Sheet>
@@ -463,10 +457,10 @@ export function SerialsCard({ product }: { product: Product }) {
   return (
     <div className="rounded-2xl border border-border bg-card p-4">
       <div className="flex items-center justify-between gap-2">
-        <p className="flex items-center gap-2 font-medium">
-          <Smartphone className="h-5 w-5 text-primary" /> {tr("imei_in_shop", { n: data?.inShop.length ?? 0 })}
+        <p className="flex min-w-0 items-center gap-2 font-medium">
+          <Smartphone className="h-5 w-5 shrink-0 text-primary" /> <span className="truncate">{tr("imei_in_shop", { n: data?.inShop.length ?? 0 })}</span>
         </p>
-        <Button size="sm" icon={<ScanLine className="h-4 w-4" />} onClick={() => setAdding(true)}>
+        <Button size="sm" className="shrink-0" icon={<ScanLine className="h-4 w-4" />} onClick={() => setAdding(true)}>
           {tr("imei_add")}
         </Button>
       </div>

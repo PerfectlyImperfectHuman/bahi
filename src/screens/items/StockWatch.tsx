@@ -71,16 +71,20 @@ export default function StockWatch() {
                       {g.list.map((r) => (
                         <li key={r.batch.id} className="flex items-center gap-3 px-4 py-3">
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate font-medium">{r.product.name}</span>
+                            <span dir="auto" className="block truncate font-medium">{r.product.name}</span>
                             <span className={cn("block text-sm", r.days < 0 ? "font-medium text-destructive" : r.days <= 30 ? "text-warning" : "text-muted-foreground")}>
                               {r.batch.batchNo ? `${r.batch.batchNo} · ` : ""}
-                              {r.days < 0 ? tr("expired_on", { date: formatDate(r.batch.expiry) }) : tr("expires_in", { n: r.days })}
+                              {r.days < 0
+                                ? tr("expired_on", { date: formatDate(r.batch.expiry) })
+                                : r.days <= 1
+                                  ? tr("expires_on", { date: formatDate(r.batch.expiry) })
+                                  : tr("expires_in", { n: r.days })}
                             </span>
                           </span>
                           <span className="num shrink-0 text-sm font-semibold" dir="ltr">
                             {r.batch.left}
                           </span>
-                          <Button size="sm" variant="secondary" onClick={() => setOff({ id: r.batch.id, left: r.batch.left, label: r.batch.batchNo || r.product.name })}>
+                          <Button size="sm" variant="secondary" className="shrink-0" onClick={() => setOff({ id: r.batch.id, left: r.batch.left, label: r.batch.batchNo || r.product.name })}>
                             {tr("batch_remove")}
                           </Button>
                         </li>

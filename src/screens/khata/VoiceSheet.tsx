@@ -243,7 +243,6 @@ export function VoiceSheet({ open, onClose }: { open: boolean; onClose: () => vo
             <p className="min-h-[1.5rem] text-lg" dir="auto">
               {heard || <span className="text-muted-foreground">{tr("voice_example")}</span>}
             </p>
-            {phase === "idle" && !heard && <p className="max-w-xs text-sm text-muted-foreground">{tr("voice_tips")}</p>}
             {error && <p className="text-sm font-medium text-destructive">{errText[error]}</p>}
             {supported && phase === "idle" && (
               <Segmented

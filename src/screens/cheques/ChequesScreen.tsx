@@ -188,8 +188,10 @@ export default function ChequesScreen() {
           <Bell className={cn("h-5 w-5 shrink-0", remindOn ? "text-primary" : "text-muted-foreground")} />
           <span className="min-w-0 flex-1">
             <span className="block font-medium">{tr("rem_title")}</span>
-            <span className="block text-muted-foreground">
-              {remindOn ? tr(remindDays ? "rem_summary" : "rem_summary_day", { n: remindDays, time: hourLabel(remindHourOf(settings)) }) : tr("off")}
+            <span className="block truncate text-muted-foreground">
+              {remindOn
+                ? tr(remindDays === 1 ? "rem_summary_one" : remindDays ? "rem_summary" : "rem_summary_day", { n: remindDays, time: hourLabel(remindHourOf(settings)) })
+                : tr("off")}
             </span>
           </span>
           <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground rtl:rotate-180" />
@@ -215,17 +217,11 @@ export default function ChequesScreen() {
             <EmptyState
               icon={<Banknote className="h-6 w-6" />}
               title={tr(received ? "chq_empty_r" : "chq_empty_i")}
-              body={tr("chq_empty_body")}
-              action={
-                <Button icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>
-                  {tr("chq_new")}
-                </Button>
-              }
             />
           </div>
         ) : (
           <>
-            <Group title={tr(received ? "chq_due_r" : "chq_due_i")} hint={tr(received ? "chq_due_r_hint" : "chq_due_i_hint")} accent>
+            <Group title={tr(received ? "chq_due_r" : "chq_due_i")} accent>
               {groups.due.map((c) => (
                 <ChequeRow key={c.id} c={c} today={today} onOpen={() => setOpenId(c.id)} />
               ))}
@@ -312,6 +308,8 @@ function useWhen() {
     const date = new Date(c.chequeDate).toLocaleDateString(lang === "ur" ? "ur-PK" : "en-PK", { day: "numeric", month: "short", year: "numeric" });
     if (c.status !== "pending") return { date, rel: "" };
     if (d === 0) return { date, rel: tr("today") };
+    if (d === 1) return { date, rel: tr("tomorrow") };
+    if (d === -1) return { date, rel: tr("chq_day_past_one") };
     return { date, rel: d > 0 ? tr("in_days", { n: d }) : tr("chq_days_past", { n: -d }) };
   };
 }
@@ -456,16 +454,12 @@ function ChequeSheet({ cheque, onClose, onEdit }: { cheque: Cheque | null; onClo
           {linked && (
             <Link
               to={`/khata/${c.partyType === "customer" ? "c" : "s"}/${c.partyId}`}
-              className="flex items-center justify-between rounded-2xl border border-border px-4 py-3 text-sm font-medium hover:bg-muted/50"
+              className="flex items-center justify-between gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-medium hover:bg-muted/50"
             >
-              {tr("chq_open_khata", { name: c.partyName })}
-              <ChevronRight className="h-4 w-4 text-muted-foreground rtl:rotate-180" />
+              <span className="min-w-0 truncate">{tr("chq_open_khata", { name: c.partyName })}</span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground rtl:rotate-180" />
             </Link>
           )}
-          {c.status === "cleared" && (
-            <p className="text-sm text-muted-foreground">{tr(c.clearedTransactionId ? "chq_cleared_posted" : "chq_cleared_unlinked")}</p>
-          )}
-          {c.status === "bounced" && linked && received && <p className="text-sm text-muted-foreground">{tr("chq_bounced_hint")}</p>}
 
           <div className="space-y-2">{actions}</div>
 
@@ -538,7 +532,6 @@ function ChequeSheet({ cheque, onClose, onEdit }: { cheque: Cheque | null; onClo
           {toCustomer && (
             <>
               <AmountField id="chq-fee" label={`${tr("chq_fee")} · ${tr("optional")}`} value={charge} onChange={setCharge} size="md" />
-              <p className="-mt-2 text-sm text-muted-foreground">{tr("chq_fee_hint", { name: c.partyName })}</p>
             </>
           )}
           {(c.bounces ?? 0) > 0 && <p className="text-sm font-medium text-destructive">{tr("chq_bounced_before", { n: c.bounces ?? 0 })}</p>}
@@ -568,7 +561,6 @@ function ChequeSheet({ cheque, onClose, onEdit }: { cheque: Cheque | null; onClo
         }
       >
         <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">{tr("chq_again_body")}</p>
           <Chips
             value={[today, addDaysLocal(today, 3), addDaysLocal(today, 7)].includes(againDate) ? againDate : ""}
             onChange={setAgainDate}
@@ -849,9 +841,7 @@ function NewChequeSheet({
               ))}
             </ul>
           )}
-          <p className={cn("mt-1.5 text-sm", tried && errors.name ? "text-destructive" : "text-muted-foreground")}>
-            {tried && errors.name ? errors.name : party ? tr(received ? "chq_linked_r" : "chq_linked_i") : tr("chq_pick_hint")}
-          </p>
+          {tried && errors.name && <p className="mt-1.5 text-sm text-destructive">{errors.name}</p>}
           {bouncedBefore > 0 && <p className="mt-1 text-sm font-medium text-destructive">{tr("chq_party_bounced", { n: bouncedBefore })}</p>}
         </div>
 
@@ -945,7 +935,7 @@ function ReminderSheet({ open, onClose }: { open: boolean; onClose: () => void }
               <Chips
                 value={String(days)}
                 onChange={(v) => set({ chequeRemindDays: Number(v) })}
-                options={[0, 1, 2, 3, 7].map((n) => ({ value: String(n), label: n ? tr("rem_days_n", { n }) : tr("rem_same_day") }))}
+                options={[0, 1, 2, 3, 7].map((n) => ({ value: String(n), label: n === 1 ? tr("rem_days_one") : n ? tr("rem_days_n", { n }) : tr("rem_same_day") }))}
               />
             </div>
             <div>
@@ -958,7 +948,7 @@ function ReminderSheet({ open, onClose }: { open: boolean; onClose: () => void }
             </div>
           </>
         )}
-        <p className="text-sm text-muted-foreground">{tr(native ? "rem_how_app" : "rem_how_web")}</p>
+        {!native && <p className="text-sm text-muted-foreground">{tr("rem_how_web")}</p>}
       </div>
     </Sheet>
   );

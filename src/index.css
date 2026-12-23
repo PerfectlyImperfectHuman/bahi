@@ -11,7 +11,7 @@
        WebView's env() is unreliable. */
     --sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
     --sab: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
-    --background: 210 20% 97%;
+    --background: 220 17% 96%;
     --foreground: 222 28% 11%;
     --card: 0 0% 100%;
     --card-foreground: 222 25% 10%;
@@ -19,10 +19,10 @@
     --popover-foreground: 222 25% 10%;
     --primary: 160 84% 30%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 214 16% 93%;
+    --secondary: 220 14% 92.5%;
     --secondary-foreground: 222 25% 25%;
-    --muted: 214 18% 95%;
-    --muted-foreground: 218 11% 40%;
+    --muted: 220 15% 94%;
+    --muted-foreground: 220 9% 38%;
     --accent: 158 45% 93%;
     --accent-foreground: 160 84% 22%;
     --destructive: 0 70% 45%;
@@ -33,10 +33,12 @@
     --warning-foreground: 0 0% 100%;
     --info: 212 80% 42%;
     --info-foreground: 0 0% 100%;
-    --border: 214 16% 88%;
-    --input: 214 16% 84%;
+    --border: 220 13% 90%;
+    --input: 220 13% 85%;
     --ring: 160 84% 30%;
-    --radius: 0.75rem;
+    --radius: 0.875rem;
+    /* Raised surfaces in the light theme: a soft, offset shadow instead of an outline. */
+    --lift: 0 1px 2px rgb(16 24 40 / 0.04), 0 2px 8px -2px rgb(16 24 40 / 0.06);
     --sidebar: 222 25% 12%;
     --sidebar-foreground: 210 15% 90%;
     --sidebar-accent: 222 25% 18%;
@@ -49,6 +51,7 @@
   }
 
   .dark {
+    --lift: none;
     --background: 222 25% 6%;
     --foreground: 210 15% 93%;
     --card: 222 25% 9%;
@@ -97,6 +100,17 @@
   input, textarea {
     caret-color: hsl(var(--primary));
   }
+  /* Cards and grouped lists: in the light theme they sit on the grey page with
+     a soft shadow, no outline. In the dark theme the outline stays (shadows
+     don't read on black). */
+  :root:not(.dark) .bg-card.border:is(.rounded-2xl, .rounded-xl, .rounded-3xl) {
+    border-color: transparent;
+    box-shadow: var(--lift);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
   :focus-visible {
     outline: 2px solid hsl(var(--ring));
     outline-offset: 2px;
@@ -113,6 +127,11 @@
   }
   /* Titles cut to one line clip Nastaliq's tall letters unless the line is tall enough. */
   html.lang-ur .ur-title {
+    line-height: 2;
+  }
+
+  /* One-line Urdu text with a tight line clips Nastaliq's tails (ی, ے): give it room. */
+  html.lang-ur .truncate:is(.leading-tight, .leading-none, .leading-snug) {
     line-height: 2;
   }
 

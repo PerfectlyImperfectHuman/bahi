@@ -3,7 +3,6 @@ import { Navigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { toast } from "sonner";
 import { CheckCircle2, CircleAlert, Clock, Send, ShieldCheck } from "lucide-react";
-import { Capacitor } from "@capacitor/core";
 import type { FbrConfig } from "@/types";
 import { db, updateSettings } from "@/lib/db";
 import { useTr } from "@/lib/tr";
@@ -42,7 +41,6 @@ export function FbrPage() {
   const problems = fbrProblems(cfg);
   const dirty = loaded && JSON.stringify({ ...DEFAULT_FBR, ...(settings?.fbr ?? {}) }) !== JSON.stringify(cfg);
   const set = <K extends keyof FbrConfig>(k: K, v: FbrConfig[K]) => setCfg((c) => ({ ...c, [k]: v }));
-  const web = !Capacitor.isNativePlatform();
   const pending = (queue ?? []).filter((q) => q.status === "pending");
   const failed = (queue ?? []).filter((q) => q.status === "failed");
   const done = (queue ?? []).filter((q) => q.status === "done");
@@ -114,7 +112,6 @@ export function FbrPage() {
           <Row
             icon={<ShieldCheck className="h-5 w-5 text-muted-foreground" />}
             title={tr("fbr_enable")}
-            subtitle={tr("fbr_enable_sub")}
             right={
               <Switch
                 on={cfg.enabled}
@@ -152,7 +149,6 @@ export function FbrPage() {
                 { value: "local", label: tr("fbr_via_local") },
               ]}
             />
-            <p className="text-sm text-muted-foreground">{tr(cfg.via === "cloud" ? "fbr_via_cloud_sub" : "fbr_via_local_sub")}</p>
           </div>
           <Field
             label={tr("fbr_pos_id")}
@@ -171,7 +167,6 @@ export function FbrPage() {
               type="password"
               autoComplete="off"
               dir="ltr"
-              hint={tr("fbr_token_hint")}
             />
           )}
           <Field
@@ -182,7 +177,6 @@ export function FbrPage() {
             inputMode="decimal"
             dir="ltr"
             className="num"
-            hint={tr("fbr_pct_hint")}
             error={problems.includes("pct") ? tr("fbr_pct_bad") : undefined}
           />
           <Field
@@ -193,7 +187,7 @@ export function FbrPage() {
             inputMode="decimal"
             dir="ltr"
             className="num"
-            hint={tr(Number(settings?.taxRate) > 0 ? "fbr_incl_off" : "fbr_incl_hint")}
+            hint={Number(settings?.taxRate) > 0 ? tr("fbr_incl_off") : undefined}
           />
           <div className="grid grid-cols-2 gap-2">
             <Button variant="secondary" disabled={problems.length > 0} loading={busy === "test"} onClick={() => void test()} icon={<Send className="h-4 w-4" />}>
@@ -208,7 +202,6 @@ export function FbrPage() {
               {answer.text}
             </p>
           )}
-          {web && cfg.via === "cloud" && <p className="rounded-xl bg-warning/10 p-3 text-sm text-warning">{tr("fbr_web_note")}</p>}
         </section>
 
         <section className="space-y-2">

@@ -56,13 +56,11 @@ export function StaffPage() {
       <div className="mx-auto w-full max-w-md space-y-6 px-4 pb-28 pt-4 lg:pb-10">
         <p className="text-sm text-muted-foreground">{tr("staff_page_body")}</p>
 
-        {!lockOn && (
-          <div className="rounded-2xl border border-warning/40 bg-warning/10 p-4 text-sm">
-            <p className="font-medium">{tr("staff_need_lock")}</p>
-            <Link to="/more/lock" className="mt-2 inline-block font-semibold text-primary hover:underline">
-              {tr("staff_set_lock")}
-            </Link>
-          </div>
+        {!lockOn && list.length > 0 && (
+          <Link to="/more/lock" className="flex items-center justify-between gap-3 rounded-2xl bg-warning/10 px-4 py-3 text-sm">
+            <span className="min-w-0">{tr("staff_need_lock")}</span>
+            <span className="shrink-0 font-semibold text-primary">{tr("staff_set_lock")}</span>
+          </Link>
         )}
 
         <Group>
@@ -124,7 +122,6 @@ export function StaffPage() {
               </tbody>
             </table>
           </div>
-          <p className="mt-2 px-1 text-xs text-muted-foreground">{tr("staff_honest")}</p>
         </section>
       </div>
       {edit && <StaffForm key={edit === "new" ? "new" : edit.id} cur={edit === "new" ? null : edit} onClose={() => setEdit(null)} />}

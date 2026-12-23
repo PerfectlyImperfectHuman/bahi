@@ -261,11 +261,23 @@ export default function ReportsScreen() {
       />
       <Page className="space-y-4 pb-24 lg:pb-8">
         <div className="space-y-2">
-          <Chips
-            value={period}
-            onChange={(p) => (p === "custom" ? setPicking(true) : set({ p, from: null, to: null }))}
-            options={PERIODS.map((p) => ({ value: p, label: p === "custom" && period === "custom" ? rangeText : tr(PERIOD_KEY[p]) }))}
-          />
+          {/* Edge to edge, with room after the last chip, so the row never looks cut mid-word. */}
+          <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 after:w-2 after:shrink-0 lg:-mx-6 lg:px-6">
+            {PERIODS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                aria-pressed={p === period}
+                onClick={() => (p === "custom" ? setPicking(true) : set({ p, from: null, to: null }))}
+                className={cn(
+                  "h-10 shrink-0 whitespace-nowrap rounded-full border px-4 text-sm font-medium transition-colors",
+                  p === period ? "border-foreground bg-foreground text-background" : "border-border bg-card text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {p === "custom" && period === "custom" ? rangeText : tr(PERIOD_KEY[p])}
+              </button>
+            ))}
+          </div>
           {d && period !== "custom" && <p className="px-1 text-sm text-muted-foreground">{rangeText}</p>}
           {branchOn && branches && (
             <Chips
@@ -305,7 +317,7 @@ export default function ReportsScreen() {
           <ReportSkeleton />
         ) : nothing && d.outstanding === 0 && (tab === "summary" || tab === "sales" || tab === "expenses") ? (
           <div className="rounded-2xl border border-dashed border-border">
-            <EmptyState icon={<ChartColumn className="h-6 w-6" />} title={tr("rp_empty_title")} body={tr("rp_empty_body")} />
+            <EmptyState icon={<ChartColumn className="h-6 w-6" />} title={tr("rp_empty_title")} />
           </div>
         ) : (
           <div role="tabpanel" aria-label={tr(TAB_KEY[tab])} className="space-y-4">
@@ -329,11 +341,11 @@ export default function ReportsScreen() {
         }}
       />
 
-      <Sheet open={downloading} onClose={() => setDownloading(false)} title={tr("rp_download")} subtitle={`${rangeText} · ${tr("rp_dl_sub")}`} focusField={false}>
+      <Sheet open={downloading} onClose={() => setDownloading(false)} title={tr("rp_download")} subtitle={rangeText} focusField={false}>
         <div className="-mx-5 divide-y divide-border">
-          <Row icon={<DlIcon><ReceiptText className="h-5 w-5" /></DlIcon>} title={tr("rp_dl_sales")} subtitle={tr("rp_dl_sales_sub")} onClick={() => download("sales")} />
-          <Row icon={<DlIcon><Package className="h-5 w-5" /></DlIcon>} title={tr("rp_dl_items")} subtitle={tr("rp_dl_items_sub")} onClick={() => download("items")} />
-          <Row icon={<DlIcon><Wallet className="h-5 w-5" /></DlIcon>} title={tr("expenses")} subtitle={tr("rp_dl_exp_sub")} onClick={() => download("expenses")} />
+          <Row icon={<DlIcon><ReceiptText className="h-5 w-5" /></DlIcon>} title={tr("rp_dl_sales")} onClick={() => download("sales")} />
+          <Row icon={<DlIcon><Package className="h-5 w-5" /></DlIcon>} title={tr("rp_dl_items")} onClick={() => download("items")} />
+          <Row icon={<DlIcon><Wallet className="h-5 w-5" /></DlIcon>} title={tr("expenses")} onClick={() => download("expenses")} />
         </div>
       </Sheet>
 

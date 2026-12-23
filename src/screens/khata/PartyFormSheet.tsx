@@ -257,7 +257,6 @@ export function PartyFormSheet({
                 );
               })}
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">{tr("opening_since_hint")}</p>
           </div>
         )}
 
@@ -279,16 +278,12 @@ export function PartyFormSheet({
                 dir="ltr"
                 value={limit}
                 onChange={(e) => setLimit(digitsOnly(e.target.value))}
-                hint={tr("limit_hint")}
                 placeholder="0"
               />
             )}
             {kind === "c" && pro && (
               <div className="flex items-center gap-3 rounded-xl border border-border px-4 py-3">
-                <span className="min-w-0 flex-1">
-                  <span className="block font-medium">{tr("wholesale_buyer")}</span>
-                  <span className="block text-sm text-muted-foreground">{tr("wholesale_buyer_hint")}</span>
-                </span>
+                <span className="min-w-0 flex-1 font-medium">{tr("wholesale_buyer")}</span>
                 <Switch on={wholesale} onChange={() => setWholesale((v) => !v)} label={tr("wholesale_buyer")} />
               </div>
             )}

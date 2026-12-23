@@ -98,7 +98,7 @@ export function KistSection({
                 </div>
                 {next ? (
                   <div className="mt-3 flex items-center justify-between gap-3">
-                    <p className={cn("text-sm", late ? "font-medium text-destructive" : "text-muted-foreground")}>
+                    <p className={cn("min-w-0 text-sm", late ? "font-medium text-destructive" : "text-muted-foreground")}>
                       {tr(late ? "kist_late" : "kist_next", { n: next.installmentNumber, date: dayHeader(nextYmd, tr, lang) })}
                       <span className="num ms-1 font-semibold text-foreground" dir="ltr">
                         {formatCurrency(next.amount)}

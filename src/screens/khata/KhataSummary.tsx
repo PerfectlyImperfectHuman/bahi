@@ -9,7 +9,7 @@ import { relativeDay } from "../shared";
 
 const KEY = "bahi:khataSummaryOpen";
 
-/** Totals for the whole khata and this month, how old the dues are, and the last payment. Folds away. */
+/** Totals for the whole khata, how old the dues are, and the last payment. Folds away. */
 export function KhataSummary({ kind, stats, today }: { kind: "c" | "s"; stats: KhataStats; today: string }) {
   const tr = useTr();
   const { lang } = useLanguage();
@@ -41,8 +41,8 @@ export function KhataSummary({ kind, stats, today }: { kind: "c" | "s"; stats: K
       {open && (
         <div className="border-t border-border px-4 pb-4 pt-3 text-sm">
           <div className="grid grid-cols-2 gap-3">
-            <Total label={tr(isC ? "total_given" : "total_took")} all={stats.plus} month={stats.monthPlus} tone={isC ? "gave" : "plain"} sign="+" />
-            <Total label={tr(isC ? "total_received" : "total_paid_s")} all={stats.minus} month={stats.monthMinus} tone="got" sign="−" />
+            <Total label={tr(isC ? "total_given" : "total_took")} all={stats.plus} tone={isC ? "gave" : "plain"} />
+            <Total label={tr(isC ? "total_received" : "total_paid_s")} all={stats.minus} tone="got" />
           </div>
           <ul className="mt-3 space-y-1.5 text-muted-foreground">
             {stats.owedSince && stats.balance > 0 && (
@@ -64,19 +64,11 @@ export function KhataSummary({ kind, stats, today }: { kind: "c" | "s"; stats: K
   );
 }
 
-function Total({ label, all, month, tone, sign }: { label: string; all: number; month: number; tone: "gave" | "got" | "plain"; sign: string }) {
-  const tr = useTr();
+function Total({ label, all, tone }: { label: string; all: number; tone: "gave" | "got" | "plain" }) {
   return (
-    <div className="rounded-xl bg-muted/60 px-3 py-2.5">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <Money value={all} tone={tone} className="block text-base font-semibold" />
-      <p className="mt-0.5 text-xs text-muted-foreground">
-        {tr("this_month")}:{" "}
-        <bdi className="num whitespace-nowrap" dir="ltr">
-          {month ? sign : ""}
-          {formatCurrency(month)}
-        </bdi>
-      </p>
+    <div className="min-w-0 rounded-xl bg-muted/60 px-3 py-2.5">
+      <p className="truncate text-xs text-muted-foreground">{label}</p>
+      <Money value={all} tone={tone} className="block truncate text-base font-semibold" />
     </div>
   );
 }

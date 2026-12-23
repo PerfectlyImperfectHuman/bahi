@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { ArrowLeft, Check, ChevronDown, CloudUpload, FileUp, Fingerprint, Phone, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, CloudUpload, FileUp, Fingerprint, Phone } from "lucide-react";
 import { toast } from "sonner";
 import type { User } from "firebase/auth";
 import { useMode } from "@/contexts/ModeContext";
@@ -43,7 +43,7 @@ const googleCancelled = (err: unknown) =>
  *     of the app to show);
  *  2. keep the khata safe online: Continue with Google (phone number + PIN
  *     for shops without Google);
- *  3. lock Bahi with the fingerprint / screen lock already on the phone (only
+ *  3. lock Munshi with the fingerprint / screen lock already on the phone (only
  *     offered when the phone has one).
  * "Get my khata back" signs in first and takes the shop's name and kind from
  * the account, so nothing is typed twice.
@@ -159,7 +159,7 @@ export default function FirstRun({ onComplete }: { onComplete: () => void }) {
     setBusy(true);
     try {
       const s = await initSettings();
-      const r = await turnOnDeviceUnlock({ title: tr("lock_device_row"), subtitle: tr("unlock_prompt_sub"), shop: s.shopName || "Bahi" });
+      const r = await turnOnDeviceUnlock({ title: tr("lock_device_row"), subtitle: tr("unlock_prompt_sub"), shop: s.shopName || "Munshi" });
       if (r === "ok") {
         toast.success(tr("lock_device_on"));
         finish();
@@ -190,7 +190,7 @@ export default function FirstRun({ onComplete }: { onComplete: () => void }) {
       {tr("back")}
     </button>
   );
-  const quiet = "flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-3 text-sm font-medium text-muted-foreground hover:bg-muted/60 hover:text-foreground disabled:opacity-50";
+  const quiet = "flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-3 text-center text-sm font-medium text-muted-foreground hover:bg-muted/60 hover:text-foreground disabled:opacity-50";
   const bigIcon = (icon: React.ReactNode) => <span className="grid h-16 w-16 place-items-center rounded-2xl bg-primary/10 text-primary">{icon}</span>;
 
   return (
@@ -200,10 +200,7 @@ export default function FirstRun({ onComplete }: { onComplete: () => void }) {
           <>
             <div className="flex items-center gap-3">
               <img src="/favicon.svg" alt="" className="h-11 w-11 rounded-xl" />
-              <div className="min-w-0 flex-1">
-                <p className="text-xl font-bold leading-tight">{tr("app_name")}</p>
-                <p className="truncate text-sm text-muted-foreground">{tr("app_tagline")}</p>
-              </div>
+              <p className="min-w-0 flex-1 truncate text-xl font-bold leading-tight">{tr("app_name")}</p>
             </div>
             <div className="mt-5">
               <Segmented
@@ -220,7 +217,6 @@ export default function FirstRun({ onComplete }: { onComplete: () => void }) {
             <div className="mt-4">
               <Field
                 label={tr("shop_name")}
-                hint={tr("fr_shop_hint")}
                 value={shop}
                 onChange={(e) => setShop(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && !busy && void next()}
@@ -232,7 +228,7 @@ export default function FirstRun({ onComplete }: { onComplete: () => void }) {
 
             <section className="mt-6">
               <p className="mb-2 text-sm font-medium">
-                {tr("fr_kind")} <span className="font-normal text-muted-foreground">· {tr("optional")}</span>
+                {tr("fr_kind")} <span className="font-normal text-muted-foreground">({tr("optional")})</span>
               </p>
               <div className="flex flex-wrap gap-2">
                 {KINDS.map((k) => (
@@ -245,7 +241,7 @@ export default function FirstRun({ onComplete }: { onComplete: () => void }) {
                       setLevel(k.level);
                     }}
                     className={cn(
-                      "h-10 rounded-full border px-4 text-sm font-medium transition-colors",
+                      "h-10 max-w-full truncate rounded-full border px-4 text-sm font-medium transition-colors",
                       kind === k.key ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:bg-muted/60",
                     )}
                   >
@@ -259,8 +255,8 @@ export default function FirstRun({ onComplete }: { onComplete: () => void }) {
                 onClick={() => setShowLevels((v) => !v)}
                 className="mt-3 flex min-h-11 w-full items-center gap-2 rounded-xl px-1 text-start text-sm text-muted-foreground hover:text-foreground"
               >
-                <span className="flex-1">
-                  {tr("fr_mode_line", { mode: MODE_INFO[level].label[L] })} <span className="font-medium text-primary">{tr("change")}</span>
+                <span className="min-w-0 flex-1">
+                  {tr("fr_mode_line", { mode: MODE_INFO[level].label[L] })} · <span className="font-medium text-primary">{tr("change")}</span>
                 </span>
                 <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", showLevels && "rotate-180")} aria-hidden />
               </button>
@@ -293,16 +289,6 @@ export default function FirstRun({ onComplete }: { onComplete: () => void }) {
                         <span className="min-w-0 flex-1">
                           <span className="block font-semibold">{info.label[L]}</span>
                           <span className="block text-sm text-muted-foreground">{info.who[L]}</span>
-                          {on && (
-                            <span className="mt-2 block space-y-1">
-                              {info.adds.map((a) => (
-                                <span key={a[0]} className="flex items-start gap-2 text-sm">
-                                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
-                                  {a[L]}
-                                </span>
-                              ))}
-                            </span>
-                          )}
                         </span>
                       </button>
                     );
@@ -322,7 +308,6 @@ export default function FirstRun({ onComplete }: { onComplete: () => void }) {
                   {tr("fr_back_title")}
                 </button>
               )}
-              <p className="mt-1 text-center text-xs text-muted-foreground">{tr("fr_footer")}</p>
             </div>
           </>
         )}
@@ -337,18 +322,14 @@ export default function FirstRun({ onComplete }: { onComplete: () => void }) {
             </div>
             <div className="mt-auto space-y-3 pt-10">
               <GoogleButton label={tr("google_continue")} loading={busy} onClick={() => void google(savedOnline)} />
-              <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                <ShieldCheck className="h-4 w-4 shrink-0 text-success" />
-                {tr("google_no_remember")}
-              </p>
               <button type="button" disabled={busy} className={quiet} onClick={() => setPhoneSheet(true)}>
-                <Phone className="h-4 w-4" />
+                <Phone className="h-4 w-4 shrink-0" />
                 {tr("acc_use_phone")}
               </button>
               <Button variant="ghost" size="lg" block disabled={busy} onClick={afterSafe}>
                 {tr("later")}
               </Button>
-              <a className="mx-auto flex min-h-11 w-fit items-center text-sm text-muted-foreground underline" href={`${shareBaseUrl()}/privacy`} target="_blank" rel="noreferrer">
+              <a className="mx-auto flex min-h-11 w-fit items-center text-xs text-muted-foreground underline" href={`${shareBaseUrl()}/privacy`} target="_blank" rel="noreferrer">
                 {tr("privacy_policy")}
               </a>
             </div>
@@ -384,11 +365,11 @@ export default function FirstRun({ onComplete }: { onComplete: () => void }) {
             <div className="mt-auto space-y-3 pt-10">
               <GoogleButton label={tr("google_continue")} loading={busy} onClick={() => void google(restored)} />
               <button type="button" disabled={busy} className={quiet} onClick={() => setPhoneSheet(true)}>
-                <Phone className="h-4 w-4" />
+                <Phone className="h-4 w-4 shrink-0" />
                 {tr("fr_restore_phone")}
               </button>
               <button type="button" disabled={busy} className={quiet} onClick={() => void fromFile()}>
-                <FileUp className="h-4 w-4" />
+                <FileUp className="h-4 w-4 shrink-0" />
                 {tr("fr_back_file")}
               </button>
             </div>
