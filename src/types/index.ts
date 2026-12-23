@@ -200,6 +200,38 @@ export interface Branch {
   updatedAt?: string;
 }
 
+/** One person in a committee (BC). */
+export interface CommitteeMember {
+  id: string;
+  name: string;
+  phone?: string;
+}
+
+/**
+ * A committee (BC): every member pays `amount` each month and one member, in
+ * `members` order, gets the whole pot that month. Month 0 is `startMonth`.
+ */
+export interface Committee {
+  id: string;
+  name: string;
+  /** Each member pays this every month. */
+  amount: number;
+  /** "YYYY-MM": the month of the first turn. */
+  startMonth: string;
+  /** In turn order. */
+  members: CommitteeMember[];
+  /** Month index ("0", "1", …) → ids of members who have paid that month. */
+  paid: Record<string, string[]>;
+  /** "monthIndex:memberId" → the day it was paid (YYYY-MM-DD). */
+  paidAt?: Record<string, string>;
+  /** Month index → when the pot was handed over. */
+  given: Record<string, string>;
+  notes?: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 /** Pro: a person who works in the shop, with a role and their own PIN. */
 export interface Staff {
   id: string;
@@ -412,7 +444,7 @@ export interface DailySummary {
 /** A deleted item kept in the Recycle Bin so it can be restored. */
 export interface TrashEntry {
   id: string;
-  kind: "customer" | "supplier" | "product" | "transaction" | "expense" | "cheque" | "kist" | "cash" | "batch" | "serial" | "staff" | "branch";
+  kind: "customer" | "supplier" | "product" | "transaction" | "expense" | "cheque" | "kist" | "cash" | "batch" | "serial" | "staff" | "branch" | "committee";
   label: string;
   deletedAt: string;
   /** Every record removed by the delete, so restore puts all of them back. */

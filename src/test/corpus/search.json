@@ -1,0 +1,1286 @@
+{
+ "items": [
+  "Tapal Danedar 95g",
+  "Tapal Danedar 190g",
+  "Tapal Family Mixture 430g",
+  "Lipton Yellow Label 95g",
+  "Lipton Yellow Label 190g",
+  "Vital Tea 190g",
+  "Dalda Ghee 1kg",
+  "Dalda Cooking Oil 1L",
+  "Habib Cooking Oil 5L",
+  "Sufi Ghee 1kg",
+  "Surf Excel 500g",
+  "Surf Excel 1kg",
+  "Ariel 500g",
+  "Bonus Washing Powder",
+  "Lifebuoy Soap",
+  "Lux Soap",
+  "Lux Shampoo",
+  "Safeguard Soap",
+  "Dettol Soap",
+  "Head & Shoulders 185ml",
+  "Sunsilk Shampoo 180ml",
+  "Colgate Toothpaste 100g",
+  "Shan Biryani Masala",
+  "Shan Nihari Masala",
+  "National Karahi Masala",
+  "National Salt 800g",
+  "National Ketchup 800g",
+  "Mitchell's Ketchup 450g",
+  "Cheeni (Sugar) 1kg",
+  "آٹا 10 کلو",
+  "آٹا 20 کلو",
+  "دودھ",
+  "انڈے",
+  "چاول باسمتی",
+  "دال چنا",
+  "دال مسور",
+  "بیسن",
+  "ڈبل روٹی",
+  "دہی",
+  "Olpers 1L",
+  "Haleeb 1L",
+  "Nestle Everyday 220g",
+  "Coca Cola 1.5L",
+  "Coca Cola 500ml",
+  "Pepsi 1.5L",
+  "Pepsi 345ml",
+  "7Up 1.5L",
+  "Sprite 500ml",
+  "Nestle Pure Life 1.5L",
+  "Rooh Afza 800ml",
+  "Sooper Biscuit",
+  "Prince Biscuit",
+  "Rio Biscuit",
+  "Lays Masala",
+  "Lays Salted",
+  "Kurkure",
+  "Slanty",
+  "Knorr Noodles",
+  "Maggi Noodles",
+  "Cerelac Wheat 175g",
+  "Pampers Size 4",
+  "Always Pads",
+  "Gold Leaf",
+  "ماچس",
+  "موم بتی",
+  "پیاز",
+  "Panadol 500mg",
+  "Panadol Extra",
+  "Brufen 400",
+  "Disprin",
+  "Flagyl 400",
+  "Augmentin 625",
+  "Arinac",
+  "ORS Sachet",
+  "Vicks VapoRub",
+  "Dettol 250ml",
+  "Calpol Syrup",
+  "Ponstan Forte",
+  "Risek 20mg",
+  "Gaviscon Syrup"
+ ],
+ "queries": [
+  {
+   "q": "tapal 95",
+   "expect": "Tapal Danedar 95g"
+  },
+  {
+   "q": "danedar 95",
+   "expect": "Tapal Danedar 95g"
+  },
+  {
+   "q": "tapal danedar 95g",
+   "expect": "Tapal Danedar 95g"
+  },
+  {
+   "q": "tapal 190",
+   "expect": "Tapal Danedar 190g"
+  },
+  {
+   "q": "danedar 190",
+   "expect": "Tapal Danedar 190g"
+  },
+  {
+   "q": "tapal danedar 190",
+   "expect": "Tapal Danedar 190g"
+  },
+  {
+   "q": "ٹپال 190",
+   "expect": "Tapal Danedar 190g"
+  },
+  {
+   "q": "tapal family",
+   "expect": "Tapal Family Mixture 430g"
+  },
+  {
+   "q": "family mixture",
+   "expect": "Tapal Family Mixture 430g"
+  },
+  {
+   "q": "tapal mixture",
+   "expect": "Tapal Family Mixture 430g"
+  },
+  {
+   "q": "lipton 95",
+   "expect": "Lipton Yellow Label 95g"
+  },
+  {
+   "q": "lipton yelo 95",
+   "expect": "Lipton Yellow Label 95g"
+  },
+  {
+   "q": "yellow label 95",
+   "expect": "Lipton Yellow Label 95g"
+  },
+  {
+   "q": "لپٹن 95",
+   "expect": "Lipton Yellow Label 95g"
+  },
+  {
+   "q": "lipton 190",
+   "expect": "Lipton Yellow Label 190g"
+  },
+  {
+   "q": "lipton yelo 190",
+   "expect": "Lipton Yellow Label 190g"
+  },
+  {
+   "q": "yellow label 190g",
+   "expect": "Lipton Yellow Label 190g"
+  },
+  {
+   "q": "لپٹن 190",
+   "expect": "Lipton Yellow Label 190g"
+  },
+  {
+   "q": "vital",
+   "expect": "Vital Tea 190g"
+  },
+  {
+   "q": "vital tea",
+   "expect": "Vital Tea 190g"
+  },
+  {
+   "q": "vital chai",
+   "expect": "Vital Tea 190g"
+  },
+  {
+   "q": "dalda ghee",
+   "expect": "Dalda Ghee 1kg"
+  },
+  {
+   "q": "dalda gee",
+   "expect": "Dalda Ghee 1kg"
+  },
+  {
+   "q": "ڈالڈا گھی",
+   "expect": "Dalda Ghee 1kg"
+  },
+  {
+   "q": "dalda banaspati",
+   "expect": "Dalda Ghee 1kg"
+  },
+  {
+   "q": "dalda oil",
+   "expect": "Dalda Cooking Oil 1L"
+  },
+  {
+   "q": "dalda cooking oil",
+   "expect": "Dalda Cooking Oil 1L"
+  },
+  {
+   "q": "ڈالڈا آئل",
+   "expect": "Dalda Cooking Oil 1L"
+  },
+  {
+   "q": "dalda oil 1 litre",
+   "expect": "Dalda Cooking Oil 1L"
+  },
+  {
+   "q": "habib oil",
+   "expect": "Habib Cooking Oil 5L"
+  },
+  {
+   "q": "habib",
+   "expect": "Habib Cooking Oil 5L"
+  },
+  {
+   "q": "حبیب آئل",
+   "expect": "Habib Cooking Oil 5L"
+  },
+  {
+   "q": "habib 5 litre",
+   "expect": "Habib Cooking Oil 5L"
+  },
+  {
+   "q": "sufi ghee",
+   "expect": "Sufi Ghee 1kg"
+  },
+  {
+   "q": "sufi",
+   "expect": "Sufi Ghee 1kg"
+  },
+  {
+   "q": "صوفی گھی",
+   "expect": "Sufi Ghee 1kg"
+  },
+  {
+   "q": "soofi ghee",
+   "expect": "Sufi Ghee 1kg"
+  },
+  {
+   "q": "surf 500",
+   "expect": "Surf Excel 500g"
+  },
+  {
+   "q": "surf excel 500g",
+   "expect": "Surf Excel 500g"
+  },
+  {
+   "q": "سرف 500",
+   "expect": "Surf Excel 500g"
+  },
+  {
+   "q": "surf exel 500 gram",
+   "expect": "Surf Excel 500g"
+  },
+  {
+   "q": "surf 1kg",
+   "expect": "Surf Excel 1kg"
+  },
+  {
+   "q": "surf excel 1 kg",
+   "expect": "Surf Excel 1kg"
+  },
+  {
+   "q": "سرف 1 کلو",
+   "expect": "Surf Excel 1kg"
+  },
+  {
+   "q": "surf exel 1kg",
+   "expect": "Surf Excel 1kg"
+  },
+  {
+   "q": "ariel",
+   "expect": "Ariel 500g"
+  },
+  {
+   "q": "aerial",
+   "expect": "Ariel 500g"
+  },
+  {
+   "q": "ایریل",
+   "expect": "Ariel 500g"
+  },
+  {
+   "q": "ariel 500",
+   "expect": "Ariel 500g"
+  },
+  {
+   "q": "bonus",
+   "expect": "Bonus Washing Powder"
+  },
+  {
+   "q": "bonus powder",
+   "expect": "Bonus Washing Powder"
+  },
+  {
+   "q": "بونس",
+   "expect": "Bonus Washing Powder"
+  },
+  {
+   "q": "bonus washing",
+   "expect": "Bonus Washing Powder"
+  },
+  {
+   "q": "lifebuoy",
+   "expect": "Lifebuoy Soap"
+  },
+  {
+   "q": "lifebouy",
+   "expect": "Lifebuoy Soap"
+  },
+  {
+   "q": "life boy",
+   "expect": "Lifebuoy Soap"
+  },
+  {
+   "q": "لائف بوائے",
+   "expect": "Lifebuoy Soap"
+  },
+  {
+   "q": "lux soap",
+   "expect": "Lux Soap"
+  },
+  {
+   "q": "lux sabun",
+   "expect": "Lux Soap"
+  },
+  {
+   "q": "لکس صابن",
+   "expect": "Lux Soap"
+  },
+  {
+   "q": "luxe soap",
+   "expect": "Lux Soap"
+  },
+  {
+   "q": "lux shampoo",
+   "expect": "Lux Shampoo"
+  },
+  {
+   "q": "lux shampo",
+   "expect": "Lux Shampoo"
+  },
+  {
+   "q": "لکس شیمپو",
+   "expect": "Lux Shampoo"
+  },
+  {
+   "q": "safeguard",
+   "expect": "Safeguard Soap"
+  },
+  {
+   "q": "safe guard",
+   "expect": "Safeguard Soap"
+  },
+  {
+   "q": "سیف گارڈ",
+   "expect": "Safeguard Soap"
+  },
+  {
+   "q": "safegard sabun",
+   "expect": "Safeguard Soap"
+  },
+  {
+   "q": "dettol soap",
+   "expect": "Dettol Soap"
+  },
+  {
+   "q": "dettol sabun",
+   "expect": "Dettol Soap"
+  },
+  {
+   "q": "ڈیٹول صابن",
+   "expect": "Dettol Soap"
+  },
+  {
+   "q": "detol soap",
+   "expect": "Dettol Soap"
+  },
+  {
+   "q": "head and shoulders",
+   "expect": "Head & Shoulders 185ml"
+  },
+  {
+   "q": "head shoulder",
+   "expect": "Head & Shoulders 185ml"
+  },
+  {
+   "q": "head & shoulders 185",
+   "expect": "Head & Shoulders 185ml"
+  },
+  {
+   "q": "ہیڈ اینڈ شولڈرز",
+   "expect": "Head & Shoulders 185ml"
+  },
+  {
+   "q": "sunsilk",
+   "expect": "Sunsilk Shampoo 180ml"
+  },
+  {
+   "q": "sun silk",
+   "expect": "Sunsilk Shampoo 180ml"
+  },
+  {
+   "q": "سن سلک",
+   "expect": "Sunsilk Shampoo 180ml"
+  },
+  {
+   "q": "sunsilk shampoo",
+   "expect": "Sunsilk Shampoo 180ml"
+  },
+  {
+   "q": "colgate",
+   "expect": "Colgate Toothpaste 100g"
+  },
+  {
+   "q": "colget",
+   "expect": "Colgate Toothpaste 100g"
+  },
+  {
+   "q": "toothpaste",
+   "expect": "Colgate Toothpaste 100g"
+  },
+  {
+   "q": "کولگیٹ",
+   "expect": "Colgate Toothpaste 100g"
+  },
+  {
+   "q": "biryani masala",
+   "expect": "Shan Biryani Masala"
+  },
+  {
+   "q": "biriyani",
+   "expect": "Shan Biryani Masala"
+  },
+  {
+   "q": "shan biryani",
+   "expect": "Shan Biryani Masala"
+  },
+  {
+   "q": "بریانی مصالحہ",
+   "expect": "Shan Biryani Masala"
+  },
+  {
+   "q": "nihari",
+   "expect": "Shan Nihari Masala"
+  },
+  {
+   "q": "nehari masala",
+   "expect": "Shan Nihari Masala"
+  },
+  {
+   "q": "shan nihari",
+   "expect": "Shan Nihari Masala"
+  },
+  {
+   "q": "نہاری مصالحہ",
+   "expect": "Shan Nihari Masala"
+  },
+  {
+   "q": "karahi masala",
+   "expect": "National Karahi Masala"
+  },
+  {
+   "q": "karahi",
+   "expect": "National Karahi Masala"
+  },
+  {
+   "q": "national karahi",
+   "expect": "National Karahi Masala"
+  },
+  {
+   "q": "کڑاہی مصالحہ",
+   "expect": "National Karahi Masala"
+  },
+  {
+   "q": "salt",
+   "expect": "National Salt 800g"
+  },
+  {
+   "q": "namak",
+   "expect": "National Salt 800g"
+  },
+  {
+   "q": "national salt",
+   "expect": "National Salt 800g"
+  },
+  {
+   "q": "نمک",
+   "expect": "National Salt 800g"
+  },
+  {
+   "q": "national ketchup",
+   "expect": "National Ketchup 800g"
+  },
+  {
+   "q": "natinal ketchup",
+   "expect": "National Ketchup 800g"
+  },
+  {
+   "q": "نیشنل کیچپ",
+   "expect": "National Ketchup 800g"
+  },
+  {
+   "q": "national ketchap 800",
+   "expect": "National Ketchup 800g"
+  },
+  {
+   "q": "mitchells ketchup",
+   "expect": "Mitchell's Ketchup 450g"
+  },
+  {
+   "q": "mitchell ketchup",
+   "expect": "Mitchell's Ketchup 450g"
+  },
+  {
+   "q": "michel ketchup",
+   "expect": "Mitchell's Ketchup 450g"
+  },
+  {
+   "q": "مچلز کیچپ",
+   "expect": "Mitchell's Ketchup 450g"
+  },
+  {
+   "q": "cheeni",
+   "expect": "Cheeni (Sugar) 1kg"
+  },
+  {
+   "q": "chini",
+   "expect": "Cheeni (Sugar) 1kg"
+  },
+  {
+   "q": "sugar",
+   "expect": "Cheeni (Sugar) 1kg"
+  },
+  {
+   "q": "چینی",
+   "expect": "Cheeni (Sugar) 1kg"
+  },
+  {
+   "q": "atta 10",
+   "expect": "آٹا 10 کلو"
+  },
+  {
+   "q": "aata 10 kg",
+   "expect": "آٹا 10 کلو"
+  },
+  {
+   "q": "flour 10kg",
+   "expect": "آٹا 10 کلو"
+  },
+  {
+   "q": "atta 20",
+   "expect": "آٹا 20 کلو"
+  },
+  {
+   "q": "aata 20 kg",
+   "expect": "آٹا 20 کلو"
+  },
+  {
+   "q": "flour 20 kilo",
+   "expect": "آٹا 20 کلو"
+  },
+  {
+   "q": "doodh",
+   "expect": "دودھ"
+  },
+  {
+   "q": "milk",
+   "expect": "دودھ"
+  },
+  {
+   "q": "dudh",
+   "expect": "دودھ"
+  },
+  {
+   "q": "anday",
+   "expect": "انڈے"
+  },
+  {
+   "q": "eggs",
+   "expect": "انڈے"
+  },
+  {
+   "q": "anda",
+   "expect": "انڈے"
+  },
+  {
+   "q": "chawal",
+   "expect": "چاول باسمتی"
+  },
+  {
+   "q": "rice",
+   "expect": "چاول باسمتی"
+  },
+  {
+   "q": "basmati",
+   "expect": "چاول باسمتی"
+  },
+  {
+   "q": "chana daal",
+   "expect": "دال چنا"
+  },
+  {
+   "q": "daal chana",
+   "expect": "دال چنا"
+  },
+  {
+   "q": "chane ki daal",
+   "expect": "دال چنا"
+  },
+  {
+   "q": "masoor",
+   "expect": "دال مسور"
+  },
+  {
+   "q": "masoor daal",
+   "expect": "دال مسور"
+  },
+  {
+   "q": "dal masoor",
+   "expect": "دال مسور"
+  },
+  {
+   "q": "besan",
+   "expect": "بیسن"
+  },
+  {
+   "q": "gram flour",
+   "expect": "بیسن"
+  },
+  {
+   "q": "beson",
+   "expect": "بیسن"
+  },
+  {
+   "q": "double roti",
+   "expect": "ڈبل روٹی"
+  },
+  {
+   "q": "bread",
+   "expect": "ڈبل روٹی"
+  },
+  {
+   "q": "dabal roti",
+   "expect": "ڈبل روٹی"
+  },
+  {
+   "q": "dahi",
+   "expect": "دہی"
+  },
+  {
+   "q": "yogurt",
+   "expect": "دہی"
+  },
+  {
+   "q": "curd",
+   "expect": "دہی"
+  },
+  {
+   "q": "olpers",
+   "expect": "Olpers 1L"
+  },
+  {
+   "q": "olper",
+   "expect": "Olpers 1L"
+  },
+  {
+   "q": "olpers 1 litre",
+   "expect": "Olpers 1L"
+  },
+  {
+   "q": "اولپرز",
+   "expect": "Olpers 1L"
+  },
+  {
+   "q": "haleeb",
+   "expect": "Haleeb 1L"
+  },
+  {
+   "q": "haleb",
+   "expect": "Haleeb 1L"
+  },
+  {
+   "q": "حلیب",
+   "expect": "Haleeb 1L"
+  },
+  {
+   "q": "haleeb 1l",
+   "expect": "Haleeb 1L"
+  },
+  {
+   "q": "everyday",
+   "expect": "Nestle Everyday 220g"
+  },
+  {
+   "q": "every day",
+   "expect": "Nestle Everyday 220g"
+  },
+  {
+   "q": "nestle everyday",
+   "expect": "Nestle Everyday 220g"
+  },
+  {
+   "q": "ایوری ڈے",
+   "expect": "Nestle Everyday 220g"
+  },
+  {
+   "q": "coke 1.5",
+   "expect": "Coca Cola 1.5L"
+  },
+  {
+   "q": "coca cola 1.5 litre",
+   "expect": "Coca Cola 1.5L"
+  },
+  {
+   "q": "coka cola 1.5",
+   "expect": "Coca Cola 1.5L"
+  },
+  {
+   "q": "کوک 1.5",
+   "expect": "Coca Cola 1.5L"
+  },
+  {
+   "q": "coke 500",
+   "expect": "Coca Cola 500ml"
+  },
+  {
+   "q": "coca cola 500ml",
+   "expect": "Coca Cola 500ml"
+  },
+  {
+   "q": "coka cola 500 ml",
+   "expect": "Coca Cola 500ml"
+  },
+  {
+   "q": "کوک 500",
+   "expect": "Coca Cola 500ml"
+  },
+  {
+   "q": "pepsi 1.5l",
+   "expect": "Pepsi 1.5L"
+  },
+  {
+   "q": "pepsi 1.5 litre",
+   "expect": "Pepsi 1.5L"
+  },
+  {
+   "q": "پیپسی 1.5",
+   "expect": "Pepsi 1.5L"
+  },
+  {
+   "q": "pepsi dedh litre",
+   "expect": "Pepsi 1.5L"
+  },
+  {
+   "q": "pepsi 345",
+   "expect": "Pepsi 345ml"
+  },
+  {
+   "q": "pepsi 345ml",
+   "expect": "Pepsi 345ml"
+  },
+  {
+   "q": "پیپسی 345",
+   "expect": "Pepsi 345ml"
+  },
+  {
+   "q": "pepsi can",
+   "expect": "Pepsi 345ml"
+  },
+  {
+   "q": "7up",
+   "expect": "7Up 1.5L"
+  },
+  {
+   "q": "seven up",
+   "expect": "7Up 1.5L"
+  },
+  {
+   "q": "7 up 1.5",
+   "expect": "7Up 1.5L"
+  },
+  {
+   "q": "سیون اپ",
+   "expect": "7Up 1.5L"
+  },
+  {
+   "q": "sprite",
+   "expect": "Sprite 500ml"
+  },
+  {
+   "q": "sprit",
+   "expect": "Sprite 500ml"
+  },
+  {
+   "q": "سپرائٹ",
+   "expect": "Sprite 500ml"
+  },
+  {
+   "q": "sprite 500",
+   "expect": "Sprite 500ml"
+  },
+  {
+   "q": "water",
+   "expect": "Nestle Pure Life 1.5L"
+  },
+  {
+   "q": "pani",
+   "expect": "Nestle Pure Life 1.5L"
+  },
+  {
+   "q": "pure life",
+   "expect": "Nestle Pure Life 1.5L"
+  },
+  {
+   "q": "nestle water",
+   "expect": "Nestle Pure Life 1.5L"
+  },
+  {
+   "q": "rooh afza",
+   "expect": "Rooh Afza 800ml"
+  },
+  {
+   "q": "roohafza",
+   "expect": "Rooh Afza 800ml"
+  },
+  {
+   "q": "روح افزا",
+   "expect": "Rooh Afza 800ml"
+  },
+  {
+   "q": "rooh afza 800",
+   "expect": "Rooh Afza 800ml"
+  },
+  {
+   "q": "sooper",
+   "expect": "Sooper Biscuit"
+  },
+  {
+   "q": "super biscuit",
+   "expect": "Sooper Biscuit"
+  },
+  {
+   "q": "سوپر",
+   "expect": "Sooper Biscuit"
+  },
+  {
+   "q": "sooper biskut",
+   "expect": "Sooper Biscuit"
+  },
+  {
+   "q": "prince",
+   "expect": "Prince Biscuit"
+  },
+  {
+   "q": "prince biscuit",
+   "expect": "Prince Biscuit"
+  },
+  {
+   "q": "پرنس",
+   "expect": "Prince Biscuit"
+  },
+  {
+   "q": "prins biscuit",
+   "expect": "Prince Biscuit"
+  },
+  {
+   "q": "rio",
+   "expect": "Rio Biscuit"
+  },
+  {
+   "q": "rio biscuit",
+   "expect": "Rio Biscuit"
+  },
+  {
+   "q": "ریو",
+   "expect": "Rio Biscuit"
+  },
+  {
+   "q": "lays masala",
+   "expect": "Lays Masala"
+  },
+  {
+   "q": "lays masaala",
+   "expect": "Lays Masala"
+  },
+  {
+   "q": "لیز مصالحہ",
+   "expect": "Lays Masala"
+  },
+  {
+   "q": "lay's masala",
+   "expect": "Lays Masala"
+  },
+  {
+   "q": "lays salted",
+   "expect": "Lays Salted"
+  },
+  {
+   "q": "lays salt",
+   "expect": "Lays Salted"
+  },
+  {
+   "q": "lays plain",
+   "expect": "Lays Salted"
+  },
+  {
+   "q": "لیز سالٹڈ",
+   "expect": "Lays Salted"
+  },
+  {
+   "q": "kurkure",
+   "expect": "Kurkure"
+  },
+  {
+   "q": "kurkuray",
+   "expect": "Kurkure"
+  },
+  {
+   "q": "کرکرے",
+   "expect": "Kurkure"
+  },
+  {
+   "q": "kurkurey",
+   "expect": "Kurkure"
+  },
+  {
+   "q": "slanty",
+   "expect": "Slanty"
+  },
+  {
+   "q": "slanti",
+   "expect": "Slanty"
+  },
+  {
+   "q": "سلانٹی",
+   "expect": "Slanty"
+  },
+  {
+   "q": "knorr",
+   "expect": "Knorr Noodles"
+  },
+  {
+   "q": "knor noodles",
+   "expect": "Knorr Noodles"
+  },
+  {
+   "q": "knorr noodle",
+   "expect": "Knorr Noodles"
+  },
+  {
+   "q": "نور نوڈلز",
+   "expect": "Knorr Noodles"
+  },
+  {
+   "q": "maggi",
+   "expect": "Maggi Noodles"
+  },
+  {
+   "q": "magi",
+   "expect": "Maggi Noodles"
+  },
+  {
+   "q": "maggi noodles",
+   "expect": "Maggi Noodles"
+  },
+  {
+   "q": "میگی",
+   "expect": "Maggi Noodles"
+  },
+  {
+   "q": "cerelac",
+   "expect": "Cerelac Wheat 175g"
+  },
+  {
+   "q": "serelac",
+   "expect": "Cerelac Wheat 175g"
+  },
+  {
+   "q": "سیریلیک",
+   "expect": "Cerelac Wheat 175g"
+  },
+  {
+   "q": "cerelac wheat",
+   "expect": "Cerelac Wheat 175g"
+  },
+  {
+   "q": "pampers",
+   "expect": "Pampers Size 4"
+  },
+  {
+   "q": "pamper size 4",
+   "expect": "Pampers Size 4"
+  },
+  {
+   "q": "diapers",
+   "expect": "Pampers Size 4"
+  },
+  {
+   "q": "پیمپرز",
+   "expect": "Pampers Size 4"
+  },
+  {
+   "q": "always",
+   "expect": "Always Pads"
+  },
+  {
+   "q": "pads",
+   "expect": "Always Pads"
+  },
+  {
+   "q": "always pad",
+   "expect": "Always Pads"
+  },
+  {
+   "q": "آلویز",
+   "expect": "Always Pads"
+  },
+  {
+   "q": "gold leaf",
+   "expect": "Gold Leaf"
+  },
+  {
+   "q": "goldleaf",
+   "expect": "Gold Leaf"
+  },
+  {
+   "q": "cigarette",
+   "expect": "Gold Leaf"
+  },
+  {
+   "q": "گولڈ لیف",
+   "expect": "Gold Leaf"
+  },
+  {
+   "q": "machis",
+   "expect": "ماچس"
+  },
+  {
+   "q": "matchbox",
+   "expect": "ماچس"
+  },
+  {
+   "q": "maachis",
+   "expect": "ماچس"
+  },
+  {
+   "q": "mom batti",
+   "expect": "موم بتی"
+  },
+  {
+   "q": "candle",
+   "expect": "موم بتی"
+  },
+  {
+   "q": "momebatti",
+   "expect": "موم بتی"
+  },
+  {
+   "q": "pyaz",
+   "expect": "پیاز"
+  },
+  {
+   "q": "onion",
+   "expect": "پیاز"
+  },
+  {
+   "q": "piyaz",
+   "expect": "پیاز"
+  },
+  {
+   "q": "panadol 500",
+   "expect": "Panadol 500mg"
+  },
+  {
+   "q": "panadole 500mg",
+   "expect": "Panadol 500mg"
+  },
+  {
+   "q": "پیناڈول 500",
+   "expect": "Panadol 500mg"
+  },
+  {
+   "q": "panadol 500 mg",
+   "expect": "Panadol 500mg"
+  },
+  {
+   "q": "panadol extra",
+   "expect": "Panadol Extra"
+  },
+  {
+   "q": "panadol ext",
+   "expect": "Panadol Extra"
+  },
+  {
+   "q": "پیناڈول ایکسٹرا",
+   "expect": "Panadol Extra"
+  },
+  {
+   "q": "panadole extra",
+   "expect": "Panadol Extra"
+  },
+  {
+   "q": "brufen",
+   "expect": "Brufen 400"
+  },
+  {
+   "q": "bruffen",
+   "expect": "Brufen 400"
+  },
+  {
+   "q": "brufen 400",
+   "expect": "Brufen 400"
+  },
+  {
+   "q": "بروفن",
+   "expect": "Brufen 400"
+  },
+  {
+   "q": "disprin",
+   "expect": "Disprin"
+  },
+  {
+   "q": "disprine",
+   "expect": "Disprin"
+  },
+  {
+   "q": "ڈسپرین",
+   "expect": "Disprin"
+  },
+  {
+   "q": "desprin",
+   "expect": "Disprin"
+  },
+  {
+   "q": "flagyl",
+   "expect": "Flagyl 400"
+  },
+  {
+   "q": "flagil",
+   "expect": "Flagyl 400"
+  },
+  {
+   "q": "فلیجل",
+   "expect": "Flagyl 400"
+  },
+  {
+   "q": "flagyl 400",
+   "expect": "Flagyl 400"
+  },
+  {
+   "q": "augmentin",
+   "expect": "Augmentin 625"
+  },
+  {
+   "q": "augmentin 625",
+   "expect": "Augmentin 625"
+  },
+  {
+   "q": "agmentin",
+   "expect": "Augmentin 625"
+  },
+  {
+   "q": "آگمنٹن",
+   "expect": "Augmentin 625"
+  },
+  {
+   "q": "arinac",
+   "expect": "Arinac"
+  },
+  {
+   "q": "arinak",
+   "expect": "Arinac"
+  },
+  {
+   "q": "ارینیک",
+   "expect": "Arinac"
+  },
+  {
+   "q": "arinac tablet",
+   "expect": "Arinac"
+  },
+  {
+   "q": "ors",
+   "expect": "ORS Sachet"
+  },
+  {
+   "q": "o.r.s",
+   "expect": "ORS Sachet"
+  },
+  {
+   "q": "او آر ایس",
+   "expect": "ORS Sachet"
+  },
+  {
+   "q": "ors sachet",
+   "expect": "ORS Sachet"
+  },
+  {
+   "q": "vicks",
+   "expect": "Vicks VapoRub"
+  },
+  {
+   "q": "wicks",
+   "expect": "Vicks VapoRub"
+  },
+  {
+   "q": "vapor rub",
+   "expect": "Vicks VapoRub"
+  },
+  {
+   "q": "dettol 250ml",
+   "expect": "Dettol 250ml"
+  },
+  {
+   "q": "dettol liquid",
+   "expect": "Dettol 250ml"
+  },
+  {
+   "q": "dettol 250",
+   "expect": "Dettol 250ml"
+  },
+  {
+   "q": "ڈیٹول 250",
+   "expect": "Dettol 250ml"
+  },
+  {
+   "q": "calpol",
+   "expect": "Calpol Syrup"
+  },
+  {
+   "q": "kalpol syrup",
+   "expect": "Calpol Syrup"
+  },
+  {
+   "q": "کیلپول",
+   "expect": "Calpol Syrup"
+  },
+  {
+   "q": "calpol syrup",
+   "expect": "Calpol Syrup"
+  },
+  {
+   "q": "ponstan",
+   "expect": "Ponstan Forte"
+  },
+  {
+   "q": "ponstan forte",
+   "expect": "Ponstan Forte"
+  },
+  {
+   "q": "پونسٹان",
+   "expect": "Ponstan Forte"
+  },
+  {
+   "q": "ponstan fort",
+   "expect": "Ponstan Forte"
+  },
+  {
+   "q": "risek",
+   "expect": "Risek 20mg"
+  },
+  {
+   "q": "rysek",
+   "expect": "Risek 20mg"
+  },
+  {
+   "q": "risek 20",
+   "expect": "Risek 20mg"
+  },
+  {
+   "q": "رائزک",
+   "expect": "Risek 20mg"
+  },
+  {
+   "q": "gaviscon",
+   "expect": "Gaviscon Syrup"
+  },
+  {
+   "q": "gaviskon",
+   "expect": "Gaviscon Syrup"
+  },
+  {
+   "q": "گیوسکون",
+   "expect": "Gaviscon Syrup"
+  },
+  {
+   "q": "gaviscon syrup",
+   "expect": "Gaviscon Syrup"
+  }
+ ]
+}

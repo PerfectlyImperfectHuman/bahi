@@ -22,7 +22,7 @@ import { useTr } from "@/lib/tr";
 import { useBusy } from "@/hooks/useBusy";
 import { useCustomersWithBalance, useSuppliersWithBalance } from "@/hooks/useData";
 import { canListen, listen, type ListenError, type Listening } from "@/lib/voice/listen";
-import { matchNames, parseVoice, pickBest, splitVoice, type VoiceKind } from "@/lib/voice/parse";
+import { matchInLine, parseVoice, pickBest, splitVoice, type VoiceKind } from "@/lib/voice/parse";
 import { cn, formatCurrency } from "@/lib/utils";
 import { Sheet } from "@/ui/Sheet";
 import { Button } from "@/ui/Button";
@@ -84,7 +84,8 @@ export function VoiceSheet({ open, onClose }: { open: boolean; onClose: () => vo
 
   const current = queue[step] ?? heard;
   const parsed = useMemo(() => parseVoice(current), [current]);
-  const matches = useMemo(() => matchNames(parsed.name, people, 3, prior), [parsed.name, people, prior]);
+  // The whole line is searched for a saved name, not only the words before "ko"/"ne".
+  const matches = useMemo(() => matchInLine(current, people, 3, prior), [current, people, prior]);
 
   useEffect(() => {
     if (!open) {
@@ -105,7 +106,7 @@ export function VoiceSheet({ open, onClose }: { open: boolean; onClose: () => vo
   /** Fill the answers from one entry's words (the shopkeeper can still change them). */
   function fill(text: string) {
     const p = parseVoice(text);
-    const m = matchNames(p.name, people, 3, prior);
+    const m = matchInLine(text, people, 3, prior);
     const top = m[0]?.person;
     setPick(top ? `${top.side}:${top.id}` : p.name ? "new" : "");
     setAmount(p.amount ? String(p.amount) : "");

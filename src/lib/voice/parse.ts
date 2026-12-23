@@ -15,7 +15,7 @@
  * wasool, paid) weigh more. The result is only a suggestion: the screen
  * always asks before saving.
  */
-import { fold, nameSimilarity } from "@/lib/textMatch";
+import { fold, nameSimilarity, nameWords, titleWords } from "@/lib/textMatch";
 
 /** credit = the shop gave (udhar / goods / money out); payment = the shop got. */
 export type VoiceKind = "credit" | "payment";
@@ -82,13 +82,25 @@ const PLUS: Record<string, number> = {
   saadhe: 0.5, sadhe: 0.5, sarhe: 0.5, saarhe: 0.5, saade: 0.5, sade: 0.5, ساڑھے: 0.5, ساڑے: 0.5,
 };
 
+/** One spelling for Roman Urdu number words: doubled letters and "ayi" folded ("pachaas" → "pachas", "dhayi" → "dhai"). */
+const canon = (w: string) => (/^[a-z]+$/.test(w) ? w.replace(/(.)\1+/g, "$1").replace(/ayi/g, "ai") : w);
+for (const table of [WORD, SCALE, FRACTION, PLUS] as Record<string, number>[])
+  for (const k of Object.keys(table)) {
+    const c = canon(k);
+    if (!(c in WORD || c in SCALE || c in FRACTION || c in PLUS)) table[c] = table[k];
+  }
+/** A word as the number tables spell it. */
+const numSpelling = (w: string) => (w in WORD || w in SCALE || w in FRACTION || w in PLUS ? w : canon(w));
+
 const NUM_RE = /^\d+(\.\d+)?$/;
-const isNumWord = (w: string) => NUM_RE.test(w) || w in WORD || w in SCALE || w in FRACTION || w in PLUS;
+const isNumWord = (w: string) => NUM_RE.test(w) || numSpelling(w) in WORD || numSpelling(w) in SCALE || numSpelling(w) in FRACTION || numSpelling(w) in PLUS;
 /** Number words that are also everyday words; alone they are not an amount. */
 const AMBIGUOUS = new Set(["do", "no", "so", "sau", "sao", "de", "tin", "sat", "sath", "saath", "char", "che", "chay", "chhe", "ek", "ik", "aik", "bis", "das", "nau", "nao", "k", "half", "adha", "aadha", "aath", "ath", "one", "teen", "bara", "tera", "sola", "bees"]);
 
 function normalise(text: string): string {
   return fold(text)
+    .replace(/(\p{L})['’]s\b/gu, "$1") // Yasir's → yasir
+    .replace(/(\p{L})-(?=\p{L})/gu, "$1 ") // twenty-five → twenty five
     .replace(/(\d),(\d)/g, "$1$2")
     .replace(/(\d)\s*\/-/g, "$1")
     .replace(/(\d)(?=[^\d\s.,])/g, "$1 ") // 500rs → 500 rs
@@ -96,7 +108,20 @@ function normalise(text: string): string {
     .replace(/(?<!\d)\.|\.(?!\d)/g, " ") // full stops, but not the point in 1.5
     .replace(/[!?؟،,;:"'()۔]/g, " ")
     .replace(/\s+/g, " ")
-    .trim();
+    .trim()
+    .split(" ")
+    .map(splitJoinedNumber)
+    .join(" ");
+}
+
+/** "پانچسو" → "پانچ سو": a number word written joined to its hundred or thousand. */
+function splitJoinedNumber(w: string): string {
+  for (const scale of ["سو", "ہزار", "sau", "so", "hazar", "hazaar"]) {
+    if (w.length <= scale.length + 1 || !w.endsWith(scale)) continue;
+    const head = w.slice(0, -scale.length);
+    if (numSpelling(head) in WORD) return `${head} ${scale}`;
+  }
+  return w;
 }
 
 /** Value of a run of number words ("do lakh pachas hazar" → 250000). */
@@ -106,7 +131,9 @@ export function wordsToNumber(words: string[]): number | null {
   let frac = 0;
   let plus = 0;
   if (!words.length) return null;
-  for (const w of words) {
+  for (const raw of words) {
+    if (raw === "and" || raw === "aur" || raw === "اور") continue; // "one hundred and twenty"
+    const w = numSpelling(raw);
     if (NUM_RE.test(w)) current += Number(w);
     else if (w in WORD) current += WORD[w];
     else if (w in FRACTION) frac = FRACTION[w];
@@ -129,44 +156,97 @@ export function wordsToNumber(words: string[]): number | null {
 // ── Meaning ─────────────────────────────────────────────────────────────────
 
 const set = (s: string) => new Set(s.split(" "));
-const UDHAR = set("udhar udhaar udaar uddhar udhr ادھار credit qarz karz قرض qarza baqi baaki baki باقی bakaya baqaya بقایا");
+const UDHAR = set("udhar udhaar udaar uddhar udhr ادھار ادہار ادار credit qarz karz قرض qarza baqi baaki baki باقی bakaya baqaya بقایا borrowed borrow loan");
 const GOT = set(
-  "jama jamaa jamma جمع wasool wusool wasul vasool وصول ada adaa ادا paid pay payment received receive recieved got mile mila mili ملے ملا ملی aaye aaya aye aya aayi ayi aai آئے آیا آئی deposit deposited",
+  "jama jamaa jamma جمع wasool wusool wasul vasool وصول ada adaa ادا paid pay payment received receive recieved got mile mila mili ملے ملا ملی deposit deposited cleared clear settled",
 );
 const GIVE = set("diye diya dia diyay de dey dy di gave given give giving دیے دیئے دیا دے دی bheje bheja bhej بھیجے بھیجا sent send");
 const TAKE = set("liye liya lia le lay ly lie لیے لیا لے لی took taken take bought buy khareeda kharida khareedi خریدا خریدی purchased");
+/** "came": money came in only when said of money ("500 aaye", "paise aa gaye"), not of a person ("Jamil aaya tha"). */
+const COME = set("aaye aaya aye aya aayi ayi aai aiye آئے آیا آئی");
+const PAISA = set("paise paisay pese paisa pesa raqam amount payment پیسے پیسہ رقم");
+/** Will pay later: the goods went on udhar ("baad mein denge", "kal de dunga", "pending"). */
+const LATER = set("baad bad baadmein dunga doonga dungi denge dega degi dengay pending بعد دوں");
+const FUTURE = set("ga gi ge gaa gay گا گی گے");
+const WALLET = set("easypaisa easy jazzcash jazz bank transfer online raast meezan cheque ایزی پیسہ جاز کیش بینک ٹرانسفر آن لائن");
+const TOTAL = set("total kul ٹوٹل کل ٹوٹل");
 const RETURN = set("wapas wapis waapis واپس return returned refund refunded");
 const OWE = set("dene dena deny dainay دینے دینا owes owe owed");
 const WENT = set("gaya gaye gayi gya gye گیا گئے گئی");
-const TO = set("ko کو to");
-const AGENT = set("ne نے");
-const FROM = set("se سے from");
+const TO = set("ko کو to nu noo");
+const AGENT = set("ne nay ny nai نے");
+const FROM = set("se سے from vallon valon walon wallon walo kolon kolo ولوں والوں کولوں");
+/** "Write it in the khata" (the shop gave) and "take it off the khata" (the shop got). */
+const KHATA = set("naam nam نام khata khate khatay khaate khatey khatte khaata khaatay khatah کھاتہ کھاتے کھاتا کھاتا account hisab hisaab حساب");
+const WRITE = set("chadha chadhao chadhado charha charhao chara چڑھا چڑھاؤ چڑھا likh likho likhdo likhna likhain likhen likhe likhlo daal dal dalo daalo daaldo add لکھ لکھو لکھیں لکھ دو ڈال ڈالو ڈالیں ڈالدو");
+const MINUS = set("kam minus nikal nikalo kaat kaato کم نکال نکالو کاٹ کاٹو");
 const FILLER = set(
-  "rs rupay rupaye rupee rupees ruppay roopay rupiya pkr روپے روپیہ روپئے روپیے ka ki ke کا کی کے hai ہے hain ہیں tha thay thi تھا تھے تھی kar kr kiya kiye kia کیا کیے کر kara karaye karwaye karaya karwaya karwa کرائے کروائے کرایا کروایا aur اور and mein me main میں in on of the a an for par pe پر abhi ابھی aaj آج today kal کل has have had was is are by i we hum ہم mujhe مجھے humne please plz khata کھاتہ account hisab hisaab حساب",
+  "beti beta betay ammi ammu abbu abba biwi begum behen bahen bahu wife son daughter mother father بیٹی بیٹا امی ابو ابا بیوی بہن بہو da haan han haa ji jee acha achha accha ok okay theek bas lo taraf طرف ہاں جی اچھا ٹھیک بس لو mai mei mn wale wali wala والے والا والی rs rupay rupaye rupee rupees ruppay roopay rupiya pkr روپے روپیہ روپئے روپیے ka ki ke کا کی کے hai ہے hain ہیں tha thay thi تھا تھے تھی kar kr kiya kiye kia کیا کیے کر kara karaye karwaye karaya karwaya karwa کرائے کروائے کرایا کروایا aur اور and mein me main میں in on of the a an for par pe پر abhi ابھی aaj آج today kal کل has have had was is are by i we hum ہم mujhe مجھے humne please plz khata کھاتہ account hisab hisaab حساب",
 );
 /** Words that only say "goods": not worth keeping as a note. */
-const GENERIC = set("saman samaan maal mal سامان مال goods items item cheez cheezen چیز چیزیں sauda سودا");
+const GENERIC = set("saman samaan maal mal سامان مال goods items item cheez cheezen چیز چیزیں sauda سودا bill bil بل parchi پرچی");
 
 const KEYWORD = (w: string) =>
-  UDHAR.has(w) || GOT.has(w) || GIVE.has(w) || TAKE.has(w) || RETURN.has(w) || OWE.has(w) || WENT.has(w) || TO.has(w) || AGENT.has(w) || FROM.has(w) || FILLER.has(w);
+  UDHAR.has(w) ||
+  GOT.has(w) ||
+  GIVE.has(w) ||
+  TAKE.has(w) ||
+  RETURN.has(w) ||
+  OWE.has(w) ||
+  WENT.has(w) ||
+  TO.has(w) ||
+  AGENT.has(w) ||
+  FROM.has(w) ||
+  FILLER.has(w) ||
+  KHATA.has(w) ||
+  WRITE.has(w) ||
+  MINUS.has(w) ||
+  COME.has(w) ||
+  LATER.has(w) ||
+  PAISA.has(w);
 
-/** The amount: the best run of number words (digits beat words; longer beats shorter). */
+/** Words that make the number before them a quantity, not money: "10 kilo chawal", "3 پیکٹ دودھ". */
+const UNIT = new Set(
+  "crate crates tray trays dozen egg eggs anday ande anda انڈے انڈا nos kilo kilos kg kgs kilogram gram grams gm gms g litre liter litres liters ltr l ml packet packets pack packs paket pkt darjan dozen dabba dabbe dabay box boxes bottle bottles botal bag bags bori boriyan bori carton cartons peti petti pao paav maund mann piece pieces pcs adad cup cups glass plate plates roti naan kilo-gram کلو کلوگرام گرام لیٹر پیکٹ پیکٹس درجن ڈبہ ڈبے ڈبا بوتل بوتلیں بیگ بوری بوریاں کارٹن پیٹی پاؤ من عدد پیس کپ گلاس پلیٹ روٹی نان".split(" "),
+);
+const MONEY = new Set("rs rupay rupaye rupee rupees ruppay roopay rupiya pkr روپے روپیہ روپئے روپیے".split(" "));
+
+/** The amount: the best run of number words (money words and digits beat bare words; a quantity before a unit loses). */
 function findAmount(words: string[]): { start: number; end: number; value: number } | null {
   let best: { start: number; end: number; value: number; score: number } | null = null;
   for (let i = 0; i < words.length; i++) {
     if (!isNumWord(words[i])) continue;
     let j = i + 1;
-    // After digits only a scale may follow ("500 do" is 500 and a verb, not 502).
-    while (j < words.length && isNumWord(words[j]) && !(NUM_RE.test(words[j - 1]) && !(words[j] in SCALE))) j++;
+    // After digits only a scale may follow ("500 do" is 500 and a verb, not 502);
+    // "and" joins English numbers after a scale ("one hundred and twenty").
+    for (;;) {
+      if (j >= words.length) break;
+      const w = words[j];
+      if (w === "and" && numSpelling(words[j - 1]) in SCALE && j + 1 < words.length && isNumWord(words[j + 1]) && !NUM_RE.test(words[j + 1])) {
+        j++;
+        continue;
+      }
+      if (!isNumWord(w) || (NUM_RE.test(words[j - 1]) && !(numSpelling(w) in SCALE))) break;
+      j++;
+    }
     const run = words.slice(i, j);
     const next = i;
     i = j - 1;
-    if (run.length === 1 && AMBIGUOUS.has(run[0])) continue;
+    // "sau rupay", "ہزار روپے": money said with it makes even a lone word an amount.
+    const moneyNear = MONEY.has(words[j] ?? "") || MONEY.has(words[next - 1] ?? "");
+    if (run.length === 1 && AMBIGUOUS.has(run[0]) && !moneyNear) continue;
     // A bare "hazar" / "sau" is not an amount; "dedh hazar" is.
-    if (run.every((w) => w in SCALE) || (run.length === 1 && run[0] in PLUS)) continue;
+    if ((run.every((w) => numSpelling(w) in SCALE) && !(run.length === 1 && moneyNear)) || (run.length === 1 && numSpelling(run[0]) in PLUS)) continue;
     const value = wordsToNumber(run);
     if (value === null || value <= 0) continue;
-    const score = (run.some((w) => NUM_RE.test(w)) ? 10 : 0) + run.length;
+    const after = words[j] ?? "";
+    const before = words[next - 1] ?? "";
+    const quantity = UNIT.has(after);
+    const money = MONEY.has(after) || MONEY.has(before);
+    // "4 cold drink", "2 strip Panadol": a count before an item, when a money word or "udhar" is not right after it.
+    const itemAfter = after !== "" && !KEYWORD(after) && !MONEY.has(after) && !UNIT.has(after) && !isNumWord(after) && !TOTAL.has(after) && value <= 20 && Number.isInteger(value);
+    const total = TOTAL.has(before) || TOTAL.has(words[next - 2] ?? "");
+    const score = (run.some((w) => NUM_RE.test(w)) ? 10 : 0) + run.length + (money ? 15 : 0) - (quantity ? 30 : 0) - (itemAfter ? 8 : 0) + (total ? 20 : 0);
     if (!best || score > best.score) best = { start: next, end: j, value, score };
   }
   return best ? { start: best.start, end: best.end, value: best.value } : null;
@@ -205,8 +285,28 @@ export function parseVoice(text: string): VoiceParse {
   let got = 0; // the shop got
   const udharSaid = has(UDHAR);
   const paidBack = has(GOT) || has(RETURN);
+  // "Ali ne udhar ke 500 de diye": he gave the udhar money back.
+  const agentGave = marker === "agent" && has(GIVE);
   if (has(OWE)) gave += 3;
-  if (udharSaid) gave += paidBack ? 0.5 : 2; // "udhar wapas kiya" = the udhar was paid back
+  // "payment baad mein", "kal de dunga": nothing was paid now.
+  const paidNow = words.some((w, i) => GOT.has(w) && w !== "payment" && w !== "pay" && !inAmount(i));
+  const willGive = words.some((w, i) => GIVE.has(w) && FUTURE.has(words[i + 1] ?? "")); // "de ga", "دے گا"
+  const later = (has(LATER) || willGive) && !paidNow && !has(RETURN);
+  if (later) gave += 4;
+  if (has(WALLET) && !later) got += 1; // "easypaisa pe aaya", "online transfer kiye"
+  // "500 aaye", "paise aa gaye" (not "Jamil aaya tha").
+  const came = words.some((w, i) => COME.has(w) && !inAmount(i) && !/^(tha|thi|the|تھا|تھی|تھے)$/.test(words[i + 1] ?? "") && (inAmount(i - 1) || inAmount(i - 2) || inAmount(i - 3) || PAISA.has(words[i - 1] ?? "") || MONEY.has(words[i - 1] ?? "")));
+  if (came) got += 2;
+  if (udharSaid) gave += paidBack || agentGave ? 0.5 : 2; // "udhar wapas kiya" = the udhar was paid back
+  // "Ali ke khate mein 500 likh do" adds to what he owes; "khate mein se 500 kam kar do" takes off.
+  if (has(KHATA) || has(WRITE)) {
+    if (has(MINUS)) got += 2.5;
+    else if (has(KHATA) && has(WRITE) && !has(GOT) && !has(RETURN)) gave += 2;
+    // "Atif 3 kilo chawal 1,080 khate mein": an amount put on the khata with nothing else said.
+    else if (!has(GOT) && !has(RETURN) && !has(GIVE) && !has(UDHAR)) gave += 1; // "560 chadha do", "khate mein"
+  }
+  // "paisa aa gaya", "750 aa gaya": the money came in.
+  if (words.some((w, i) => (w === "aa" || w === "a" || w === "آ" || w === "mil" || w === "مل") && WENT.has(words[i + 1] ?? "") && !inAmount(i))) got += 2;
   // "Paid 500 to Sohail": the shop paid, so English pay + "to" is the shop giving.
   const shopPaid = english && marker === "to" && words.some((w) => w === "paid" || w === "pay");
   if (shopPaid) gave += 2;
@@ -219,7 +319,9 @@ export function parseVoice(text: string): VoiceParse {
     else if (wentAfter || (nameStart >= 0 && nameStart < v && /^[a-z]+$/.test(words[v]) && words[v].length > 2)) got += 1.5; // "Ali 500 de gaya", "Ali gave 500"
     else gave += 0.5;
   }
-  if (has(TAKE)) {
+  // "Pappu ke khate ke liye": "ke liye" is "for", not "took".
+  const tookAt = words.findIndex((w, i) => TAKE.has(w) && !inAmount(i) && !/^(ke|ki|kay|کے|کی)$/.test(words[i - 1] ?? ""));
+  if (tookAt >= 0) {
     if (marker === "from") got += 1.5;
     else gave += 1.5; // "Ali ne liye", "Ali le gaya", "Ali took"
   }
@@ -283,6 +385,52 @@ export function matchNames<T extends { name: string }>(heard: string, people: T[
 }
 
 /**
+ * Find the customer anywhere in the line: every run of up to four plain words
+ * (not the amount, not khata words, not units) is compared with every saved
+ * name, so fillers ("haan", "likho"), items ("do darjan anday") and word order
+ * ("500 udhar Ali Khan ko") do not get in the way.
+ */
+export function matchInLine<T extends { name: string }>(text: string, people: T[], limit = 3, prior?: (p: T) => number): { person: T; score: number }[] {
+  if (!people.length) return [];
+  const words = normalise(text).split(" ").filter(Boolean);
+  const amount = findAmount(words);
+  const usable = words.map((w, i) => !(amount && i >= amount.start && i < amount.end) && !KEYWORD(w) && !isNumWord(w) && !UNIT.has(w) && !GENERIC.has(w) && !MONEY.has(w));
+  const spans = new Set<string>();
+  for (let i = 0; i < words.length; i++)
+    for (let n = 1; n <= 4 && i + n <= words.length && usable[i + n - 1]; n++) if (usable[i]) spans.add(words.slice(i, i + n).join(" "));
+  const parsedName = parseVoice(text).name;
+  if (parsedName) spans.add(parsedName);
+  if (!spans.size) return [];
+  const lineWords = words.filter((_, i) => usable[i]);
+  const out: { person: T; sim: number; score: number }[] = [];
+  for (const person of people) {
+    const want = nameWords(person.name).length;
+    let best = 0;
+    for (const span of spans) {
+      const sim = nameSimilarity(span, person.name);
+      if (sim < 0.8) continue;
+      // Saying more of the saved name is stronger evidence ("ali khan" over "ali").
+      const said = Math.min(want, span.split(" ").length);
+      // The words just before "ko"/"ne" are where a name is said.
+      best = Math.max(best, sim + 0.012 * said + (span === parsedName ? 0.04 : 0));
+    }
+    if (!best) continue;
+    // Each further word of the saved name heard in the line is more evidence
+    // ("ہینا درزی" is Heena Darzi, not Hina Baji).
+    // A saved word not heard counts against ("فرحان" alone is Farhan, not فرحانہ میڈم); all heard counts for.
+    const nw = [...nameWords(person.name), ...titleWords(person.name)];
+    let heard = 0;
+    for (const w of nw) if (lineWords.some((lw) => nameSimilarity(lw, w) >= 0.85)) heard++;
+    best += 0.03 * heard - 0.02 * (nw.length - heard) + (heard === nw.length ? 0.02 : 0);
+    out.push({ person, sim: best, score: best + (prior ? 0.03 * prior(person) : 0) });
+  }
+  return out
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map(({ person, score }) => ({ person, score: Math.min(1, score) }));
+}
+
+/**
  * Choose among a recogniser's guesses: the one that reads as a whole khata
  * line (amount, direction, a name we know) wins over the one it ranked first.
  */
@@ -294,7 +442,7 @@ export function pickBest<T extends { name: string }>(alts: { text: string; confi
     let s = 0;
     for (const part of parts) {
       const p = parseVoice(part);
-      const m = p.name ? matchNames(p.name, people, 1)[0] : undefined;
+      const m = matchInLine(part, people, 1)[0];
       s += (p.amount > 0 ? 0.4 : 0) + (p.kind ? 0.15 + 0.05 * p.sure : 0) + (m ? 0.4 * Math.min(1, m.score) + (m.score >= 1 ? 0.05 : 0) : p.name ? 0.05 : 0);
     }
     s /= parts.length;

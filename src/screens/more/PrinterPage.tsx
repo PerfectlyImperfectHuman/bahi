@@ -134,8 +134,8 @@ export function PrinterPage() {
                   value={printerWidth}
                   onChange={(v) => setPrinterWidth(v)}
                   options={[
-                    { value: "58mm", label: "58 mm" },
-                    { value: "80mm", label: "80 mm" },
+                    { value: "58mm", label: "\u206658 mm\u2069" },
+                    { value: "80mm", label: "\u206680 mm\u2069" },
                   ]}
                 />
               </div>

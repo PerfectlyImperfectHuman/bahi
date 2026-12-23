@@ -488,6 +488,7 @@ const KIND_KEY: Record<TrashEntry["kind"], TrKey> = {
   serial: "kind_serial",
   staff: "kind_staff",
   branch: "kind_branch",
+  committee: "kind_committee",
 };
 
 const TXN_KEY: Record<TransactionType, TrKey> = {

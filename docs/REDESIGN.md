@@ -331,7 +331,7 @@ Also on the Items page:
   headers, `;` and tab files, preview before anything is saved).
 - Editing an item shows market prices and what this shop last paid.
 
-Rebuild the Pakistan list with `python3 scripts/build-pk-seed.py`.
+Rebuild the Pakistan list and the import lists with `python3 scripts/build-barcodes.py` (see `src/data/seed/README.md`).
 
 ## Bill upgrade (December 2026)
 
@@ -905,3 +905,44 @@ Full steps for the owner: `docs/PLAY_STORE.md`. What changed in the app:
   - an emerald gradient;
   - a small gold bookmark.
   - It is generated for web, adaptive launcher (gradient background layer), splash and Play.
+
+## Accuracy, barcodes, Zakat and committees (December 2026)
+
+- **Offline barcodes** (`scripts/build-barcodes.py`, `src/data/seed/README.md`).
+  - About 2,800 Pakistan products are built in and searchable.
+  - About 152,000 imported products (Gulf, Turkey, Malaysia, Indonesia, Thailand, Vietnam, Korea, Taiwan, Hong Kong, India, China) ship as 335 small files in `public/barcodes/`. Only the one file a scanned code needs is read; the service worker keeps it for offline use.
+  - Sources: Open Food Facts, Open Beauty Facts, Open Pet Food Facts and Open Products Facts (ODbL). Anything else is still looked up online.
+  - Not every barcode in the world is in any open list, so the online lookup stays.
+- **Voice entries** (`lib/voice/parse.ts`).
+  - `matchInLine` looks for a saved name anywhere in the line, not only before "ko"/"ne". `VoiceSheet` uses it.
+  - A saved name word that was not heard counts against that name, so "فرحان" alone is Farhan, not فرحانہ میڈم.
+  - A title alone ("حاجی صاحب") finds the person saved with it; a bare "sahab" does not.
+  - Amounts: a count before an item ("4 cold drink 480 baqi") loses to the money. "total 590" wins. "sau rupay" and "ہزار روپے" are amounts. "پانچسو" written joined is read.
+  - Direction: "baad mein denge", "kal de dunga" and "pending" are udhar. "paise aa gaye" and "easypaisa pe aaya" are payments, but "Jamil aaya tha" is not. "khate mein chadha do" is udhar.
+- **Search** (`lib/textMatch.ts`).
+  - A shop-word dictionary in English, Roman Urdu and Urdu (eggs / anday / انڈے, gram flour / besan, fennel / saunf / سونف, …).
+  - Sizes in any form: "1 litre" = 1L, "half kg" = 500g, "ایک لیٹر" = 1L, "1000" finds Augmentin 1g.
+  - Rare words count more than common ones ("sooper biscuit" finds Sooper, not any biscuit).
+  - Urdu spellings of brands: "سن سلک" = Sunsilk, "اسپیگیٹی" = spaghetti, "پیناڈول سی ایف" = Panadol CF.
+  - "cold flu" matches CF.
+- **Scanning** (`lib/scan.ts`).
+  - A new code (not an item in the shop) must be read the same in 3 of the last 4 frames, with no other number between.
+  - The built-in reader then reads the frame again with a different threshold and refuses the code if that gives another number.
+- **How accuracy is measured** (`src/test/accuracy.test.ts`, `src/test/scanBench.test.ts`).
+  - Three blind sets, each written by a separate writer who never saw the code. Each set has 400 voice lines and 300 searches. Half of each set may be studied while fixing; the other half is only counted.
+  - Set 3's counted half was never looked at. On it the app is wrong on **3.0% of voice lines** and **6.7% of searches** (4.7% when the right item must be in the top 3).
+  - Each earlier set, scored before it was studied, showed 7–16%: every new writer brings new words.
+  - Barcode reading: 1,000 simulated camera scans (blur, noise, tilt, shine) through the built-in reader. The app accepted 1 wrong number in about 700 reads (3 before these changes) and read 86% of normal-condition codes within 2 seconds. Phones with their own barcode reader use that instead, which this does not measure.
+  - Run the full scan test with `SCAN_BENCH=1 npx vitest run src/test/scanBench.test.ts`.
+- **Zakat** (`/more/zakat`, `lib/zakat.ts`).
+  - Starts from the shop's own numbers: cash in the galla, stock at cost, udhar to receive, minus supplier dues.
+  - Add bank, gold and other. The nisab is 52.5 tola silver or 7.5 tola gold, at a rate the shopkeeper enters. Zakat is 2.5%, with "ask your aalim" shown.
+  - Needs the "profit" permission.
+- **Committee (BC) book** (`/more/committees`, `data/committees.ts`).
+  - Members, monthly amount and a random draw for the order.
+  - Tap to mark paid, send WhatsApp reminders to those who have not paid, and mark the pot given.
+  - Synced as the new `committees` table. Deploy the Firestore rules before release.
+  - Advanced level and up; needs the "cash out" permission.
+- **Fixes.**
+  - In Urdu, the printer width shows "58 mm", not "mm 58".
+  - The galla test no longer fails when run just after midnight.

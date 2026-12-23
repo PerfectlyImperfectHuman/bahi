@@ -41,14 +41,23 @@ describe("camera reads", () => {
     const f = (v: string, x: number) => ({ rawValue: v, format: "ean_13", boundingBox: { x, y: 40, width: 20, height: 20 } });
     expect(pickHit([f("4006381333931", 0), f("96385074", 90)], 200, 100)?.rawValue).toBe("96385074");
   });
-  it("needs a second frame for unknown or short codes", () => {
+  it("needs three matching frames for unknown or short codes, with no other number between", () => {
     const v = new ReadVoter();
     expect(v.accept("4006381333931", "ean_13", true)).toBe(true);
     const u = new ReadVoter();
     expect(u.accept("4006381333931", "ean_13", false)).toBe(false);
+    expect(u.accept("4006381333931", "ean_13", false)).toBe(false);
     expect(u.accept("4006381333931", "ean_13", false)).toBe(true);
     const s = new ReadVoter();
     expect(s.accept("96385074", "ean_8", true)).toBe(false);
+    const c = new ReadVoter();
+    c.accept("4006381333931", "ean_13", false);
+    c.accept("5901234123457", "ean_13", false);
+    c.accept("4006381333931", "ean_13", false);
+    expect(c.accept("4006381333931", "ean_13", false)).toBe(false); // a different number was seen in between
+  });
+  it("uses a code with no position box", () => {
+    expect(pickHit([{ rawValue: "4006381333931", format: "ean_13" }], 200, 100)?.rawValue).toBe("4006381333931");
   });
 });
 

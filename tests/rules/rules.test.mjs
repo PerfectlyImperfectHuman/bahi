@@ -37,7 +37,7 @@ async function test(name, fn) {
 
 // ── Shop data ──────────────────────────────────────────────────────────────
 for (const table of ["customers", "suppliers", "transactions", "products", "expenses",
-  "kists", "kistInstallments", "cheques", "stockAdjustments"]) {
+  "kists", "kistInstallments", "cheques", "stockAdjustments", "branches", "committees"]) {
   await test(`owner can write ${table}`, () =>
     assertSucceeds(setDoc(doc(alice, "users", "alice", table, "c1"), rec())));
 }

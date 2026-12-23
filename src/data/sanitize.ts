@@ -12,7 +12,7 @@
  *     values (forward compatibility), with a cap on how many.
  */
 import type { SyncableTable, AnyRecord } from "./schema";
-import { roundMoney } from "@/lib/utils";
+import { roundMoney, MAX_AMOUNT } from "@/lib/utils";
 import type { Settings } from "@/types";
 
 type Rec = Record<string, unknown>;
@@ -140,6 +140,39 @@ const items: Field = (v) => {
     });
   return out.length ? out : undefined;
 };
+
+// ── committees ───────────────────────────────────────────────────────────────
+
+export const COMMITTEE_MAX_MEMBERS = 60;
+const MEMBER_ID = /^[A-Za-z0-9_-]{1,40}$/;
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Members in turn order: unique ids, a name each; null when fewer than 2 are usable. */
+function committeeMembers(v: unknown): Rec[] | null {
+  if (!Array.isArray(v)) return null;
+  const seen = new Set<string>();
+  const out: Rec[] = [];
+  for (const m of v.slice(0, COMMITTEE_MAX_MEMBERS)) {
+    if (!m || typeof m !== "object" || Array.isArray(m)) continue;
+    const r = m as Rec;
+    if (typeof r.id !== "string" || !MEMBER_ID.test(r.id) || seen.has(r.id)) continue;
+    if (typeof r.name !== "string" || !r.name.trim()) continue;
+    seen.add(r.id);
+    const one: Rec = { id: r.id, name: r.name.slice(0, 80) };
+    if (typeof r.phone === "string" && r.phone.trim()) one.phone = r.phone.slice(0, 30);
+    out.push(one);
+  }
+  return out.length >= 2 ? out : null;
+}
+
+/** A month index key ("0" … "N-1") for a committee of N members, or null. */
+function monthKey(k: string, n: number): string | null {
+  if (!/^\d{1,2}$/.test(k)) return null;
+  const i = Number(k);
+  return i < n ? String(i) : null;
+}
+
+const plainObj = (v: unknown): v is Rec => !!v && typeof v === "object" && !Array.isArray(v);
 
 // ── table shapes ─────────────────────────────────────────────────────────────
 
@@ -349,6 +382,66 @@ const SHAPES: Record<SyncableTable, Record<string, Field>> = {
     name: str(80, true),
     address: optStr(200),
     phone: optStr(30),
+    isActive: bool(true),
+  },
+  committees: {
+    ...common,
+    name: str(80, true),
+    amount: (v) => {
+      if (!finite(v)) throw new Reject();
+      const n = roundMoney(Number(v));
+      if (n <= 0 || n > MAX_AMOUNT) throw new Reject();
+      return n;
+    },
+    startMonth: (v) => {
+      if (typeof v === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(v)) return v;
+      throw new Reject();
+    },
+    members: (v) => {
+      const m = committeeMembers(v);
+      if (!m) throw new Reject();
+      return m;
+    },
+    paid: (v, rec) => {
+      const members = committeeMembers(rec.members) ?? [];
+      const ids = new Set(members.map((m) => m.id as string));
+      const out: Rec = {};
+      if (!plainObj(v)) return out;
+      for (const [k, list] of Object.entries(v)) {
+        const key = monthKey(k, members.length);
+        if (key === null || !Array.isArray(list)) continue;
+        const clean = Array.from(new Set(list.filter((x): x is string => typeof x === "string" && ids.has(x))));
+        if (clean.length) out[key] = clean;
+      }
+      return out;
+    },
+    paidAt: (v, rec) => {
+      if (!plainObj(v)) return undefined;
+      const members = committeeMembers(rec.members) ?? [];
+      const ids = new Set(members.map((m) => m.id as string));
+      const out: Rec = {};
+      let n = 0;
+      for (const [k, d] of Object.entries(v)) {
+        if (n >= COMMITTEE_MAX_MEMBERS * COMMITTEE_MAX_MEMBERS) break;
+        const [month, member, ...rest] = k.split(":");
+        if (rest.length || monthKey(month ?? "", members.length) === null || !ids.has(member ?? "")) continue;
+        if (typeof d !== "string" || !YMD.test(d)) continue;
+        out[`${Number(month)}:${member}`] = d;
+        n++;
+      }
+      return Object.keys(out).length ? out : undefined;
+    },
+    given: (v, rec) => {
+      const n = (committeeMembers(rec.members) ?? []).length;
+      const out: Rec = {};
+      if (!plainObj(v)) return out;
+      for (const [k, d] of Object.entries(v)) {
+        const key = monthKey(k, n);
+        if (key !== null && isDateLike(d)) out[key] = d;
+      }
+      return out;
+    },
+    notes: optStr(500),
     isActive: bool(true),
   },
 };

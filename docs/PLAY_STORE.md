@@ -42,6 +42,12 @@ npm run android:release
 
 The file to upload is `android/app/build/outputs/bundle/release/app-release.aab`.
 
+If you were sent an **unsigned** AAB (built without your key), sign it with your upload key before uploading:
+
+```bash
+jarsigner -keystore bahi-upload.jks -signedjar munshi-release.aab munshi-release-unsigned.aab bahi-upload
+```
+
 ## 3. Create the app in Play Console
 
 1. Go to [play.google.com/console](https://play.google.com/console) and pay the $25.
@@ -70,7 +76,7 @@ Google re-signs the app with its own key. Google sign-in only works if Firebase 
 
 ## 5. Deploy the new security rules
 
-Account deletion needs the updated rules, so deploy them before anyone can install from Play:
+Account deletion and the committee book need the updated rules, so deploy them before anyone can install from Play:
 
 ```bash
 npx firebase-tools deploy --only firestore:rules --project bahi---digital-khata
@@ -159,6 +165,7 @@ Munshi keeps the khata for Pakistani shops. Write udhar in seconds, know exactly
 
 KHATA (UDHAR)
 • Udhar diya / Paisay mile in one tap
+• Or just say it: "Ali ko 500 udhar" (Urdu or English)
 • See who owes you, and since when
 • Send a payment reminder on WhatsApp
 • Share a clean statement picture with a customer
@@ -170,6 +177,7 @@ ROZNAMCHA
 
 BILLS AND STOCK
 • Make a bill in seconds: tap items or scan the barcode
+• 150,000+ products known by their barcode, even without internet
 • Cash, JazzCash / Easypaisa or bank
 • Stock goes down by itself; see what is running low
 • Print on a Bluetooth receipt printer
@@ -177,13 +185,17 @@ BILLS AND STOCK
 REPORTS
 • Profit, sales, best-selling items and dues by day, week or month
 
+ALSO
+• Committee (BC) book: who has paid this month and whose turn it is
+• Zakat calculator that starts from your shop's own cash, stock and udhar
+
 SAFE
 • Everything stays on your phone, even without internet
 • Sign in once with Google (free) to keep a safe copy online and use the same shop on two phones
 • Lock Munshi with your fingerprint
 • Daily backup file on the phone
 
-Simple for a small shop. More tools when you need them: wholesale prices and cartons, staff, branches, cheques and FBR invoices.
+Simple for a small shop. More tools when you need them: wholesale prices and cartons, helpers, branches, cheques and FBR invoices.
 
 No ads. Your shop's data is yours. Delete your account at any time from inside the app.
 ```
@@ -203,6 +215,7 @@ No ads. Your shop's data is yours. Delete your account at any time from inside t
 
 کھاتہ (ادھار)
 • ایک ٹچ میں: ادھار دیا / پیسے ملے
+• یا بس بولیں: "علی کو 500 ادھار"
 • کس نے کتنا دینا ہے، اور کب سے
 • واٹس ایپ پر یاد دہانی بھیجیں
 • گاہک کو صاف حساب کی تصویر بھیجیں
@@ -214,6 +227,7 @@ No ads. Your shop's data is yours. Delete your account at any time from inside t
 
 بل اور اسٹاک
 • سیکنڈوں میں بل: چیز دبائیں یا بارکوڈ اسکین کریں
+• ڈیڑھ لاکھ سے زیادہ چیزیں بارکوڈ سے پہچانی جاتی ہیں، بغیر انٹرنیٹ بھی
 • نقد، جیز کیش / ایزی پیسہ یا بینک
 • اسٹاک خود کم ہوتا ہے؛ پتا چلے کیا ختم ہو رہا ہے
 • بلوٹوتھ رسید پرنٹر پر پرنٹ
@@ -221,13 +235,17 @@ No ads. Your shop's data is yours. Delete your account at any time from inside t
 رپورٹ
 • منافع، بکری، زیادہ بکنے والی چیزیں اور بقایا: دن، ہفتہ، مہینہ
 
+مزید
+• کمیٹی (بی سی) کا حساب: اس ماہ کس نے دیا اور کس کی باری ہے
+• زکوٰۃ کیلکولیٹر: دکان کے اپنے نقد، اسٹاک اور ادھار سے
+
 محفوظ
 • سب کچھ آپ کے فون میں رہتا ہے، بغیر انٹرنیٹ بھی
 • ایک بار گوگل سے سائن اِن کریں (مفت): آن لائن محفوظ کاپی، اور دو فونوں پر ایک ہی دکان
 • فنگر پرنٹ سے منشی بند کریں
 • فون میں روزانہ بیک اپ فائل
 
-چھوٹی دکان کے لیے سادہ۔ ضرورت ہو تو مزید: ہول سیل قیمت اور کارٹن، اسٹاف، برانچیں، چیک اور FBR بل۔
+چھوٹی دکان کے لیے سادہ۔ ضرورت ہو تو مزید: ہول سیل قیمت اور کارٹن، مددگار، برانچیں، چیک اور FBR بل۔
 
 کوئی اشتہار نہیں۔ آپ کی دکان کا ڈیٹا آپ کا ہے۔ ایپ کے اندر سے کبھی بھی اکاؤنٹ ڈیلیٹ کریں۔
 ```

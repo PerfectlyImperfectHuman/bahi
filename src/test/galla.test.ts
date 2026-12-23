@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   db,
   addExpense,
@@ -177,6 +177,16 @@ describe("galla writes", () => {
   });
 
   it("a forgotten expense written after the count fixes the difference instead of doubling it", async () => {
+    // "3 hours ago" must still be today, whatever time the tests run: pretend it is midday.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(`${todayLocal()}T12:00:00+05:00`));
+    try {
+      await forgottenExpenseCase();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  async function forgottenExpenseCase() {
     const today = todayLocal();
     await setDayCash(today, "opening", 1000);
     await addTransaction({ type: "sale", amount: 500, date: new Date(Date.now() - 3 * 3600_000).toISOString() });
@@ -195,7 +205,7 @@ describe("galla writes", () => {
     day = last((await loadGalla(today, 1)).book);
     expect(day.diff).toBe(0);
     expect(day.close).toBe(1300);
-  });
+  }
 
   it("keeps how an expense was paid; wallet expenses don't leave the galla", async () => {
     const e = await addExpense({ amount: 120, note: "chai", category: "Tea / Food", date: at(D1), method: "wallet" });

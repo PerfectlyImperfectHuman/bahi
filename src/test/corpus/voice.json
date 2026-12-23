@@ -1,0 +1,2926 @@
+{
+ "customers": [
+  "Ali Khan",
+  "Ali Raza",
+  "Aleem Butt",
+  "Imran Qureshi",
+  "Irfan Malik",
+  "Sajid Mehmood",
+  "Shakeel Bhai",
+  "Nadeem Akhtar",
+  "Naveed Iqbal",
+  "Haji Rafiq",
+  "Bilal Store",
+  "Rana Sahab",
+  "Akram Bhai",
+  "Tariq Mechanic",
+  "Zubair Ahmed",
+  "Usman Ghani",
+  "Kashif Raza",
+  "Waqas Butt",
+  "Ustad Javed",
+  "Farhan Electric",
+  "Sadia Baji",
+  "Rehman Driver",
+  "Hamza Tailor",
+  "Yasir Doctor",
+  "Asif Paan Wala",
+  "محمد اسلم",
+  "شاہد بھائی",
+  "حاجی بشیر",
+  "نعیم چاچا",
+  "ثاقب علی",
+  "خالد قصائی",
+  "زاہد حسین",
+  "فیصل ملک",
+  "باجی نسرین",
+  "استاد نذیر",
+  "رشید دودھ والا",
+  "منیر احمد",
+  "طاہر بھائی",
+  "جمیل سبزی والا",
+  "شوکت صاحب"
+ ],
+ "lines": [
+  {
+   "text": "Khalid qasai wala ne Rs 4450 jama karaye",
+   "customer": "خالد قصائی",
+   "amount": 4450,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "عرفان نے ایزی پیسہ پر تین سو پچاس بھیجے",
+   "customer": "Irfan Malik",
+   "amount": 350,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Javed ne 2600 wapas kiye",
+   "customer": "Ustad Javed",
+   "amount": 2600,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "یاسر نے ادھار کے 850 روپے واپس کر دیے",
+   "customer": "Yasir Doctor",
+   "amount": 850,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Faisal se paanch lakh received",
+   "customer": "فیصل ملک",
+   "amount": 500000,
+   "kind": "payment",
+   "style": "mixed"
+  },
+  {
+   "text": "ali raza ke khate mein 7700 daal do",
+   "customer": "Ali Raza",
+   "amount": 7700,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Sadia ko pachaas rupay diye udhar pe",
+   "customer": "Sadia Baji",
+   "amount": 50,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Asif ke khate mein se saadhe teen sau kam kar do, paise de gaya",
+   "customer": "Asif Paan Wala",
+   "amount": 350,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Imran do darjan anday le gaya, dhai sau rupay udhar",
+   "customer": "Imran Qureshi",
+   "amount": 250,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Tariq ne easypaisa pe sattar hazar rupay bhej diye",
+   "customer": "Tariq Mechanic",
+   "amount": 70000,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Tahir bought groceries for four lakh on credit",
+   "customer": "طاہر بھائی",
+   "amount": 400000,
+   "kind": "credit",
+   "style": "english"
+  },
+  {
+   "text": "عثمان غنی نے پندرہ ہزار تین سو کا سامان لیا",
+   "customer": "Usman Ghani",
+   "amount": 15300,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Imran ne jazzcash se Rs. 960 bheje",
+   "customer": "Imran Qureshi",
+   "amount": 960,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Saadia baji ne pachattar ka saman liya",
+   "customer": "Sadia Baji",
+   "amount": 75,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "saqib se chhe sau pachattar vasool hue",
+   "customer": "ثاقب علی",
+   "amount": 675,
+   "kind": "payment",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "Shakil bhai took one thousand two hundred ninety rupees ka saman udhar",
+   "customer": "Shakeel Bhai",
+   "amount": 1290,
+   "kind": "credit",
+   "style": "mixed"
+  },
+  {
+   "text": "Shakil bhai se 83,000 wasool",
+   "customer": "Shakeel Bhai",
+   "amount": 83000,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Nasreen baji ne 250000 ka saman liya",
+   "customer": "باجی نسرین",
+   "amount": 250000,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "haan Faisal Malik ke khatay me Rs 88000 daal do.",
+   "customer": "فیصل ملک",
+   "amount": 88000,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "محمد اسلم نے 3,910 روپے کا کوکنگ آئل ادھار لیا",
+   "customer": "محمد اسلم",
+   "amount": 3910,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "شوکت سے ۷۸۵ وصول ہوئے",
+   "customer": "شوکت صاحب",
+   "amount": 785,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "آصف پان والا نے ایک ہزار جمع کروائے",
+   "customer": "Asif Paan Wala",
+   "amount": 1000,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "ندیم اختر کے نام 80,500 روپے ادھار لکھو",
+   "customer": "Nadeem Akhtar",
+   "amount": 80500,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "asif pan wale ne pachaas hazar do sau ki payment kar di .",
+   "customer": "Asif Paan Wala",
+   "amount": 50200,
+   "kind": "payment",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "Zubair ne cheeni ke saadhe chaar sau de diye",
+   "customer": "Zubair Ahmed",
+   "amount": 450,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "عمران نے ادائیگی کی اٹھارہ سو",
+   "customer": "Imran Qureshi",
+   "amount": 1800,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "حاجی رفیق نے پانچ سو پچیس جمع کروائے",
+   "customer": "Haji Rafiq",
+   "amount": 525,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "وصول ہوئے ۱۷۵۰۰۰ سعدیہ باجی سے",
+   "customer": "Sadia Baji",
+   "amount": 175000,
+   "kind": "payment",
+   "style": "urdu",
+   "unusual_order": true
+  },
+  {
+   "text": "Rana Sahab ka 750 ka bill udhar",
+   "customer": "Rana Sahab",
+   "amount": 750,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "acha Dr Yasir nay paune do hajar ka samaan lia.",
+   "customer": "Yasir Doctor",
+   "amount": 1750,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "نذیر سے 11,000 وصول ہوئے",
+   "customer": "استاد نذیر",
+   "amount": 11000,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "450,000 wasool Shaukat sahib se",
+   "customer": "شوکت صاحب",
+   "amount": 450000,
+   "kind": "payment",
+   "style": "roman",
+   "unusual_order": true
+  },
+  {
+   "text": "Bilal store wale ke account mein two lakh udhar add karo",
+   "customer": "Bilal Store",
+   "amount": 200000,
+   "kind": "credit",
+   "style": "mixed"
+  },
+  {
+   "text": "Kashif paid 49,500 udhar ka",
+   "customer": "Kashif Raza",
+   "amount": 49500,
+   "kind": "payment",
+   "style": "mixed"
+  },
+  {
+   "text": "ڈاکٹر یاسر کا چار سو کا بل ادھار",
+   "customer": "Yasir Doctor",
+   "amount": 400,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "علی خان کو 8,750 روپے ادھار",
+   "customer": "Ali Khan",
+   "amount": 8750,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "500 ادھار ثاقب کو",
+   "customer": "ثاقب علی",
+   "amount": 500,
+   "kind": "credit",
+   "style": "urdu",
+   "unusual_order": true
+  },
+  {
+   "text": "علی رضا سے ۱۲۰۰ ملے",
+   "customer": "Ali Raza",
+   "amount": 1200,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Waqas Butt se do hazar rupay mile",
+   "customer": "Waqas Butt",
+   "amount": 2000,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "منیر احمد سے ۵۵۵۰ وصول ہوئے",
+   "customer": "منیر احمد",
+   "amount": 5550,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "zahid ko 4410 diay udhar pe",
+   "customer": "زاہد حسین",
+   "amount": 4410,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "رفیق کے کھاتے میں 180 ڈال دو",
+   "customer": "Haji Rafiq",
+   "amount": 180,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "ثاقب علی نے چینی کے 2510 جمع کروائے",
+   "customer": "ثاقب علی",
+   "amount": 2510,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Rasheed ny jazzcash se 960 bheje .",
+   "customer": "رشید دودھ والا",
+   "amount": 960,
+   "kind": "payment",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "جمیل کے کھاتے میں پانچ لاکھ لکھ دو",
+   "customer": "جمیل سبزی والا",
+   "amount": 500000,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Shakeel ki taraf se 450000 aaye",
+   "customer": "Shakeel Bhai",
+   "amount": 450000,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Nasreen paid back Rs 5,600",
+   "customer": "باجی نسرین",
+   "amount": 5600,
+   "kind": "payment",
+   "style": "english"
+  },
+  {
+   "text": "Doctor Yasir ko 350 diye udhar pe",
+   "customer": "Yasir Doctor",
+   "amount": 350,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Ali Raza ka sawa sau rupees udhar mai likh lo",
+   "customer": "Ali Raza",
+   "amount": 125,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "استاد جاوید سے 120,000 وصول",
+   "customer": "Ustad Javed",
+   "amount": 120000,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "زبیر احمد نے ایزی پیسہ پر چار لاکھ دس ہزار بھیجے",
+   "customer": "Zubair Ahmed",
+   "amount": 410000,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Usman ke khate mein se 20 rupay kam kar do, paise de gaya",
+   "customer": "Usman Ghani",
+   "amount": 20,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Tahir ko saadhe pandrah hazar udhar de diye",
+   "customer": "طاہر بھائی",
+   "amount": 15500,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Bilal Store ke naam Rs. 47,500 udhar likho",
+   "customer": "Bilal Store",
+   "amount": 47500,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "باجی نسرین سے 7,470 وصول",
+   "customer": "باجی نسرین",
+   "amount": 7470,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Faisal borrowed sixty-one thousand five hundred",
+   "customer": "فیصل ملک",
+   "amount": 61500,
+   "kind": "credit",
+   "style": "english"
+  },
+  {
+   "text": "One hundred and twenty-five rupees mile Zubair Ahmed se",
+   "customer": "Zubair Ahmed",
+   "amount": 125,
+   "kind": "payment",
+   "style": "mixed",
+   "unusual_order": true
+  },
+  {
+   "text": "Nadeem Akhtar ke khatay me se 9510 kam kar do, paise de gaya",
+   "customer": "Nadeem Akhtar",
+   "amount": 9510,
+   "kind": "payment",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "نوید کے کھاتے میں تیس لکھ دو",
+   "customer": "Naveed Iqbal",
+   "amount": 30,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "استاد نذیر نے ادائیگی کی ۹۰۰",
+   "customer": "استاد نذیر",
+   "amount": 900,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Zahid Hussain ko four lakh twenty thousand credit pe de do",
+   "customer": "زاہد حسین",
+   "amount": 420000,
+   "kind": "credit",
+   "style": "mixed"
+  },
+  {
+   "text": "کاشف رضا کے نام ۸۳۰۰۰ روپے ادھار لکھو",
+   "customer": "Kashif Raza",
+   "amount": 83000,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "dhai lakh rupay Akram ke khate mein likh do",
+   "customer": "Akram Bhai",
+   "amount": 250000,
+   "kind": "credit",
+   "style": "roman",
+   "unusual_order": true
+  },
+  {
+   "text": "Das hazar wasool Nasreen baji se",
+   "customer": "باجی نسرین",
+   "amount": 10000,
+   "kind": "payment",
+   "style": "roman",
+   "unusual_order": true
+  },
+  {
+   "text": "Naeem ka one lakh fifty thousand ka bill udhar likh do",
+   "customer": "نعیم چاچا",
+   "amount": 150000,
+   "kind": "credit",
+   "style": "mixed"
+  },
+  {
+   "text": "likho Saqib ke naam chhe hazar rupay udhar likho",
+   "customer": "ثاقب علی",
+   "amount": 6000,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "عرفان ملک نے ادائیگی کی پچیس ہزار روپے",
+   "customer": "Irfan Malik",
+   "amount": 25000,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "نعیم چاچا تیس دے گیا",
+   "customer": "نعیم چاچا",
+   "amount": 30,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "خالد ساڑھے پانچ سو دے گیا",
+   "customer": "خالد قصائی",
+   "amount": 550,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "سعدیہ نے ادائیگی کی تین لاکھ",
+   "customer": "Sadia Baji",
+   "amount": 300000,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Tariq mechanic ne bees hazar do sau rupay ka saman liya",
+   "customer": "Tariq Mechanic",
+   "amount": 20200,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Shakeel bhai ne 30 wapas kiye",
+   "customer": "Shakeel Bhai",
+   "amount": 30,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Waqas ko dedh sau credit pe de do",
+   "customer": "Waqas Butt",
+   "amount": 150,
+   "kind": "credit",
+   "style": "mixed"
+  },
+  {
+   "text": "Ustad Nazir ko 4880/- diye udhar pe",
+   "customer": "استاد نذیر",
+   "amount": 4880,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Jameel ka pachees udhar mein likh lo",
+   "customer": "جمیل سبزی والا",
+   "amount": 25,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "طاہر نے ایزی پیسہ پر 17000 روپے بھیجے",
+   "customer": "طاہر بھائی",
+   "amount": 17000,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Bilal store wale saat hazar ek sau rupay ka maal le gaya",
+   "customer": "Bilal Store",
+   "amount": 7100,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Haji Basheer ne jazzcash se saadhe teen lakh bheje",
+   "customer": "حاجی بشیر",
+   "amount": 350000,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "علیم بٹ ایک کلو پتی لے گیا، 350 ادھار",
+   "customer": "Aleem Butt",
+   "amount": 350,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "منیر احمد سے 69,000 روپے وصول ہوئے",
+   "customer": "منیر احمد",
+   "amount": 69000,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "فیصل کی طرف سے ڈھائی ہزار آئے",
+   "customer": "فیصل ملک",
+   "amount": 2500,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "حمزہ درزی کو ڈیڑھ لاکھ ادھار دیے",
+   "customer": "Hamza Tailor",
+   "amount": 150000,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "شوکت صاحب تین سو پچھتر دے گیا",
+   "customer": "شوکت صاحب",
+   "amount": 375,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "ساجد محمود 5940 روپے کا مال لے گیا",
+   "customer": "Sajid Mehmood",
+   "amount": 5940,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Ali khan ke khate mein 175000 rupay daal do",
+   "customer": "Ali Khan",
+   "amount": 175000,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "آصف پان والا نے ایزی پیسہ پر پچاس ہزار بھیجے",
+   "customer": "Asif Paan Wala",
+   "amount": 50000,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "وقاص ۶۵۰ روپے دے گیا",
+   "customer": "Waqas Butt",
+   "amount": 650,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "irfan malik ko sattar udhar, note kar lo",
+   "customer": "Irfan Malik",
+   "amount": 70,
+   "kind": "credit",
+   "style": "mixed"
+  },
+  {
+   "text": "کاشف رضا نے ایزی پیسہ پر گیارہ سو بھیجے",
+   "customer": "Kashif Raza",
+   "amount": 1100,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "ثاقب کے ۲۰۰ باقی لکھ دو",
+   "customer": "ثاقب علی",
+   "amount": 200,
+   "kind": "credit",
+   "style": "urdu",
+   "noisy": true
+  },
+  {
+   "text": "Naveed Iqbal ko saadhe pandrah hazar diye udhar pe",
+   "customer": "Naveed Iqbal",
+   "amount": 15500,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "علی رضا سے 9650 وصول",
+   "customer": "Ali Raza",
+   "amount": 9650,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Aleem butt chhe sau ka maal le gaya",
+   "customer": "Aleem Butt",
+   "amount": 600,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "علیم سے ۱۰ وصول",
+   "customer": "Aleem Butt",
+   "amount": 10,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "رحمان ڈرائیور سے ۱۲۰۰۰۰ روپے وصول ہوئے",
+   "customer": "Rehman Driver",
+   "amount": 120000,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "رشید دودھ والا نے 20 روپے جمع کروائے",
+   "customer": "رشید دودھ والا",
+   "amount": 20,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Shakeel bhai deposited 2.5 lakh rupees",
+   "customer": "Shakeel Bhai",
+   "amount": 250000,
+   "kind": "payment",
+   "style": "english"
+  },
+  {
+   "text": "Zubair ke khate mein nabbe rupay daal do",
+   "customer": "Zubair Ahmed",
+   "amount": 90,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Farhan electric 320 de gaya",
+   "customer": "Farhan Electric",
+   "amount": 320,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Nadeem Akhtar se 400000 wasool hue",
+   "customer": "Nadeem Akhtar",
+   "amount": 400000,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Tahir ne paanch sau bees jama kraye",
+   "customer": "طاہر بھائی",
+   "amount": 520,
+   "kind": "payment",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "وقاص بٹ کو 950 ادھار",
+   "customer": "Waqas Butt",
+   "amount": 950,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Sajid ne Rs 20 jama karwaye",
+   "customer": "Sajid Mehmood",
+   "amount": 20,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Munir Ahmed se 53k wasool hue",
+   "customer": "منیر احمد",
+   "amount": 53000,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Chaalees hazar ek sau Hamza ke khate mein likh do",
+   "customer": "Hamza Tailor",
+   "amount": 40100,
+   "kind": "credit",
+   "style": "roman",
+   "unusual_order": true
+  },
+  {
+   "text": "Rahman driver ne 120000 jama karaye",
+   "customer": "Rehman Driver",
+   "amount": 120000,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "طاہر ایک لاکھ بیس ہزار روپیہ کا مال لے گیا",
+   "customer": "طاہر بھائی",
+   "amount": 120000,
+   "kind": "credit",
+   "style": "urdu",
+   "noisy": true
+  },
+  {
+   "text": "استاد جاوید کو ستر ادھار دیے",
+   "customer": "Ustad Javed",
+   "amount": 70,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "فیصل 53000 روپے کا مال لے گیا",
+   "customer": "فیصل ملک",
+   "amount": 53000,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "ادھار لکھو تین لاکھ پچیس ہزار روپے شوکت کے کھاتے میں",
+   "customer": "شوکت صاحب",
+   "amount": 325000,
+   "kind": "credit",
+   "style": "urdu",
+   "unusual_order": true
+  },
+  {
+   "text": "Nadeem ne dhai hazar ki grocery li udhar pe",
+   "customer": "Nadeem Akhtar",
+   "amount": 2500,
+   "kind": "credit",
+   "style": "mixed"
+  },
+  {
+   "text": "Irfan malik ne 39000/- lauta diye",
+   "customer": "Irfan Malik",
+   "amount": 39000,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Do sau pachees ka saman le gaya Chacha Naeem",
+   "customer": "نعیم چاچا",
+   "amount": 225,
+   "kind": "credit",
+   "style": "roman",
+   "unusual_order": true
+  },
+  {
+   "text": "ji Rana Sahab ko 1700 ka cooking oil udhar pe",
+   "customer": "Rana Sahab",
+   "amount": 1700,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "اکرم بھائی ڈھائی لاکھ کا مال لے گیا",
+   "customer": "Akram Bhai",
+   "amount": 250000,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "suno shaukat ne 120000 rupay wapis kiye",
+   "customer": "شوکت صاحب",
+   "amount": 120000,
+   "kind": "payment",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "استاد نذیر 10 کلو چاول لے گیا، ڈیڑھ ہزار ادھار",
+   "customer": "استاد نذیر",
+   "amount": 1500,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Shahid ki payment aayi two thousand seven hundred fifty",
+   "customer": "شاہد بھائی",
+   "amount": 2750,
+   "kind": "payment",
+   "style": "mixed"
+  },
+  {
+   "text": "Aleem Butt ke pachaas hazar baqi likh do",
+   "customer": "Aleem Butt",
+   "amount": 50000,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Rehman took goods worth Rs 850 on credit",
+   "customer": "Rehman Driver",
+   "amount": 850,
+   "kind": "credit",
+   "style": "english"
+  },
+  {
+   "text": "Farhan electric ne udhar ke 2110 de diay",
+   "customer": "Farhan Electric",
+   "amount": 2110,
+   "kind": "payment",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "Rasheed doodh wala ne 500 wapas kiye",
+   "customer": "رشید دودھ والا",
+   "amount": 500,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "عمران دو درجن انڈے لے گیا، ایک سو پچھتر ادھار",
+   "customer": "Imran Qureshi",
+   "amount": 175,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "sajid mahmood ke naam 4,900 udhaar likho",
+   "customer": "Sajid Mehmood",
+   "amount": 4900,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "Forty thousand udhar for Farhan",
+   "customer": "Farhan Electric",
+   "amount": 40000,
+   "kind": "credit",
+   "style": "english"
+  },
+  {
+   "text": "Tahir bhae chaar hazar do sau ka maal le gya",
+   "customer": "طاہر بھائی",
+   "amount": 4200,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "Kashif Raza ko dedh hazar ka surf udhar pe",
+   "customer": "Kashif Raza",
+   "amount": 1500,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Jameel ne sattar hazar saat sau ka saman liya",
+   "customer": "جمیل سبزی والا",
+   "amount": 70700,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Ustad Javed ko 8,950 cash udhar diye",
+   "customer": "Ustad Javed",
+   "amount": 8950,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Naveed paid Rs 1960",
+   "customer": "Naveed Iqbal",
+   "amount": 1960,
+   "kind": "payment",
+   "style": "english"
+  },
+  {
+   "text": "Tariq ka two hundred ka bill udhar likh do",
+   "customer": "Tariq Mechanic",
+   "amount": 200,
+   "kind": "credit",
+   "style": "mixed"
+  },
+  {
+   "text": "Received three hundred twenty from Usman Ghani",
+   "customer": "Usman Ghani",
+   "amount": 320,
+   "kind": "payment",
+   "style": "english"
+  },
+  {
+   "text": "عرفان ملک اسی ہزار تین سو روپے کا مال لے گیا",
+   "customer": "Irfan Malik",
+   "amount": 80300,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Shahid ko paune teen hazar diye udhar pe",
+   "customer": "شاہد بھائی",
+   "amount": 2750,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "کاشف نے 60500 جمع کروائے",
+   "customer": "Kashif Raza",
+   "amount": 60500,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "علیم بٹ نے ۳۰۵۰ روپے کا گھی کا ڈبہ ادھار لیا",
+   "customer": "Aleem Butt",
+   "amount": 3050,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "چاچا نعیم کو 3500 روپے ادھار دیے",
+   "customer": "نعیم چاچا",
+   "amount": 3500,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Received thirty from Jamil sabzi wala",
+   "customer": "جمیل سبزی والا",
+   "amount": 30,
+   "kind": "payment",
+   "style": "english"
+  },
+  {
+   "text": "ڈاکٹر یاسر کے نام 800 ادھار لکھو",
+   "customer": "Yasir Doctor",
+   "amount": 800,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Muhammad Aslam se 5890 mile",
+   "customer": "محمد اسلم",
+   "amount": 5890,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Shakeel bought groceries for four thousand on credit",
+   "customer": "Shakeel Bhai",
+   "amount": 4000,
+   "kind": "credit",
+   "style": "english"
+  },
+  {
+   "text": "Tahir ke khatay me 6550 daal do",
+   "customer": "طاہر بھائی",
+   "amount": 6550,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "Add 250,000 to Doctor Yasir's khata",
+   "customer": "Yasir Doctor",
+   "amount": 250000,
+   "kind": "credit",
+   "style": "english"
+  },
+  {
+   "text": "Akram bhai ke ek sau pachees baqi likh do",
+   "customer": "Akram Bhai",
+   "amount": 125,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "ندیم سے ۵۶۰ ملے",
+   "customer": "Nadeem Akhtar",
+   "amount": 560,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "وقاص بٹ کو ۲۰۵۰۰ ادھار دیے",
+   "customer": "Waqas Butt",
+   "amount": 20500,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "bilal se 1500 vasool .",
+   "customer": "Bilal Store",
+   "amount": 1500,
+   "kind": "payment",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "jama karaye tees hazar do sau Rana ne",
+   "customer": "Rana Sahab",
+   "amount": 30200,
+   "kind": "payment",
+   "style": "roman",
+   "unusual_order": true
+  },
+  {
+   "text": "عثمان غنی کے نام ساڑھے پندرہ ہزار ادھار لکھو",
+   "customer": "Usman Ghani",
+   "amount": 15500,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "حاجی رفیق کی طرف سے 60000 آئے",
+   "customer": "Haji Rafiq",
+   "amount": 60000,
+   "kind": "payment",
+   "style": "urdu",
+   "noisy": true
+  },
+  {
+   "text": "Aleem butt ki taraf se tees aaye",
+   "customer": "Aleem Butt",
+   "amount": 30,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "عمران قریشی 10 کلو چاول لے گیا، ۵۴۶۰ ادھار",
+   "customer": "Imran Qureshi",
+   "amount": 5460,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Haji Bashir ke account mein 1750 udhar add karo",
+   "customer": "حاجی بشیر",
+   "amount": 1750,
+   "kind": "credit",
+   "style": "mixed"
+  },
+  {
+   "text": "Naveed ne ghee ke 480 de diye",
+   "customer": "Naveed Iqbal",
+   "amount": 480,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "سعدیہ سے چار لاکھ ملے",
+   "customer": "Sadia Baji",
+   "amount": 400000,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "بلال سٹور نے ادائیگی کی 180 روپے",
+   "customer": "Bilal Store",
+   "amount": 180,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "بلال کے ۲۵۰۰۰۰ باقی لکھ دو",
+   "customer": "Bilal Store",
+   "amount": 250000,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "وقاص نے ادائیگی کی 800",
+   "customer": "Waqas Butt",
+   "amount": 800,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "طارق مکینک نے آٹے کے 4500 روپے جمع کروائے",
+   "customer": "Tariq Mechanic",
+   "amount": 4500,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "جاوید نے 69000 جمع کروائے",
+   "customer": "Ustad Javed",
+   "amount": 69000,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Khalid borrowed 300,000",
+   "customer": "خالد قصائی",
+   "amount": 300000,
+   "kind": "credit",
+   "style": "english"
+  },
+  {
+   "text": "Rs 6,400 wasool Waqas Butt se",
+   "customer": "Waqas Butt",
+   "amount": 6400,
+   "kind": "payment",
+   "style": "roman",
+   "unusual_order": true
+  },
+  {
+   "text": "ثاقب علی نے ادائیگی کی پانچ سو روپے",
+   "customer": "ثاقب علی",
+   "amount": 500,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Wapas kiye Aslam ne 3 lakh",
+   "customer": "محمد اسلم",
+   "amount": 300000,
+   "kind": "payment",
+   "style": "roman",
+   "unusual_order": true
+  },
+  {
+   "text": "Naeem chacha ke khate mein se 1600 kam kar do, paise de gaya",
+   "customer": "نعیم چاچا",
+   "amount": 1600,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Akram bhai ne jazzcash se teen lakh pachaas hazar rupay bheje",
+   "customer": "Akram Bhai",
+   "amount": 350000,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Zahid Hussain aath sau pachattar de gaya",
+   "customer": "زاہد حسین",
+   "amount": 875,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "ustaad Javed ne Rs 4300 ka saman udhar liya",
+   "customer": "Ustad Javed",
+   "amount": 4300,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "عثمان غنی نے 8700 روپے کا سامان ادھار لیا",
+   "customer": "Usman Ghani",
+   "amount": 8700,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "acha udhar likho chhe sau zahid hussain ke khaate mein",
+   "customer": "زاہد حسین",
+   "amount": 600,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true,
+   "unusual_order": true
+  },
+  {
+   "text": "Zubair ka gyarah sau ka bill udhar likh do",
+   "customer": "Zubair Ahmed",
+   "amount": 1100,
+   "kind": "credit",
+   "style": "mixed"
+  },
+  {
+   "text": "علی خان نے ایزی پیسہ پر 98000 بھیجے",
+   "customer": "Ali Khan",
+   "amount": 98000,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "زبیر احمد سے سوا ہزار وصول ہوئے",
+   "customer": "Zubair Ahmed",
+   "amount": 1250,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Munir Ahmed ka chaar sau ka bill udhar likh do",
+   "customer": "منیر احمد",
+   "amount": 400,
+   "kind": "credit",
+   "style": "mixed"
+  },
+  {
+   "text": "Usman Ghani ki taraf se 5,060/- aaye",
+   "customer": "Usman Ghani",
+   "amount": 5060,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "acha Naeem chacha ny sattar jamma karwaye",
+   "customer": "نعیم چاچا",
+   "amount": 70,
+   "kind": "payment",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "Sajid ne 120 ki payment kar di",
+   "customer": "Sajid Mehmood",
+   "amount": 120,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Imran Qureshi ne sabzi ke paune do hazar de diye",
+   "customer": "Imran Qureshi",
+   "amount": 1750,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Navid Iqbal ke khate mein Rs 91000 daal do",
+   "customer": "Naveed Iqbal",
+   "amount": 91000,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "بشیر نے ڈیڑھ لاکھ کی ادائیگی کر دی",
+   "customer": "حاجی بشیر",
+   "amount": 150000,
+   "kind": "payment",
+   "style": "urdu",
+   "noisy": true
+  },
+  {
+   "text": "وصول ہوئے 500 فرحان الیکٹرک سے",
+   "customer": "Farhan Electric",
+   "amount": 500,
+   "kind": "payment",
+   "style": "urdu",
+   "unusual_order": true
+  },
+  {
+   "text": "Rafiq 1 kilo chai ki patti le gaya, aath sau udhar",
+   "customer": "Haji Rafiq",
+   "amount": 800,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "عمران قریشی کے کھاتے میں آٹھ سو پچیس لکھ دو",
+   "customer": "Imran Qureshi",
+   "amount": 825,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "باجی نسرین گیارہ سو روپیہ دے گئی",
+   "customer": "باجی نسرین",
+   "amount": 1100,
+   "kind": "payment",
+   "style": "urdu",
+   "noisy": true
+  },
+  {
+   "text": "عمران 3 پیکٹ دودھ لے گیا، 1,420 ادھار",
+   "customer": "Imran Qureshi",
+   "amount": 1420,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "حمزہ ٹیلر کے کھاتے میں 8820 لکھ دو",
+   "customer": "Hamza Tailor",
+   "amount": 8820,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "محمد اسلم کو ساڑھے سات ہزار ادھار",
+   "customer": "محمد اسلم",
+   "amount": 7500,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "رشید دودھ والا نے 1,790 واپس کیے",
+   "customer": "رشید دودھ والا",
+   "amount": 1790,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "رحمان سے 1 لاکھ ملے",
+   "customer": "Rehman Driver",
+   "amount": 100000,
+   "kind": "payment",
+   "style": "urdu",
+   "noisy": true
+  },
+  {
+   "text": "عثمان کے نام 60 روپے ادھار لکھو",
+   "customer": "Usman Ghani",
+   "amount": 60,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Waqas took paanch hazar ek sau ka saman udhar",
+   "customer": "Waqas Butt",
+   "amount": 5100,
+   "kind": "credit",
+   "style": "mixed"
+  },
+  {
+   "text": "علی خان کو 80 ادھار",
+   "customer": "Ali Khan",
+   "amount": 80,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "ندیم نے نو ہزار پانچ سو کی ادائیگی کر دی",
+   "customer": "Nadeem Akhtar",
+   "amount": 9500,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "فرحان الیکٹرک نے آٹے کے ساڑھے چار سو روپیہ جمع کروائے",
+   "customer": "Farhan Electric",
+   "amount": 450,
+   "kind": "payment",
+   "style": "urdu",
+   "noisy": true
+  },
+  {
+   "text": "100 Irfan Malik ke khate mein likh do",
+   "customer": "Irfan Malik",
+   "amount": 100,
+   "kind": "credit",
+   "style": "roman",
+   "unusual_order": true
+  },
+  {
+   "text": "Lend 250,000 to Sajid Mehmood",
+   "customer": "Sajid Mehmood",
+   "amount": 250000,
+   "kind": "credit",
+   "style": "english"
+  },
+  {
+   "text": "Nazir ne baarah sau ka sabun udhar liya",
+   "customer": "استاد نذیر",
+   "amount": 1200,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "ji Rafiq se 1250 rupaye wasul hue .",
+   "customer": "Haji Rafiq",
+   "amount": 1250,
+   "kind": "payment",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "Khalid qasai wala se 29500 mile",
+   "customer": "خالد قصائی",
+   "amount": 29500,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Faisal ne 200 lauta diye",
+   "customer": "فیصل ملک",
+   "amount": 200,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Shahid ko 1500 rupay udhar",
+   "customer": "شاہد بھائی",
+   "amount": 1500,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Muhammad Aslam ko pachees hazar credit pe de do",
+   "customer": "محمد اسلم",
+   "amount": 25000,
+   "kind": "credit",
+   "style": "mixed"
+  },
+  {
+   "text": "حاجی رفیق کو تین لاکھ نقد ادہار دئیے",
+   "customer": "Haji Rafiq",
+   "amount": 300000,
+   "kind": "credit",
+   "style": "urdu",
+   "noisy": true
+  },
+  {
+   "text": "Ninety-five thousand five hundred udhar for Rafiq",
+   "customer": "Haji Rafiq",
+   "amount": 95500,
+   "kind": "credit",
+   "style": "english"
+  },
+  {
+   "text": "Chacha Naeem ne assi hazar jama karaye",
+   "customer": "نعیم چاچا",
+   "amount": 80000,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Bilal ke khate mein saadhe teen sau daal do",
+   "customer": "Bilal Store",
+   "amount": 350,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "ali raza ko 1040 udhaar de diay",
+   "customer": "Ali Raza",
+   "amount": 1040,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "Shakil bhai ki payment aayi four hundred and eighty",
+   "customer": "Shakeel Bhai",
+   "amount": 480,
+   "kind": "payment",
+   "style": "mixed"
+  },
+  {
+   "text": "Ustad Nazir ne 16,000 ada kiye",
+   "customer": "استاد نذیر",
+   "amount": 16000,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "عرفان سے ۹۸۰۰ روپے وصول ہوئے",
+   "customer": "Irfan Malik",
+   "amount": 9800,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Give Sajid Mahmood 63000 on credit",
+   "customer": "Sajid Mehmood",
+   "amount": 63000,
+   "kind": "credit",
+   "style": "english"
+  },
+  {
+   "text": "ustad nazir se rs. 2300 miley .",
+   "customer": "استاد نذیر",
+   "amount": 2300,
+   "kind": "payment",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "Jameel se tees mile",
+   "customer": "جمیل سبزی والا",
+   "amount": 30,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "زاہد نے آٹھ سو پچھتر ادا کیے",
+   "customer": "زاہد حسین",
+   "amount": 875,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "رحمان نے 66,500 ادا کیے",
+   "customer": "Rehman Driver",
+   "amount": 66500,
+   "kind": "payment",
+   "style": "urdu",
+   "noisy": true
+  },
+  {
+   "text": "Shahid bhai se 450000 mile",
+   "customer": "شاہد بھائی",
+   "amount": 450000,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Rana sahib ko saat sau pachaas rupay cash udhar diye",
+   "customer": "Rana Sahab",
+   "amount": 750,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "زبیر نے ادھار کے 300 روپے واپس کر دیے",
+   "customer": "Zubair Ahmed",
+   "amount": 300,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "ji Khalid ka Rs 8890 udhar mein likh lo",
+   "customer": "خالد قصائی",
+   "amount": 8890,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "رشید دودھ والا نے ڈھائی سو روپے ادا کیے",
+   "customer": "رشید دودھ والا",
+   "amount": 250,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "حاجی بشیر سے ۶۲۵۰ روپے وصول",
+   "customer": "حاجی بشیر",
+   "amount": 6250,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Farhan electric wala ko 500 cash udhar diye",
+   "customer": "Farhan Electric",
+   "amount": 500,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "منیر احمد نے ادھار کے ۹۱۸۰ واپس کر دیے",
+   "customer": "منیر احمد",
+   "amount": 9180,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Rs 480 wasul Kashif se",
+   "customer": "Kashif Raza",
+   "amount": 480,
+   "kind": "payment",
+   "style": "roman",
+   "noisy": true,
+   "unusual_order": true
+  },
+  {
+   "text": "ساجد محمود نے 2900 ادا کیے",
+   "customer": "Sajid Mehmood",
+   "amount": 2900,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Bashir ko sau pachaas udhar, note kar lo",
+   "customer": "حاجی بشیر",
+   "amount": 150,
+   "kind": "credit",
+   "style": "mixed"
+  },
+  {
+   "text": "اچھا ندیم نے 41,500 جمع کروا دیے",
+   "customer": "Nadeem Akhtar",
+   "amount": 41500,
+   "kind": "payment",
+   "style": "urdu",
+   "noisy": true
+  },
+  {
+   "text": "Ali Raza ne 450 ada kiye",
+   "customer": "Ali Raza",
+   "amount": 450,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Rehman ke khate mein saadhe teen lakh daal do",
+   "customer": "Rehman Driver",
+   "amount": 350000,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Asif ko sawa hazar ke chawal udhar pe",
+   "customer": "Asif Paan Wala",
+   "amount": 1250,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Jameel sabzi wale ne 350 cash jama karaye",
+   "customer": "جمیل سبزی والا",
+   "amount": 350,
+   "kind": "payment",
+   "style": "mixed"
+  },
+  {
+   "text": "آصف پان والا نے ادھار کے 2810 واپس کر دیے",
+   "customer": "Asif Paan Wala",
+   "amount": 2810,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Naveed nau sau bees de gaya",
+   "customer": "Naveed Iqbal",
+   "amount": 920,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Got 1800 from Farhan electric wala",
+   "customer": "Farhan Electric",
+   "amount": 1800,
+   "kind": "payment",
+   "style": "english"
+  },
+  {
+   "text": "رحمان کو 750 ادھار دیے",
+   "customer": "Rehman Driver",
+   "amount": 750,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Zubair Ahmad se Rs. 6850 mile",
+   "customer": "Zubair Ahmed",
+   "amount": 6850,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "dr yasir ny jazzcash se dhayi lakh rupees bheje",
+   "customer": "Yasir Doctor",
+   "amount": 250000,
+   "kind": "payment",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "Ali Raza ne Rs 5900 ka saman udhar liya",
+   "customer": "Ali Raza",
+   "amount": 5900,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "یاسر نے ۵۹۰۰ کا سامان ادھار لیا",
+   "customer": "Yasir Doctor",
+   "amount": 5900,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "ثاقب علی نے ادائیگی کی 175,000",
+   "customer": "ثاقب علی",
+   "amount": 175000,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Rana ko paanch lakh udhar",
+   "customer": "Rana Sahab",
+   "amount": 500000,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "udhar likho 800/- irfan malik ke khate mein",
+   "customer": "Irfan Malik",
+   "amount": 800,
+   "kind": "credit",
+   "style": "roman",
+   "unusual_order": true
+  },
+  {
+   "text": "رانا کے کھاتے میں تین لاکھ پچیس ہزار روپے لکھ دو",
+   "customer": "Rana Sahab",
+   "amount": 325000,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "فیصل بارہ سو دے گیا",
+   "customer": "فیصل ملک",
+   "amount": 1200,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "نعیم سے ۳۴۱۰ وصول ہوئے",
+   "customer": "نعیم چاچا",
+   "amount": 3410,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Rahman driver ka 1,050 udhar mein likh lo",
+   "customer": "Rehman Driver",
+   "amount": 1050,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "شکیل بھائی نے 7100 ادا کیے",
+   "customer": "Shakeel Bhai",
+   "amount": 7100,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Javed ka 4750 ka bill udhar",
+   "customer": "Ustad Javed",
+   "amount": 4750,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Khalid qasai ko chaar lakh cash udhar diye",
+   "customer": "خالد قصائی",
+   "amount": 400000,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Khalid qasai wala ko Rs 19500 cash udhar diye",
+   "customer": "خالد قصائی",
+   "amount": 19500,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Munir ne Rs. 19000 jama karwaye",
+   "customer": "منیر احمد",
+   "amount": 19000,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Tariq sent seventy thousand two hundred through JazzCash",
+   "customer": "Tariq Mechanic",
+   "amount": 70200,
+   "kind": "payment",
+   "style": "english"
+  },
+  {
+   "text": "رشید دودھ والا نے 79500 کا سامان لیا",
+   "customer": "رشید دودھ والا",
+   "amount": 79500,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "shaukat nay panch sau bees rupees ka surf udhar lia",
+   "customer": "شوکت صاحب",
+   "amount": 520,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "haan Zahid Hussain ek dabba ghee le gaya, 800 udhar",
+   "customer": "زاہد حسین",
+   "amount": 800,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "Sadia baji ne 3,550 ka surf udhar liya",
+   "customer": "Sadia Baji",
+   "amount": 3550,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "علی خان کو 3550 روپے نقد ادھار دیے",
+   "customer": "Ali Khan",
+   "amount": 3550,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Waqas Butt ko 9,050 cash udhar diye",
+   "customer": "Waqas Butt",
+   "amount": 9050,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "jamil sabzi wala ke khatay mai teen lac pachaas hajar likh do.",
+   "customer": "جمیل سبزی والا",
+   "amount": 350000,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "hamza tailor teen kilo daal le gya, 650 udhar",
+   "customer": "Hamza Tailor",
+   "amount": 650,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "Saqib ke khate mein Rs. 21500 likh do",
+   "customer": "ثاقب علی",
+   "amount": 21500,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Aleem Butt ke naam saadhe chaar sau udhar likho",
+   "customer": "Aleem Butt",
+   "amount": 450,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Ustaad Javed ke khate mein 2.5 lakh likh do",
+   "customer": "Ustad Javed",
+   "amount": 250000,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "آصف پان والا کو دو لاکھ ادھار دیے",
+   "customer": "Asif Paan Wala",
+   "amount": 200000,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Jameel ne ek lakh das hazar wapas kiye",
+   "customer": "جمیل سبزی والا",
+   "amount": 110000,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "عرفان کے کھاتے میں 6,750 لکھ دو",
+   "customer": "Irfan Malik",
+   "amount": 6750,
+   "kind": "credit",
+   "style": "urdu",
+   "noisy": true
+  },
+  {
+   "text": "فرحان الیکٹرک کے ۷۵۵۰۰ باقی لکھ دو",
+   "customer": "Farhan Electric",
+   "amount": 75500,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "باجی نسرین سے ۸۵۵۰ روپے وصول",
+   "customer": "باجی نسرین",
+   "amount": 8550,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Rasheed doodh wala ne udhar ke Rs. 20 de diye",
+   "customer": "رشید دودھ والا",
+   "amount": 20,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "munir ne 7500 jama krwaye",
+   "customer": "منیر احمد",
+   "amount": 7500,
+   "kind": "payment",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "akram bhaai ko gyarah sau cash udhaar die",
+   "customer": "Akram Bhai",
+   "amount": 1100,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "6700 udhar for Naveed Iqbal",
+   "customer": "Naveed Iqbal",
+   "amount": 6700,
+   "kind": "credit",
+   "style": "english"
+  },
+  {
+   "text": "Rasheed se 8150 wasool hue",
+   "customer": "رشید دودھ والا",
+   "amount": 8150,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "علیم بٹ نے ۴۵۰ واپس کیے",
+   "customer": "Aleem Butt",
+   "amount": 450,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Munir ne easypaisa pe 3050 bhej diye",
+   "customer": "منیر احمد",
+   "amount": 3050,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Bilal Store ke khate mein se 6,650 rupay kam kar do, paise de gaya",
+   "customer": "Bilal Store",
+   "amount": 6650,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Farhan electric returned 350000",
+   "customer": "Farhan Electric",
+   "amount": 350000,
+   "kind": "payment",
+   "style": "english"
+  },
+  {
+   "text": "نذیر نے 4600 کا سامان لیا",
+   "customer": "استاد نذیر",
+   "amount": 4600,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Ali Raza ke khate mein Rs. 50,500 likh do",
+   "customer": "Ali Raza",
+   "amount": 50500,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Haji Rafeeq nau hazar ka maal le gaya",
+   "customer": "Haji Rafiq",
+   "amount": 9000,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Got 60 rupees from Ali Raza",
+   "customer": "Ali Raza",
+   "amount": 60,
+   "kind": "payment",
+   "style": "english"
+  },
+  {
+   "text": "Sadia ne easypaisa pe 9,350 bhej diye",
+   "customer": "Sadia Baji",
+   "amount": 9350,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "لکھو شوکت صاحب کو ۸۸۵۰ روپے نقد اُدھار دئیے",
+   "customer": "شوکت صاحب",
+   "amount": 8850,
+   "kind": "credit",
+   "style": "urdu",
+   "noisy": true
+  },
+  {
+   "text": "ساجد محمود نے ادائیگی کی سوا سو",
+   "customer": "Sajid Mehmood",
+   "amount": 125,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Usman ne 23k lauta diye",
+   "customer": "Usman Ghani",
+   "amount": 23000,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Rasheed doodh wala borrowed Rs 7640",
+   "customer": "رشید دودھ والا",
+   "amount": 7640,
+   "kind": "credit",
+   "style": "english"
+  },
+  {
+   "text": "Shahid ke khate mein 650 likh do",
+   "customer": "شاہد بھائی",
+   "amount": 650,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Rana Sahab 2 kilo cheeni le gaya, teen sau pachees udhar",
+   "customer": "Rana Sahab",
+   "amount": 325,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "اکرم کا سوا لاکھ کا بل ادھار",
+   "customer": "Akram Bhai",
+   "amount": 125000,
+   "kind": "credit",
+   "style": "urdu",
+   "noisy": true
+  },
+  {
+   "text": "باجی نسرین کے کھاتے میں 5 لاکھ ڈال دو",
+   "customer": "باجی نسرین",
+   "amount": 500000,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "نعیم نے 400 واپس کیے",
+   "customer": "نعیم چاچا",
+   "amount": 400,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "جی عثمان نے اُدھار کے چار ہزار پانچ سو روپیہ واپس کر دئیے",
+   "customer": "Usman Ghani",
+   "amount": 4500,
+   "kind": "payment",
+   "style": "urdu",
+   "noisy": true
+  },
+  {
+   "text": "کاشف رضا کے کھاتے میں ڈیڑھ ہزار لکھ دو",
+   "customer": "Kashif Raza",
+   "amount": 1500,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Shahid 20 kilo atta le gaya, Rs. 200 udhar",
+   "customer": "شاہد بھائی",
+   "amount": 200,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Sadia baji ko 250 udhar, note kar lo",
+   "customer": "Sadia Baji",
+   "amount": 250,
+   "kind": "credit",
+   "style": "mixed"
+  },
+  {
+   "text": "Yasir ki payment aayi nine hundred",
+   "customer": "Yasir Doctor",
+   "amount": 900,
+   "kind": "payment",
+   "style": "mixed"
+  },
+  {
+   "text": "بلال نے ادائیگی کی چالیس ہزار روپے",
+   "customer": "Bilal Store",
+   "amount": 40000,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "حمزہ ٹیلر نے 7760 کا سامان لیا",
+   "customer": "Hamza Tailor",
+   "amount": 7760,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Waqas Butt paid nine thousand one hundred rupees udhar ka",
+   "customer": "Waqas Butt",
+   "amount": 9100,
+   "kind": "payment",
+   "style": "mixed"
+  },
+  {
+   "text": "Tahir ne 1,670 jama karwaye",
+   "customer": "طاہر بھائی",
+   "amount": 1670,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Bilal Store ne 4850 ka saman udhar liya",
+   "customer": "Bilal Store",
+   "amount": 4850,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "سعدیہ باجی کو 250,000 ادھار دیے",
+   "customer": "Sadia Baji",
+   "amount": 250000,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Add Rs 37,000 to Tariq's khata",
+   "customer": "Tariq Mechanic",
+   "amount": 37000,
+   "kind": "credit",
+   "style": "english"
+  },
+  {
+   "text": "Rehman ki payment aayi teen lakh bees hazar",
+   "customer": "Rehman Driver",
+   "amount": 320000,
+   "kind": "payment",
+   "style": "mixed"
+  },
+  {
+   "text": "Naveed ne chaar hazar rupay ka saman liya",
+   "customer": "Naveed Iqbal",
+   "amount": 4000,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Zahid ke naam 5200 udhar likho",
+   "customer": "زاہد حسین",
+   "amount": 5200,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Bashir dhai sau ka maal le gaya",
+   "customer": "حاجی بشیر",
+   "amount": 250,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "ثاقب علی نے ساڑھے پندرہ ہزار روپے جمع کروائے",
+   "customer": "ثاقب علی",
+   "amount": 15500,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Shaukat ko 9,850 udhar de diye",
+   "customer": "شوکت صاحب",
+   "amount": 9850,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Rana Sahab ki taraf se 120,000 rupay aaye",
+   "customer": "Rana Sahab",
+   "amount": 120000,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "بشیر کے کھاتے میں 200000 ڈال دو",
+   "customer": "حاجی بشیر",
+   "amount": 200000,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Irfan Malik ka 9700 udhar mein likh lo.",
+   "customer": "Irfan Malik",
+   "amount": 9700,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "Naeem ke khate mein saadhe teen lakh rupay likh do",
+   "customer": "نعیم چاچا",
+   "amount": 350000,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "آصف پان والا کے نام ۳۲۵۰۰ روپے اُدھار لکھو",
+   "customer": "Asif Paan Wala",
+   "amount": 32500,
+   "kind": "credit",
+   "style": "urdu",
+   "noisy": true
+  },
+  {
+   "text": "یاسر کے کھاتے میں ۵۰۰۰ لکھ دو",
+   "customer": "Yasir Doctor",
+   "amount": 5000,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "آصف پان والا کے کھاتے میں 62000 لکھ دو",
+   "customer": "Asif Paan Wala",
+   "amount": 62000,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Shaukat ka atharah sau rupay ka bill udhar",
+   "customer": "شوکت صاحب",
+   "amount": 1800,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "شاہد بھائی کی طرف سے 150 آئے",
+   "customer": "شاہد بھائی",
+   "amount": 150,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Shakil bhai ne online dhai hazar transfer kiye",
+   "customer": "Shakeel Bhai",
+   "amount": 2500,
+   "kind": "payment",
+   "style": "mixed"
+  },
+  {
+   "text": "Ali khan ne nau sau wapas kiye",
+   "customer": "Ali Khan",
+   "amount": 900,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "ساجد محمود سے 500 وصول",
+   "customer": "Sajid Mehmood",
+   "amount": 500,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Navid Iqbal ko paanch lakh udhar de diye",
+   "customer": "Naveed Iqbal",
+   "amount": 500000,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "شاہد کے کھاتے میں ساڑھے چار سو ڈال دو",
+   "customer": "شاہد بھائی",
+   "amount": 450,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "haji rafiq ko rs 500 ka surf udhar pe",
+   "customer": "Haji Rafiq",
+   "amount": 500,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "جاوید نے 11000 ادا کیے",
+   "customer": "Ustad Javed",
+   "amount": 11000,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Zubair Ahmed ko saadhe pandrah hazar diye udhar pe",
+   "customer": "Zubair Ahmed",
+   "amount": 15500,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Payment of 76500 received from Faisal Malik",
+   "customer": "فیصل ملک",
+   "amount": 76500,
+   "kind": "payment",
+   "style": "english"
+  },
+  {
+   "text": "محمد اسلم نے ساڑھے پانچ سو واپس کیے",
+   "customer": "محمد اسلم",
+   "amount": 550,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "رانا کے 35500 باقی لکھ دو",
+   "customer": "Rana Sahab",
+   "amount": 35500,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "زبیر احمد کے نام ۳۴۰۰ روپے ادھار لکھو",
+   "customer": "Zubair Ahmed",
+   "amount": 3400,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Nasreen baji ne jazzcash se saadhe paanch sau rupay bheje",
+   "customer": "باجی نسرین",
+   "amount": 550,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Ustad Nazir ne six thousand two hundred cash jama karaye",
+   "customer": "استاد نذیر",
+   "amount": 6200,
+   "kind": "payment",
+   "style": "mixed"
+  },
+  {
+   "text": "Received five lakh from Rasheed doodh wala",
+   "customer": "رشید دودھ والا",
+   "amount": 500000,
+   "kind": "payment",
+   "style": "english"
+  },
+  {
+   "text": "Aslam ne udhar ke dedh hazar de diye",
+   "customer": "محمد اسلم",
+   "amount": 1500,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Jamil sabzi wala took goods worth 240 on credit",
+   "customer": "جمیل سبزی والا",
+   "amount": 240,
+   "kind": "credit",
+   "style": "english"
+  },
+  {
+   "text": "محمد اسلم نے دو لاکھ پچاس ہزار کا سامان ادھار لیا",
+   "customer": "محمد اسلم",
+   "amount": 250000,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Rehman ko 12,500 diye udhar pe",
+   "customer": "Rehman Driver",
+   "amount": 12500,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "طاہر بھائی ایک ڈبہ گھی لے گیا، 5,530 ادھار",
+   "customer": "طاہر بھائی",
+   "amount": 5530,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Ustad Nazeer borrowed four lakh twenty-five thousand",
+   "customer": "استاد نذیر",
+   "amount": 425000,
+   "kind": "credit",
+   "style": "english"
+  },
+  {
+   "text": "Saqib ne das hazar teen sau jama karwaye",
+   "customer": "ثاقب علی",
+   "amount": 10300,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Ali khan ne jazzcash se 99k rupay bheje",
+   "customer": "Ali Khan",
+   "amount": 99000,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Muhammad Aslam ki taraf se do lakh aaye",
+   "customer": "محمد اسلم",
+   "amount": 200000,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Akram bhai saat sau bees de gaya",
+   "customer": "Akram Bhai",
+   "amount": 720,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "acha khalid qasai wala ne easypaisa pe rs 51000 bhej die",
+   "customer": "خالد قصائی",
+   "amount": 51000,
+   "kind": "payment",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "علی خان نے آٹے کے ۵۰۰ جمع کروائے",
+   "customer": "Ali Khan",
+   "amount": 500,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "منیر نے ادائیگی کی ۴۸۰ روپے",
+   "customer": "منیر احمد",
+   "amount": 480,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "shahid ne sade teen lakh rupay ada kiye.",
+   "customer": "شاہد بھائی",
+   "amount": 350000,
+   "kind": "payment",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "حاجی بشیر سے 60 وصول",
+   "customer": "حاجی بشیر",
+   "amount": 60,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Payment of 750 received from ali khan",
+   "customer": "Ali Khan",
+   "amount": 750,
+   "kind": "payment",
+   "style": "english"
+  },
+  {
+   "text": "Kashif ka nau sau pachattar ka bill udhar",
+   "customer": "Kashif Raza",
+   "amount": 975,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "کاشف نے ساڑھے پانچ سو ادا کیے",
+   "customer": "Kashif Raza",
+   "amount": 550,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Aslam ka paune do hazar ka bill udhar",
+   "customer": "محمد اسلم",
+   "amount": 1750,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Wapas kiye Naveed ne bees hazar rupay",
+   "customer": "Naveed Iqbal",
+   "amount": 20000,
+   "kind": "payment",
+   "style": "roman",
+   "unusual_order": true
+  },
+  {
+   "text": "طارق مکینک ڈیڑھ ہزار دے گیا",
+   "customer": "Tariq Mechanic",
+   "amount": 1500,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Saadia baji paid 6430 udhar ka",
+   "customer": "Sadia Baji",
+   "amount": 6430,
+   "kind": "payment",
+   "style": "mixed"
+  },
+  {
+   "text": "nadeem akhtar ke tees hajar paanch sau baqi likh doo .",
+   "customer": "Nadeem Akhtar",
+   "amount": 30500,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "فیصل ملک کے 3.5 لاکھ باقی لکھ دو",
+   "customer": "فیصل ملک",
+   "amount": 350000,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Aleem ny aath sau pachees ka samaan udhar liya",
+   "customer": "Aleem Butt",
+   "amount": 825,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "Usman Ghani ne 1360 ka atta udhar liya",
+   "customer": "Usman Ghani",
+   "amount": 1360,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Imran qureshi ne 46,000 rupay jama karwaye",
+   "customer": "Imran Qureshi",
+   "amount": 46000,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Akram ko 49k udhar de die",
+   "customer": "Akram Bhai",
+   "amount": 49000,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "منیر سے ۲۲۵۰ روپے وصول",
+   "customer": "منیر احمد",
+   "amount": 2250,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "تیس ہزار پانچ سو ادھار حمزہ ٹیلر کو",
+   "customer": "Hamza Tailor",
+   "amount": 30500,
+   "kind": "credit",
+   "style": "urdu",
+   "unusual_order": true
+  },
+  {
+   "text": "pachees udhar shakeel bhai ko .",
+   "customer": "Shakeel Bhai",
+   "amount": 25,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true,
+   "unusual_order": true
+  },
+  {
+   "text": "Tariq mechanic ke khate mein assi rupay daal do",
+   "customer": "Tariq Mechanic",
+   "amount": 80,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Shahid ko pachaas hazar cash udhar diye",
+   "customer": "شاہد بھائی",
+   "amount": 50000,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "likho Nadeem nay jazzcash se sattar hazar paanch sau bheje",
+   "customer": "Nadeem Akhtar",
+   "amount": 70500,
+   "kind": "payment",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "Asif pan wale ki traf se 250 aye",
+   "customer": "Asif Paan Wala",
+   "amount": 250,
+   "kind": "payment",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "طارق کے کھاتے میں چار لاکھ لکھ دو",
+   "customer": "Tariq Mechanic",
+   "amount": 400000,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "ساجد سے دس وصول",
+   "customer": "Sajid Mehmood",
+   "amount": 10,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Zahid paid ninety-seven thousand udhar ka",
+   "customer": "زاہد حسین",
+   "amount": 97000,
+   "kind": "payment",
+   "style": "mixed"
+  },
+  {
+   "text": "Khalid qasai ko 72k rupay udhar de diye",
+   "customer": "خالد قصائی",
+   "amount": 72000,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "جمیل نے 5,500 ادا کیے",
+   "customer": "جمیل سبزی والا",
+   "amount": 5500,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "شوکت صاحب کے کھاتے میں 150 لکھ دو",
+   "customer": "شوکت صاحب",
+   "amount": 150,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "طاہر کی طرف سے 3050 آئے",
+   "customer": "طاہر بھائی",
+   "amount": 3050,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "عمران قریشی نے آٹے کے پونے تین ہزار جمع کروائے",
+   "customer": "Imran Qureshi",
+   "amount": 2750,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Tariq mistri ne teen sau ka saman udhar liya",
+   "customer": "Tariq Mechanic",
+   "amount": 300,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Baji Nasreen ne saadhe teen hazar ka saman udhar liya",
+   "customer": "باجی نسرین",
+   "amount": 3500,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "اکرم نے 1750 کی ادائیگی کر دی",
+   "customer": "Akram Bhai",
+   "amount": 1750,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "کاشف رضا 2 کلو چینی لے گیا، ۴۵۰ ادھار",
+   "customer": "Kashif Raza",
+   "amount": 450,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Zahid ne online 9,000 transfer kiye",
+   "customer": "زاہد حسین",
+   "amount": 9000,
+   "kind": "payment",
+   "style": "mixed"
+  },
+  {
+   "text": "Hamza darzi ne udhar ke paanch lakh rupay de diye",
+   "customer": "Hamza Tailor",
+   "amount": 500000,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "ندیم اختر کے کھاتے میں 8550 ڈال دو",
+   "customer": "Nadeem Akhtar",
+   "amount": 8550,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "ali raza ne saadhe char hajar lauta diye",
+   "customer": "Ali Raza",
+   "amount": 4500,
+   "kind": "payment",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "Hamza tailor ne 960 ki payment kar di",
+   "customer": "Hamza Tailor",
+   "amount": 960,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "فرحان الیکٹرک نے تیس ہزار جمع کروائے",
+   "customer": "Farhan Electric",
+   "amount": 30000,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "نسرین باجی چار سو پچاس روپے کا مال لے گئی",
+   "customer": "باجی نسرین",
+   "amount": 450,
+   "kind": "credit",
+   "style": "urdu"
+  },
+  {
+   "text": "Javed paid eleven hundred udhar ka",
+   "customer": "Ustad Javed",
+   "amount": 1100,
+   "kind": "payment",
+   "style": "mixed"
+  },
+  {
+   "text": "Bashir paid sixty thousand five hundred rupees",
+   "customer": "حاجی بشیر",
+   "amount": 60500,
+   "kind": "payment",
+   "style": "english"
+  },
+  {
+   "text": "Faisal 7440/- ka maal le gaya",
+   "customer": "فیصل ملک",
+   "amount": 7440,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Zahid Hussain ne chaalees hazar do sau rupay ki payment kar di",
+   "customer": "زاہد حسین",
+   "amount": 40200,
+   "kind": "payment",
+   "style": "roman"
+  },
+  {
+   "text": "Khalid qasai ko 6720 udhar de diye",
+   "customer": "خالد قصائی",
+   "amount": 6720,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "Aleem ne tees ka saman udhar liya",
+   "customer": "Aleem Butt",
+   "amount": 30,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "suno Rana saab ny 4,030 rupay ka doodh udhaar leya",
+   "customer": "Rana Sahab",
+   "amount": 4030,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "Got five lakh rupees from Hamza tailor",
+   "customer": "Hamza Tailor",
+   "amount": 500000,
+   "kind": "payment",
+   "style": "english"
+  },
+  {
+   "text": "Ali khan ka 2400 ka bill udhar",
+   "customer": "Ali Khan",
+   "amount": 2400,
+   "kind": "credit",
+   "style": "roman"
+  },
+  {
+   "text": "acha rafiq ka 98500 udhar mein likh lo",
+   "customer": "Haji Rafiq",
+   "amount": 98500,
+   "kind": "credit",
+   "style": "roman",
+   "noisy": true
+  },
+  {
+   "text": "اکرم بھائی نے آٹے کے ڈیڑھ سو روپے جمع کروائے",
+   "customer": "Akram Bhai",
+   "amount": 150,
+   "kind": "payment",
+   "style": "urdu"
+  },
+  {
+   "text": "Got two hundred from Hamza tailor",
+   "customer": "Hamza Tailor",
+   "amount": 200,
+   "kind": "payment",
+   "style": "english"
+  },
+  {
+   "text": "suno Haji Bashir se chaalees hajar vasool hue",
+   "customer": "حاجی بشیر",
+   "amount": 40000,
+   "kind": "payment",
+   "style": "roman",
+   "noisy": true
+  }
+ ]
+}

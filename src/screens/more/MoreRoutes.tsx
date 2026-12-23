@@ -26,6 +26,8 @@ import {
   Printer,
   RefreshCw,
   Building2,
+  HandCoins,
+  Coins,
   Receipt,
   Store,
   UserCog,
@@ -65,6 +67,8 @@ import { BackupPage, BinPage } from "./DataPages";
 import { StaffPage } from "./StaffPage";
 import { FbrPage } from "./FbrPage";
 import { BranchesPage } from "./BranchesPage";
+import { ZakatPage } from "./ZakatPage";
+import { CommitteesPage, CommitteePage } from "./CommitteePage";
 import { PrinterPage, usePrintPrefs } from "./PrinterPage";
 import { Need } from "@/shell/Need";
 import { useActor } from "@/hooks/useActor";
@@ -87,6 +91,9 @@ export default function MoreRoutes() {
       <Route path="printer" element={<PrinterPage />} />
       <Route path="fbr" element={<Need><FbrPage /></Need>} />
       <Route path="branches" element={<BranchesPage />} />
+      <Route path="zakat" element={<Need><ZakatPage /></Need>} />
+      <Route path="committees" element={<Need><CommitteesPage /></Need>} />
+      <Route path="committees/:id" element={<Need><CommitteePage /></Need>} />
       <Route path="help" element={<HelpPage />} />
       <Route path="*" element={<Navigate to="/more" replace />} />
     </Routes>
@@ -126,6 +133,8 @@ function MoreHub() {
   const pro = modeIncludes(mode, "pro");
   const staffMode = pro && !!settings?.staffMode && !!settings?.pinEnabled;
   const branchesOn = hasFeature(mode, "branches");
+  const committeeOn = hasFeature(mode, "committee") && can("cashOut", actor);
+  const zakatOn = can("profit", actor);
   const branchId = useBranchId();
   const branchNames = useBranchNames();
   const [user, setUser] = useState<User | null>(getCurrentUser());
@@ -200,6 +209,13 @@ function MoreHub() {
         </Group>
         )}
 
+        {(committeeOn || zakatOn) && (
+          <Group>
+            {committeeOn && <Row to="/more/committees" icon={<Icon><Coins className="h-5 w-5" /></Icon>} title={tr("committees")} chevron />}
+            {zakatOn && <Row to="/more/zakat" icon={<Icon><HandCoins className="h-5 w-5" /></Icon>} title={tr("zakat")} chevron />}
+          </Group>
+        )}
+
         {isOwner && (
         <Group title={tr("keep_safe")}>
           <Row
@@ -270,7 +286,7 @@ function PrinterRow() {
         to="/more/printer"
         icon={<Icon tone={prefs.printer ? "ok" : "plain"}><Printer className="h-5 w-5" /></Icon>}
         title={tr("printer")}
-        subtitle={`${printerWidth === "80mm" ? "80" : "58"} mm · ${prefs.printer ? prefs.printer.name : tr("bt_not_set")}`}
+        subtitle={`\u2066${printerWidth === "80mm" ? "80" : "58"} mm\u2069 · ${prefs.printer ? prefs.printer.name : tr("bt_not_set")}`}
         chevron
       />
     );
@@ -284,8 +300,8 @@ function PrinterRow() {
             value={printerWidth}
             onChange={(v) => setPrinterWidth(v)}
             options={[
-              { value: "58mm", label: "58 mm" },
-              { value: "80mm", label: "80 mm" },
+              { value: "58mm", label: "\u206658 mm\u2069" },
+              { value: "80mm", label: "\u206680 mm\u2069" },
             ]}
           />
         </div>

@@ -19,7 +19,7 @@ export function MoneyInput({
 }) {
   return (
     <div className="min-w-0">
-      <label htmlFor={id} className="mb-1.5 block truncate text-sm font-medium text-muted-foreground">
+      <label htmlFor={id} className="mb-1.5 block truncate text-sm font-medium leading-snug text-muted-foreground">
         {label}
       </label>
       <div dir="ltr" className="flex h-12 items-center gap-1.5 rounded-xl border border-input bg-background px-3 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30">

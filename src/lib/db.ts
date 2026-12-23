@@ -41,6 +41,7 @@ export * from "@/data/share";
 export * from "@/data/actor";
 export * from "@/data/staff";
 export * from "@/data/branches";
+export * from "@/data/committees";
 export * from "@/data/branchState";
 export * from "@/data/khata";
 export * from "@/data/galla";

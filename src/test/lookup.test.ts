@@ -200,3 +200,48 @@ describe("lookupProduct", () => {
     expect(await db.lookupCache.count()).toBe(0); // an offline answer isn't remembered
   });
 });
+
+describe("import lists (one file per barcode prefix)", () => {
+  it("picks the longest matching file", async () => {
+    const { shardFor } = await import("@/lib/lookup/seed");
+    const keys = new Set(["6281", "62810", "8690"]);
+    expect(shardFor("6281012345678", keys)).toBe("62810");
+    expect(shardFor("6281912345678", keys)).toBe("6281");
+    expect(shardFor("8961103600707", keys)).toBeNull();
+  });
+  it("finds an imported product from its file, offline lists only", async () => {
+    const fs = await import("node:fs");
+    const files = fs.readdirSync("public/barcodes").filter((f) => /^\d+\.json$/.test(f));
+    const key = files[0].replace(".json", "");
+    const row = JSON.parse(fs.readFileSync(`public/barcodes/${key}.json`, "utf8")).items[0];
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (url: string) => {
+      const name = String(url).split("/barcodes/")[1];
+      if (!name || !fs.existsSync(`public/barcodes/${name}`)) return new Response("", { status: 404 });
+      return new Response(fs.readFileSync(`public/barcodes/${name}`, "utf8"), { status: 200 });
+    }) as typeof fetch;
+    try {
+      const hit = await seedLookup(row[0]);
+      expect(hit?.name).toBe(row[1]);
+      expect(await seedLookup("6299999999992")).toBeNull();
+    } finally {
+      globalThis.fetch = real;
+    }
+  });
+  it("every row has a valid check digit and a readable name", async () => {
+    const fs = await import("node:fs");
+    const ok = (c: string) => {
+      const d = [...c].map(Number);
+      const sum = d.slice(0, -1).reverse().reduce((s, x, i) => s + x * (i % 2 === 0 ? 3 : 1), 0);
+      return (10 - (sum % 10)) % 10 === d[d.length - 1];
+    };
+    const pk = JSON.parse(fs.readFileSync("src/data/seed/pk-products.json", "utf8")).items as string[][];
+    const rows = [...pk];
+    for (const f of fs.readdirSync("public/barcodes").filter((f) => /^\d+\.json$/.test(f)).slice(0, 40))
+      rows.push(...JSON.parse(fs.readFileSync(`public/barcodes/${f}`, "utf8")).items);
+    for (const r of rows) {
+      expect(ok(r[0]), r[0]).toBe(true);
+      expect(r[1].length).toBeGreaterThan(1);
+    }
+  });
+});

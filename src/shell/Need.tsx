@@ -18,6 +18,8 @@ const ROUTE_PERM: [prefix: string, perm: Perm][] = [
   ["/more/fbr", "settings"],
   ["/more/backup", "backup"],
   ["/more/bin", "delete"],
+  ["/more/zakat", "profit"],
+  ["/more/committees", "cashOut"],
 ];
 
 export function routePerm(pathname: string): Perm | null {

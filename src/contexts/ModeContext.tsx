@@ -5,7 +5,7 @@
  */
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react";
 import { initSettings, updateSettings } from "@/lib/db";
-import { hasFeature, normaliseMode, type AppMode, type ProFeature } from "@/lib/modeConfig";
+import { hasFeature, normaliseMode, type AppMode, type Feature } from "@/lib/modeConfig";
 
 interface ModeContextValue {
   mode: AppMode;
@@ -44,6 +44,6 @@ export function useMode(): ModeContextValue {
 }
 
 /** True when the current level shows this Pro tool. */
-export function useFeature(feature: ProFeature): boolean {
+export function useFeature(feature: Feature): boolean {
   return hasFeature(useMode().mode, feature);
 }

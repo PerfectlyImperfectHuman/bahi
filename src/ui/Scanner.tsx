@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Flashlight, FlashlightOff, Keyboard, RefreshCw, X, ZoomIn } from "lucide-react";
 import { useTr } from "@/lib/tr";
-import { beep, getDetector, pickHit, ReadVoter } from "@/lib/scan";
+import { beep, getDetector, pickHit, ReadVoter, secondOpinionAgrees } from "@/lib/scan";
 import { cn } from "@/lib/utils";
 
 export interface ScanFeedback {
@@ -99,7 +99,7 @@ function ScannerBody({
     setError("");
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("NoCamera");
-      const [{ detector }, s] = await Promise.all([
+      const [{ detector, native }, s] = await Promise.all([
         getDetector(),
         navigator.mediaDevices.getUserMedia({
           audio: false,
@@ -156,7 +156,13 @@ function ScannerBody({
             if (!live()) return;
             if (hit) {
               const value = hit.rawValue.trim();
-              const sure = voter.accept(value, hit.format, !!knownRef.current?.(value));
+              const known = !!knownRef.current?.(value);
+              let sure = voter.accept(value, hit.format, known);
+              // The built-in reader double-checks a new shop code before trusting it.
+              if (sure && !known && !native && /^(ean_13|ean_8|upc_a|upc_e)$/.test(hit.format)) {
+                sure = await secondOpinionAgrees(ctx.getImageData(0, 0, canvas.width, canvas.height), value);
+                if (!sure) voter.reset();
+              }
               const now = performance.now();
               if (sure && !(value === lastCode && now - lastAt < 1500)) {
                 lastCode = value;

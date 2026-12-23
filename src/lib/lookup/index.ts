@@ -120,7 +120,7 @@ export function majorityName(entries: Pick<CatalogEntry, "name" | "at">[]): { na
 const YEAR = 365 * 24 * 3600 * 1000;
 
 interface Parts {
-  seed?: { name: string; brand: string; size: string; tags: string[] } | null;
+  seed?: { name: string; brand: string; size: string; tags: string[]; db?: Database } | null;
   facts: FactsHit[];
   bahi?: CatalogEntry[];
   seen?: PriceSeen[];
@@ -155,6 +155,7 @@ export function merge(code: string, parts: Parts, now = Date.now()): ProductInfo
     brand ||= parts.seed.brand;
     size ||= parts.seed.size;
     if (!tags.length) tags = parts.seed.tags;
+    if (!fact && parts.seed.db) dbName = parts.seed.db;
     sources.push("seed");
   }
   if (!name && vote) name = vote.name;

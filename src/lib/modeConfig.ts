@@ -52,9 +52,13 @@ export const PRO_FEATURES = [
 ] as const;
 export type ProFeature = (typeof PRO_FEATURES)[number];
 
-/** True when this level shows the given Pro tool. */
-export function hasFeature(mode: AppMode, _feature: ProFeature): boolean {
-  return modeIncludes(mode, "pro");
+/** Tools that Advanced already shows (and so Pro too). */
+export const ADVANCED_FEATURES = ["committee"] as const;
+export type Feature = ProFeature | (typeof ADVANCED_FEATURES)[number];
+
+/** True when this level shows the given tool. */
+export function hasFeature(mode: AppMode, feature: Feature): boolean {
+  return modeIncludes(mode, (ADVANCED_FEATURES as readonly string[]).includes(feature) ? "advanced" : "pro");
 }
 
 /** The least level each gated screen needs (first path segment). */
