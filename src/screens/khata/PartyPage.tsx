@@ -375,7 +375,7 @@ export default function PartyPage() {
 
       {/* ── The two buttons that matter, always under the thumb ──── */}
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 backdrop-blur lg:start-60">
-        <div className="mx-auto grid max-w-3xl grid-cols-2 gap-3 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:px-6">
+        <div className="mx-auto grid max-w-3xl grid-cols-2 gap-3 px-4 pt-3 pb-[max(0.75rem,var(--sab))] lg:px-6">
           <Button size="lg" variant={isC ? "gave" : "secondary"} onClick={() => setEntryType(plusType)}>
             {tr(isC ? "gave_udhar" : "took_goods")}
           </Button>

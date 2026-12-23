@@ -308,7 +308,7 @@ export default function ItemsHome() {
       </div>
 
       {all.length > 0 && canItems && (
-        <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] end-4 z-20 lg:hidden">
+        <div className="fixed bottom-[calc(5rem+var(--sab))] end-4 z-20 lg:hidden">
           <Button size="lg" className="rounded-full shadow-lg shadow-primary/25" icon={<Plus className="h-5 w-5" />} onClick={() => setAdding({})}>
             {tr("new_item")}
           </Button>

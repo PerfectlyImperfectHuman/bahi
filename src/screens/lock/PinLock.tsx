@@ -299,7 +299,7 @@ export default function PinLock({ expectedPin, onSuccess, staffMode }: { expecte
         : { text: tr(phoneOnly ? "lock_phone_only" : "lock_enter"), bad: false };
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-background px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
+    <div className="flex min-h-[100dvh] flex-col bg-background px-5 pb-[max(1.5rem,var(--sab))] pt-[max(1.5rem,var(--sat))]">
       {!forgot ? (
         <div className="m-auto flex w-full max-w-sm flex-col items-center">
           <img src="/favicon.svg" alt="" className="h-14 w-14 rounded-2xl" />

@@ -1,4 +1,4 @@
-# Putting Bahi on Google Play
+# Putting Munshi on Google Play
 
 Everything the app needs for Google Play is already in the code: release signing, version numbers, account deletion, privacy policy, clean permissions. This guide covers the steps only you can do, in order. The only cost is Google's one-time **$25** developer fee.
 
@@ -48,7 +48,7 @@ The file to upload is `android/app/build/outputs/bundle/release/app-release.aab`
    - A **personal** account must verify your identity.
    - New personal accounts must also run a **closed test with at least 12 testers for 14 days in a row** before going public (step 8). An **organization** account skips this but needs a D-U-N-S number (free, takes some days).
 2. **Create app**:
-   - name `Bahi - Digital Khata`;
+   - name `Munshi – Digital Khata`;
    - default language English;
    - **App**;
    - **Free**;
@@ -87,13 +87,13 @@ npx firebase-tools deploy --only firestore:rules --project bahi---digital-khata
 | Target audience | **18 and over** (a tool for shopkeepers). Not designed for children. |
 | News app | No |
 | Health apps | None |
-| Financial features | Bahi keeps the shop's own books. It does not lend, bank, invest, move money or hold payments, so choose **My app doesn't provide any of these financial features**. If Google asks again, describe it as "bookkeeping / ledger for small shops". |
+| Financial features | Munshi keeps the shop's own books. It does not lend, bank, invest, move money or hold payments, so choose **My app doesn't provide any of these financial features**. If Google asks again, describe it as "bookkeeping / ledger for small shops". |
 | Government app | No |
 | Data safety | See below |
 | Account deletion | URL: `https://shop-management-software.vercel.app/delete-account` |
 
 No special permission declarations are needed:
-- Bahi doesn't use exact alarms, background location, SMS or call logs.
+- Munshi doesn't use exact alarms, background location, SMS or call logs.
 - The camera and microphone are asked for only when used.
 
 ### Data safety answers
@@ -120,7 +120,7 @@ Answer **No** for everything else:
 - location;
 - contacts;
 - photos and videos;
-- audio (voice is turned into text by the phone; Bahi never receives sound);
+- audio (voice is turned into text by the phone; Munshi never receives sound);
 - messages;
 - app activity;
 - web browsing;
@@ -133,7 +133,7 @@ Why **Shared: No**:
 
 ## 7. Store listing (Grow → Store presence → Main store listing)
 
-- **App name:** `Bahi - Digital Khata`
+- **App name:** `Munshi – Digital Khata`
 - **Category:** Business
 - **Contact email:** your support email
 - **Website:** `https://shop-management-software.vercel.app`
@@ -155,7 +155,7 @@ Udhar khata, bills, roznamcha and stock for Pakistani shops. Free and offline.
 **Full description:**
 
 ```
-Bahi is the digital khata (bahi khata) for Pakistani shops. Write udhar in seconds, know exactly who owes you, and get paid sooner. It works without internet, in English and Urdu, and it is free.
+Munshi keeps the khata for Pakistani shops. Write udhar in seconds, know exactly who owes you, and get paid sooner. It works without internet, in English and Urdu, and it is free.
 
 KHATA (UDHAR)
 • Udhar diya / Paisay mile in one tap
@@ -180,7 +180,7 @@ REPORTS
 SAFE
 • Everything stays on your phone, even without internet
 • Sign in once with Google (free) to keep a safe copy online and use the same shop on two phones
-• Lock Bahi with your fingerprint
+• Lock Munshi with your fingerprint
 • Daily backup file on the phone
 
 Simple for a small shop. More tools when you need them: wholesale prices and cartons, staff, branches, cheques and FBR invoices.
@@ -199,7 +199,7 @@ No ads. Your shop's data is yours. Delete your account at any time from inside t
 **Full description:**
 
 ```
-بہی پاکستانی دکانوں کا ڈیجیٹل کھاتہ ہے۔ سیکنڈوں میں ادھار لکھیں، ٹھیک ٹھیک جانیں کس نے کتنا دینا ہے، اور پیسے جلد وصول کریں۔ بغیر انٹرنیٹ چلتا ہے، اردو اور انگریزی میں، اور مفت ہے۔
+منشی پاکستانی دکانوں کا ڈیجیٹل کھاتہ ہے۔ سیکنڈوں میں ادھار لکھیں، ٹھیک ٹھیک جانیں کس نے کتنا دینا ہے، اور پیسے جلد وصول کریں۔ بغیر انٹرنیٹ چلتا ہے، اردو اور انگریزی میں، اور مفت ہے۔
 
 کھاتہ (ادھار)
 • ایک ٹچ میں: ادھار دیا / پیسے ملے
@@ -224,7 +224,7 @@ No ads. Your shop's data is yours. Delete your account at any time from inside t
 محفوظ
 • سب کچھ آپ کے فون میں رہتا ہے، بغیر انٹرنیٹ بھی
 • ایک بار گوگل سے سائن اِن کریں (مفت): آن لائن محفوظ کاپی، اور دو فونوں پر ایک ہی دکان
-• فنگر پرنٹ سے بہی بند کریں
+• فنگر پرنٹ سے منشی بند کریں
 • فون میں روزانہ بیک اپ فائل
 
 چھوٹی دکان کے لیے سادہ۔ ضرورت ہو تو مزید: ہول سیل قیمت اور کارٹن، اسٹاف، برانچیں، چیک اور FBR بل۔
@@ -252,7 +252,7 @@ The Play version is signed with a different key, so Android will not install it 
 
 1. Sign in once (More → Account), or save a backup file (More → Backup).
 2. Uninstall the old app.
-3. Install Bahi from Play and sign in with the same account (or restore the backup file).
+3. Install Munshi from Play and sign in with the same account (or restore the backup file).
 
 ## 10. Every update after that
 
@@ -268,7 +268,7 @@ The Play version is signed with a different key, so Android will not install it 
 - **Permissions and hardware:**
   - Location is limited to Android 11 and older, which needs it for Bluetooth scanning. On 12 and newer, Bluetooth scans are marked "never for location".
   - The exact-alarm permission is gone: reminders are scheduled normally, so they may be a few minutes late.
-  - Bluetooth, location, GPS and microphone are not required, so tablets and phones without them can install Bahi.
+  - Bluetooth, location, GPS and microphone are not required, so tablets and phones without them can install Munshi.
 - **Account deletion:** More → Account → Delete my account.
   - It deletes every online record, the shop details, PIN recovery, balance links, shared product names and the sign-in itself.
   - The khata on the phone can be kept or erased.

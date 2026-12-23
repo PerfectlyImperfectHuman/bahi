@@ -1,3 +1,4 @@
+import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { useEffect } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { WifiOff, CloudOff } from "lucide-react";
@@ -30,7 +31,11 @@ export default function AppShell() {
   // Dark mode follows the saved setting live (Settings, backup restore).
   const dark = !!settings?.darkMode;
   useEffect(() => {
-    if (settings) document.documentElement.classList.toggle("dark", dark);
+    if (!settings) return;
+    document.documentElement.classList.toggle("dark", dark);
+    // Status bar icons: dark on the light theme, light on the dark theme.
+    if (Capacitor.isNativePlatform())
+      void SystemBars.setStyle({ style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => undefined);
   }, [settings, dark]);
 
   // Each screen starts at the top.
@@ -45,7 +50,7 @@ export default function AppShell() {
         <div className="flex items-center gap-3 px-5 h-16 border-b border-border">
           <img src="/favicon.svg" alt="" className="w-8 h-8 rounded-lg" />
           <div className="min-w-0">
-            <p className="font-semibold leading-tight">Bahi</p>
+            <p className="font-semibold leading-tight">Munshi</p>
             <p className="truncate text-xs text-muted-foreground">{settings?.shopName || tr("my_shop")}</p>
           </div>
         </div>
@@ -88,14 +93,14 @@ export default function AppShell() {
             </button>
           </div>
         )}
-        <main className={cn("flex-1", isRoot && "pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0")}>
+        <main className={cn("flex-1", isRoot && "pb-[calc(4.5rem+var(--sab))] lg:pb-0")}>
           <Outlet />
         </main>
       </div>
 
       {/* Phone bottom bar */}
       {isRoot && (
-        <nav className="lg:hidden fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card pb-[env(safe-area-inset-bottom)]">
+        <nav className="lg:hidden fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card pb-[var(--sab)]">
           <div className="mx-auto flex max-w-md">
             {items.map((n) =>
               n.primary ? (

@@ -195,7 +195,7 @@ export default function FirstRun({ onComplete }: { onComplete: () => void }) {
 
   return (
     <div className="min-h-[100dvh] bg-background">
-      <div className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
+      <div className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col px-5 pb-[max(1.25rem,var(--sab))] pt-[max(1.5rem,var(--sat))]">
         {step === "shop" && (
           <>
             <div className="flex items-center gap-3">
@@ -312,7 +312,7 @@ export default function FirstRun({ onComplete }: { onComplete: () => void }) {
             </section>
 
             {/* Kept in view on small phones: the one button that matters. */}
-            <div className="sticky bottom-0 -mx-5 mt-auto bg-background/95 px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-4 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+            <div className="sticky bottom-0 -mx-5 mt-auto bg-background/95 px-5 pb-[max(0.75rem,var(--sab))] pt-4 backdrop-blur supports-[backdrop-filter]:bg-background/80">
               <Button size="lg" block loading={busy} onClick={() => void next()}>
                 {tr("next")}
               </Button>

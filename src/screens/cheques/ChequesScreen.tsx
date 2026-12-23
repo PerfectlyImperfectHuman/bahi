@@ -257,7 +257,7 @@ export default function ChequesScreen() {
       <button
         type="button"
         onClick={() => setAdding(true)}
-        className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] end-4 z-30 inline-flex h-14 items-center gap-2 rounded-full bg-primary px-5 font-semibold text-primary-foreground shadow-lg shadow-primary/25 hover:bg-primary/90 lg:hidden"
+        className="fixed bottom-[calc(5.5rem+var(--sab))] end-4 z-30 inline-flex h-14 items-center gap-2 rounded-full bg-primary px-5 font-semibold text-primary-foreground shadow-lg shadow-primary/25 hover:bg-primary/90 lg:hidden"
       >
         <Plus className="h-5 w-5" />
         {tr("chq_new")}

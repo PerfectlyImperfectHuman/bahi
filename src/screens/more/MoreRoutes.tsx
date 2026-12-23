@@ -472,7 +472,7 @@ function ShopPage() {
         )}
 
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 backdrop-blur lg:start-60">
-          <div className="mx-auto max-w-2xl px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:px-6">
+          <div className="mx-auto max-w-2xl px-4 pt-3 pb-[max(0.75rem,var(--sab))] lg:px-6">
             <Button type="submit" size="lg" block loading={saving}>
               {tr("save")}
             </Button>

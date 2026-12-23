@@ -136,7 +136,7 @@ export function Sheet({ open, onClose, title, subtitle, children, footer, wide, 
         aria-labelledby={titleId}
         tabIndex={-1}
         className={cn(
-          "relative flex max-h-[92dvh] w-full flex-col bg-card text-card-foreground shadow-[0_-8px_30px_-12px_rgb(0_0_0/0.25)] outline-none",
+          "relative flex max-h-[calc(100dvh-var(--sat)-1rem)] w-full flex-col bg-card text-card-foreground shadow-[0_-8px_30px_-12px_rgb(0_0_0/0.25)] outline-none",
           "rounded-t-[1.25rem] sm:rounded-2xl motion-reduce:animate-none",
           wide ? "sm:max-w-xl" : "sm:max-w-md",
           leaving
@@ -163,7 +163,7 @@ export function Sheet({ open, onClose, title, subtitle, children, footer, wide, 
         </div>
         <div className="flex-1 overflow-y-auto px-5 pb-4">{children}</div>
         {footer && (
-          <div className="rounded-b-2xl border-t border-border bg-card px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="rounded-b-2xl border-t border-border bg-card px-5 py-3 pb-[max(0.75rem,var(--sab))]">
             {footer}
           </div>
         )}

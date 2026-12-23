@@ -61,7 +61,7 @@ export function installErrorLog(): void {
 /** Plain-text report for WhatsApp/email to support. */
 export function diagnosticsText(extra: Record<string, string | number | boolean | null> = {}): string {
   const lines = [
-    "Bahi diagnostics",
+    "Munshi diagnostics",
     `time: ${new Date().toISOString()}`,
     `build: ${import.meta.env.MODE} · protocol ${SYNC_PROTOCOL}`,
     `device: ${typeof navigator !== "undefined" ? navigator.userAgent : "?"}`,

@@ -6,7 +6,7 @@ export type Lang = "en" | "ur";
 // Master English keys — Urdu must mirror.
 const en = {
   // Generic
-  app_name: "Bahi",
+  app_name: "Munshi",
   app_tagline_kiryana: "Kiryana Khata",
   app_tagline_pro: "Dukan Management",
   cancel: "Cancel",
@@ -276,7 +276,7 @@ const en = {
   backup_downloaded: "Backup downloaded successfully",
   invalid_backup: "Invalid backup file. Please check the file and try again.",
   data_imported: "Data imported successfully. Reloading...",
-  version_footer: "Bahi v3.0 • Made for Pakistan 🇵🇰",
+  version_footer: "Munshi v3.0 • Made for Pakistan 🇵🇰",
   offline_footer: "Offline-first • No internet required",
 
   // PIN lock
@@ -285,7 +285,7 @@ const en = {
   pin_wrong: "Wrong PIN. Try again.",
   pin_section_title: "App PIN lock",
   pin_section_desc:
-    "Bahi asks for the PIN each time it is opened, so others can't see your khata. Your records are not changed.",
+    "Munshi asks for the PIN each time it is opened, so others can't see your khata. Your records are not changed.",
   pin_require_lock: "Require PIN when opening app",
   pin_require_lock_hint:
     "Set a 4-digit PIN below, then turn this on.",
@@ -359,7 +359,7 @@ const en = {
 };
 
 const ur: Record<keyof typeof en, string> = {
-  app_name: "بہی",
+  app_name: "منشی",
   app_tagline_kiryana: "کریانہ کھاتہ",
   app_tagline_pro: "دکان مینجمنٹ",
   cancel: "منسوخ",
@@ -617,7 +617,7 @@ const ur: Record<keyof typeof en, string> = {
   backup_downloaded: "بیک اپ ڈاؤن لوڈ ہو گیا",
   invalid_backup: "غلط بیک اپ فائل۔ براہ کرم چیک کر کے دوبارہ کوشش کریں۔",
   data_imported: "ڈیٹا کامیابی سے امپورٹ ہو گیا۔ دوبارہ لوڈ ہو رہا ہے...",
-  version_footer: "بہی v3.0 • پاکستان کے لیے 🇵🇰",
+  version_footer: "منشی v3.0 • پاکستان کے لیے 🇵🇰",
   offline_footer: "آف لائن • انٹرنیٹ کی ضرورت نہیں",
 
   pin_lock_title: "ایپ لاک ہے",
@@ -625,7 +625,7 @@ const ur: Record<keyof typeof en, string> = {
   pin_wrong: "غلط PIN۔ دوبارہ کوشش کریں۔",
   pin_section_title: "ایپ PIN لاک",
   pin_section_desc:
-    "بہی ہر بار کھلنے پر PIN مانگے گا تاکہ کوئی اور آپ کا کھاتہ نہ دیکھے۔ آپ کا ریکارڈ نہیں بدلتا۔",
+    "منشی ہر بار کھلنے پر PIN مانگے گا تاکہ کوئی اور آپ کا کھاتہ نہ دیکھے۔ آپ کا ریکارڈ نہیں بدلتا۔",
   pin_require_lock: "ایپ کھولتے وقت PIN ضروری",
   pin_require_lock_hint:
     "نیچے 4 ہندسوں والا PIN بنائیں، پھر یہ آن کریں۔",

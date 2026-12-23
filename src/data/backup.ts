@@ -71,11 +71,11 @@ export function parseBackup(json: string): ImportPreview {
     throw new ValidationError("This file is not a valid backup (not JSON).");
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw))
-    throw new ValidationError("This file is not a Bahi backup.");
+    throw new ValidationError("This file is not a Munshi backup.");
   const obj = raw as Record<string, unknown>;
   const known = [...SYNC_TABLES, "settings"];
   if (!known.some((k) => Array.isArray(obj[k])))
-    throw new ValidationError("This file does not contain any Bahi data.");
+    throw new ValidationError("This file does not contain any Munshi data.");
 
   const data: BackupData = { exportedAt: typeof obj.exportedAt === "string" ? obj.exportedAt : undefined };
   const counts: Record<string, number> = {};

@@ -48,7 +48,7 @@ export async function checkAndNotifyLowStock(): Promise<void> {
           .map((p) => `• ${p.name}: ${p.stock} ${p.unit}`)
           .join("\n") + (low.length > 4 ? `\n+${low.length - 4} more` : "");
 
-  show(`⚠️ Low Stock — Bahi (${low.length} item${low.length > 1 ? "s" : ""})`, {
+  show(`⚠️ Low Stock — Munshi (${low.length} item${low.length > 1 ? "s" : ""})`, {
     body,
     tag: "bahi-low-stock", // replaces the previous one instead of stacking
   });

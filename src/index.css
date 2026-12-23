@@ -6,6 +6,11 @@
 
 @layer base {
   :root {
+    /* Phone status bar / navigation bar: the app draws under them (Android
+       edge-to-edge); Capacitor also injects --safe-area-inset-* where the
+       WebView's env() is unreliable. */
+    --sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+    --sab: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
     --background: 210 20% 97%;
     --foreground: 222 28% 11%;
     --card: 0 0% 100%;
@@ -148,7 +153,7 @@
     background: linear-gradient(135deg, hsl(var(--card)), hsl(var(--accent)));
   }
   .safe-area-bottom {
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-bottom: var(--sab);
   }
 }
 
@@ -239,4 +244,9 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     content-visibility: auto;
     contain-intrinsic-size: auto 4.25rem;
   }
+}
+
+/* Toasts sit below the status bar. */
+[data-sonner-toaster][data-y-position="top"] {
+  top: calc(var(--sat) + 12px) !important;
 }

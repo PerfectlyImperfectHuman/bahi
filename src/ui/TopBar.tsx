@@ -25,7 +25,7 @@ export function TopBar({
     else navigate(typeof back === "string" ? back : "/", { replace: true });
   };
   return (
-    <header className="sticky top-0 z-20 bg-background/95 supports-[backdrop-filter]:bg-background/85 supports-[backdrop-filter]:backdrop-blur border-b border-border/70">
+    <header className="sticky top-0 z-20 bg-background/95 pt-[var(--sat)] supports-[backdrop-filter]:bg-background/85 supports-[backdrop-filter]:backdrop-blur border-b border-border/70">
       <div className="mx-auto flex h-14 max-w-3xl items-center gap-2 px-3 lg:px-6">
         {back && (
           <button

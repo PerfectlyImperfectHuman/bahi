@@ -242,7 +242,7 @@ export function drawTestPage(shopName: string, width: PaperWidth): HTMLCanvasEle
       receiptNo: "TEST",
       at: now,
       lines: [
-        { key: "a", productId: "", name: "Bahi printer test · بہی پرنٹر ٹیسٹ", qty: 1, unitPrice: 100, unit: "pcs" } as never,
+        { key: "a", productId: "", name: "Munshi printer test · منشی پرنٹر ٹیسٹ", qty: 1, unitPrice: 100, unit: "pcs" } as never,
         { key: "b", productId: "", name: "چائے کی پتی 950 گرام", qty: 2, unitPrice: 1250, unit: "pcs" } as never,
       ],
       totals: { subtotal: 2600, discount: 0, tax: 0, total: 2600 } as never,

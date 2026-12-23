@@ -128,8 +128,8 @@ export async function turnOnDeviceUnlock(text: { title: string; subtitle?: strin
       navigator.credentials.create({
         publicKey: {
           challenge: random(32),
-          rp: { name: "Bahi" },
-          user: { id: random(16), name: text.shop || "Bahi", displayName: text.shop || "Bahi" },
+          rp: { name: "Munshi" },
+          user: { id: random(16), name: text.shop || "Munshi", displayName: text.shop || "Munshi" },
           pubKeyCredParams: [
             { type: "public-key", alg: -7 },
             { type: "public-key", alg: -257 },

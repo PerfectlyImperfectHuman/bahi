@@ -44,8 +44,8 @@ const customers = async (n: number) => {
   for (let i = 0; i < n; i++)
     await addCustomer({ name: `C${i}`, phone: "", address: "", notes: "", isActive: true, creditLimit: 0, cnic: "", email: "" });
 };
-const DAILY = "Bahi/Bahi backup.json";
-const WEEKLY = "Bahi/Bahi backup - last week.json";
+const DAILY = "Munshi/Munshi backup.json";
+const WEEKLY = "Munshi/Munshi backup - last week.json";
 const customersIn = (path: string) => (JSON.parse(h.files.get(path)!).customers as unknown[]).length;
 
 beforeEach(() => {
@@ -115,11 +115,11 @@ describe("daily backup file in Documents/Bahi", () => {
     await customers(2);
     const s = await writeBackupFile({ force: true });
     expect(customersIn(DAILY)).toBe(30); // the good file is untouched
-    expect(s.path).toBe("Bahi/Bahi backup - new.json");
+    expect(s.path).toBe("Munshi/Munshi backup - new.json");
     expect(customersIn(s.path!)).toBe(2);
     // The next day, still the same file (no pile of files).
     await writeBackupFile({ force: true });
-    expect([...h.files.keys()].sort()).toEqual(["Bahi/Bahi backup - new.json", DAILY]);
+    expect([...h.files.keys()].sort()).toEqual(["Munshi/Munshi backup - new.json", DAILY]);
     // A week later it was clearly meant: the big file is kept aside, the main file follows.
     const st = await fileBackupState();
     await setMeta("fileBackup", { ...st, smallerSince: new Date(Date.now() - 8 * 86_400_000).toISOString() });
@@ -136,10 +136,10 @@ describe("daily backup file in Documents/Bahi", () => {
     h.foreign.add(DAILY);
     const s = await writeBackupFile();
     expect(s.problem).toBeUndefined();
-    expect(s.path).toBe("Bahi/Bahi backup 2.json");
+    expect(s.path).toBe("Munshi/Munshi backup 2.json");
     await customers(1);
     await writeBackupFile({ force: true });
-    expect(customersIn("Bahi/Bahi backup 2.json")).toBe(3);
+    expect(customersIn("Munshi/Munshi backup 2.json")).toBe(3);
     expect(h.files.size).toBe(1);
   });
 

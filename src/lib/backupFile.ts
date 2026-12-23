@@ -1,20 +1,20 @@
 /**
  * backupFile.ts — the daily backup file on the phone (Android app only).
  *
- * Once a day Bahi writes the whole khata to Documents/Bahi/Bahi backup.json,
- * a normal folder on the phone. It survives "Clear data", uninstalling Bahi
+ * Once a day Bahi writes the whole khata to Documents/Munshi/Munshi backup.json,
+ * a normal folder on the phone. It survives "Clear data", uninstalling Munshi
  * and anything that breaks the app, and any file manager can copy it to a
  * computer or WhatsApp. It is NOT off the phone: a lost phone loses it too,
  * which is why signing in is still asked for (SafetyAsk).
  *
  * Two files are kept:
- *  - "Bahi backup.json"            today's copy
- *  - "Bahi backup - last week.json" the previous daily copy, moved over once a
+ *  - "Munshi backup.json"            today's copy
+ *  - "Munshi backup - last week.json" the previous daily copy, moved over once a
  *    week, so a mistake noticed days later can still be undone.
  * If the shop suddenly has far fewer records than the last file (everything
  * deleted, a reset), the good file is not overwritten: today's copy goes to
- * "Bahi backup - new.json" next to it. If that lasts a week it was meant: the
- * big file is kept as "Bahi backup - before <date>.json" and the main file
+ * "Munshi backup - new.json" next to it. If that lasts a week it was meant: the
+ * big file is kept as "Munshi backup - before <date>.json" and the main file
  * follows the shop again.
  *
  * No PIN or FBR token is in the file (exportData removes them).
@@ -24,13 +24,13 @@ import { db } from "@/data/schema";
 import { exportData } from "@/data/backup";
 import { getMeta, setMeta } from "@/data/core";
 
-export const BACKUP_FOLDER = "Bahi";
-const DAILY = `${BACKUP_FOLDER}/Bahi backup.json`;
-const WEEKLY = `${BACKUP_FOLDER}/Bahi backup - last week.json`;
+export const BACKUP_FOLDER = "Munshi";
+const DAILY = `${BACKUP_FOLDER}/Munshi backup.json`;
+const WEEKLY = `${BACKUP_FOLDER}/Munshi backup - last week.json`;
 /** Today's copy while the shop has far fewer records than the main file. */
-const SMALLER = `${BACKUP_FOLDER}/Bahi backup - new.json`;
-/** When the main file belongs to an earlier install of Bahi. */
-const SECOND = `${BACKUP_FOLDER}/Bahi backup 2.json`;
+const SMALLER = `${BACKUP_FOLDER}/Munshi backup - new.json`;
+/** When the main file belongs to an earlier install of Munshi. */
+const SECOND = `${BACKUP_FOLDER}/Munshi backup 2.json`;
 const WEEK_MS = 7 * 86_400_000;
 
 export interface FileBackupState {
@@ -133,7 +133,7 @@ export function writeBackupFile({ force = false } = {}): Promise<FileBackupState
           next.smallerSince = since;
         } else {
           // A week of a smaller khata: it was meant. Keep the big file aside.
-          await Filesystem.copy({ from: DAILY, to: `${BACKUP_FOLDER}/Bahi backup - before ${dayKey()}.json`, directory: Directory.Documents, toDirectory: Directory.Documents }).catch(
+          await Filesystem.copy({ from: DAILY, to: `${BACKUP_FOLDER}/Munshi backup - before ${dayKey()}.json`, directory: Directory.Documents, toDirectory: Directory.Documents }).catch(
             () => undefined,
           );
           next.smallerSince = undefined;
@@ -147,9 +147,9 @@ export function writeBackupFile({ force = false } = {}): Promise<FileBackupState
             .catch(() => undefined);
         }
       }
-      // A file made by an earlier install of Bahi can't be replaced (Android
+      // A file made by an earlier install of Munshi can't be replaced (Android
       // 11+): keep it, and write beside it.
-      const tries = path === DAILY ? [DAILY, SECOND, `${BACKUP_FOLDER}/Bahi backup ${dayKey()}.json`] : [path];
+      const tries = path === DAILY ? [DAILY, SECOND, `${BACKUP_FOLDER}/Munshi backup ${dayKey()}.json`] : [path];
       let written = "";
       for (const p of tries) {
         try {

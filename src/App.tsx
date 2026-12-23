@@ -310,7 +310,7 @@ export default function App() {
               opacity="0.7"
             />
           </svg>
-          <p className="text-white/80 text-sm font-medium">Bahi</p>
+          <p className="text-white/80 text-sm font-medium">Munshi</p>
         </div>
       </div>
     );

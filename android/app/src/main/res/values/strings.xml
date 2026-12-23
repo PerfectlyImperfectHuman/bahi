@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Bahi - Digital Khata</string>
-    <string name="title_activity_main">Bahi - Digital Khata</string>
+    <string name="app_name">Munshi</string>
+    <string name="title_activity_main">Munshi</string>
     <string name="package_name">com.bahi.digitalkhata</string>
     <string name="custom_url_scheme">com.bahi.digitalkhata</string>
 </resources>

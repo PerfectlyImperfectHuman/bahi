@@ -252,7 +252,7 @@ function ScannerBody({
   return (
     <div data-scanner="" className="fixed inset-0 z-[80] flex flex-col bg-black text-white" role="dialog" aria-modal="true" aria-label={title ?? tr("scan_title")}>
       {/* top bar */}
-      <div className="relative z-10 flex items-center gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
+      <div className="relative z-10 flex items-center gap-2 px-3 pt-[max(0.75rem,var(--sat))] pb-3">
         <button type="button" onClick={onClose} aria-label={tr("close")} className="grid h-11 w-11 place-items-center rounded-full bg-white/10 hover:bg-white/20">
           <X className="h-6 w-6" />
         </button>
@@ -340,7 +340,7 @@ function ScannerBody({
       </div>
 
       {/* bottom bar */}
-      <div className="flex items-center gap-3 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div className="flex items-center gap-3 px-4 pt-3 pb-[max(1rem,var(--sab))]">
         <button
           type="button"
           onClick={() => setTyping((t) => !t)}

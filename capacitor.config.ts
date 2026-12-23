@@ -2,7 +2,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
   appId: "com.bahi.digitalkhata",
-  appName: "Bahi - Digital Khata",
+  appName: "Munshi",
   webDir: "dist",
 
   android: {

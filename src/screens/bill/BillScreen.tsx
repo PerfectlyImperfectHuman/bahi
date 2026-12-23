@@ -917,7 +917,7 @@ export default function BillScreen() {
       {/* ── Phones: total + Charge under the thumb ─────────────────── */}
       {cart.length > 0 && (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 backdrop-blur lg:hidden">
-          <div className="mx-auto flex max-w-3xl items-center gap-2 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="mx-auto flex max-w-3xl items-center gap-2 px-4 pt-3 pb-[max(0.75rem,var(--sab))]">
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs text-muted-foreground">{returning ? tr("refund_total") : tr("n_items", { n: cart.length })}</p>
               <Money value={t.total} className="block text-xl font-bold" />

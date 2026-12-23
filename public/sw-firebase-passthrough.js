@@ -1,5 +1,5 @@
 /**
- * sw-firebase-passthrough.js — Bahi service worker (web/PWA only; never
+ * sw-firebase-passthrough.js — Munshi service worker (web/PWA only; never
  * registered inside the Android app).
  *
  *  • Never touches cross-origin traffic (Firebase, Google APIs, WhatsApp):
@@ -143,7 +143,7 @@ async function shellFirstNavigation(event) {
     const first = await Promise.race([network, timeout]);
     return first || (await network);
   } catch {
-    return new Response("Offline — open Bahi once while online.", { status: 503, headers: { "Content-Type": "text/plain" } });
+    return new Response("Offline — open Munshi once while online.", { status: 503, headers: { "Content-Type": "text/plain" } });
   }
 }
 

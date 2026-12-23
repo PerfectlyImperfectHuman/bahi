@@ -1,14 +1,14 @@
 /**
  * nativeBack.ts — the Android back button inside the app (Capacitor only).
  *
- * Order: close the open sheet (keeps what was typed on the screen below) →
- * go back a screen → on a main tab, send the app to the background instead of
- * closing it (so an unlocked shop doesn't restart from the splash).
+ * Order: close the camera / dialog / sheet on top → go back to the screen the
+ * person came from (tabs included) → on the Khata home with nowhere to go
+ * back to, send the app to the background instead of closing it (so an
+ * unlocked shop doesn't restart from the splash).
  */
 import { Capacitor } from "@capacitor/core";
 import { closeTopSheet } from "@/ui/Sheet";
 
-const MAIN_TABS = new Set(["/", "/day", "/items", "/bill", "/more"]);
 
 export async function installNativeBackButton(): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
@@ -27,7 +27,15 @@ export async function installNativeBackButton(): Promise<void> {
       return;
     }
     if (closeTopSheet()) return;
-    if (canGoBack && !MAIN_TABS.has(window.location.pathname)) window.history.back();
+    const home = window.location.pathname === "/";
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (canGoBack && idx > 0) window.history.back();
+    else if (!home) {
+      // Opened straight on a screen (e.g. from a reminder): Back goes to the
+      // Khata home inside the app, without reloading it.
+      window.history.replaceState({ usr: null, key: "home", idx: 0 }, "", "/");
+      window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
+    }
     else void App.minimizeApp();
   });
 }
