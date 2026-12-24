@@ -946,3 +946,28 @@ Full steps for the owner: `docs/PLAY_STORE.md`. What changed in the app:
 - **Fixes.**
   - In Urdu, the printer width shows "58 mm", not "mm 58".
   - The galla test no longer fails when run just after midnight.
+
+## Search accuracy, round two (December 2026)
+
+- **Four more blind sets** (`src/test/corpus4` to `corpus7`, 300 searches each, by four new writers: kiryana, pharmacy, cosmetics, mobile and stationery shops).
+- **Honest numbers.** Each set was scored once before anything was fixed from it:
+  - sets 4 and 5: 8% and 11–14% wrong;
+  - sets 6 and 7, written after every fix from sets 1–5: **10.0% wrong at the top, 6.2% not in the top 3** (600 searches).
+  - After studying each set, all seven are under 3% (`accuracy.test.ts`). The gap between the two is new vocabulary: every writer brings words no one has given the app yet.
+- **Search learns the shop's own words** (`lib/searchMemory.ts`). This is the fix for that gap in real use, where the same people type the same words every day.
+  - When an item is picked from search results (Bill, Items), that search remembers it and puts it first next time.
+  - A search that found nothing remembers the item picked within a minute with other words ("laal wali shishi" → Hydryllin).
+  - Kept on the phone only (localStorage, at most 600 searches).
+- **What the search now understands** (`lib/textMatch.ts`).
+  - Brands and what they are, in one direction only: "biscuit" finds Sooper, "شیمپو" finds Sunsilk, but "gala" never finds Sooper. If the name already says what it is ("Dalda Ghee"), that wins over the brand.
+  - Makers: Peek Freans, LU, Nestle, Cadbury.
+  - Medicines: generic names (omeprazole = Risek, metformin = Glucophage, co-amoxiclav = Augmentin) and symptoms (khansi, bukhar, dast, qabz, zukam, tezabiat, allergy).
+  - Form words: Tab, Cap, Syp, Inj, suspension, inhaler / pump, ointment / tube.
+  - Number words: all Urdu numbers 1–100, "sau" and "hazar" ("ایک سو نوے" = 190, "دس ہزار" = 10000), "ساڑھے آٹھ سو" = 850, English digits written in Urdu ("وی ایٹ" = V8, "نیڈو ون پلس" = Nido 1+). Also "size 4", "four number", "lactogen do", and "pao" / "aadha" said alone.
+  - Sizes: "500mg" finds "Ponstan 500". A pack up to 6% under the round size is found by it ("ایک کلو" finds Tapal 950g).
+  - "bara / chota" puts the biggest or smallest size first; "saada" puts the plain one first.
+  - "bottle", "pack", "machine" missing from a name do not count against it.
+  - English words written in Urdu: "و" read as v or as a vowel ("سیور" = saver, "کوائل" = coil), "-tion" ("نیشنل", "کریکشن"), two Urdu words as one English word ("ایوری ڈے", "لائف بوائے").
+  - A misspelt shop word keeps its meaning ("biscut").
+- **Speed.** Word splits, sizes and word-pair scores are cached: about 23–40 ms per search over 5,000 items on a laptop (about 5–15 ms for a typical 500–2,000-item shop).
+

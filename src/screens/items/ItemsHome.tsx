@@ -1,7 +1,8 @@
 import { useCan } from "@/hooks/useActor";
 import { useGrowingList } from "@/hooks/useGrowingList";
 import { phoneHit, searchList } from "@/lib/textMatch";
-import { useDeferredValue, useMemo, useState } from "react";
+import { noteResults, rememberPick, withPicks } from "@/lib/searchMemory";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowDownUp, MoreVertical, Package, Plus, ScanLine, Search, Truck, X } from "lucide-react";
 import { useFeature } from "@/contexts/ModeContext";
@@ -94,7 +95,13 @@ export default function ItemsHome() {
     if (filter === "out") src = src.filter(isOut);
     if (cat) src = src.filter((p) => p.category === cat);
     // Searching: best match first (Urdu ⇄ Roman, spelling slips, codes).
-    if (q) return searchList(src, q, (p) => p.name, (p, s) => !!p.sku && p.sku.toLowerCase().includes(s.toLowerCase()));
+    if (q)
+      return withPicks(
+        searchList(src, q, (p) => p.name, (p, s) => !!p.sku && p.sku.toLowerCase().includes(s.toLowerCase())),
+        q,
+        src,
+        (p) => p.id,
+      );
     const rank = new Map((sellers ?? []).map((id, i) => [id, i]));
     const cmp: Record<Sort, (a: Product, b: Product) => number> = {
       name: (a, b) => byName(a.name, b.name),
@@ -108,6 +115,9 @@ export default function ItemsHome() {
     return [...src].sort(cmp[sort]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [products, searchText, filter, cat, sort, sellers]);
+  useEffect(() => {
+    if (filter === "all" && !cat) noteResults(searchText, list.length);
+  }, [searchText, list.length, filter, cat]);
   const grow = useGrowingList(list);
 
   function onCode(code: string) {
@@ -270,7 +280,10 @@ export default function ItemsHome() {
                 <li key={p.id} className="list-row">
                   <button
                     type="button"
-                    onClick={() => setOpen(p)}
+                    onClick={() => {
+                      if (searchText.trim()) rememberPick(searchText, p.id);
+                      setOpen(p);
+                    }}
                     className="flex min-h-[4rem] w-full items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-muted/50 active:bg-muted"
                   >
                     <ProductThumb name={p.name} image={p.imageUrl} />

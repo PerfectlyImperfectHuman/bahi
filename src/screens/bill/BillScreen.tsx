@@ -49,6 +49,7 @@ import { CustomerPicker } from "./CustomerPicker";
 import { PaySheet } from "./PaySheet";
 import { ReceiptDoc, receiptText, type ReceiptData } from "./Receipt";
 import { BillDetailSheet, BillOptionsSheet, HeldSheet, RecentBillsSheet, ReturnPickSheet } from "./BillSheets";
+import { noteResults, rememberPick, withPicks } from "@/lib/searchMemory";
 import { addLine, clearDraft, customLine, isCustom, lineFromProduct, loadDraft, loadHeld, readScaleLabel, roundQty, saveDraft, saveHeld, scaleProduct, scaleQty, splitQty, totals, useCustomerUsual, useTopSellers, type CartLine, type HeldBill, type ScaleMode, lineFromPack, lineQtyLabel, priceFor, repriceCart, lineAmount } from "./cart";
 import { SerialPickSheet, useSerialsInShop } from "./ProBill";
 import { useFeature } from "@/contexts/ModeContext";
@@ -395,9 +396,15 @@ export default function BillScreen() {
     if (!q) return [];
     // A code typed in full comes first; then names, best match first (Urdu ⇄ Roman, spelling slips).
     const code = products.filter((p) => p.sku && p.sku === q);
-    const named = searchList(products, q, (p) => p.name, (p, s) => s.length >= 3 && !!p.sku && p.sku.includes(s));
+    const named = withPicks(
+      searchList(products, q, (p) => p.name, (p, s) => s.length >= 3 && !!p.sku && p.sku.includes(s)),
+      q,
+      products,
+      (p) => p.id,
+    );
     return [...code, ...named.filter((p) => !code.includes(p))].slice(0, 40);
   }, [products, typed.rest]);
+  useEffect(() => noteResults(typed.rest, results.length), [typed.rest, results.length]);
 
   const quick = useMemo(() => {
     const byId = new Map(products.map((p) => [p.id, p]));
@@ -720,6 +727,7 @@ export default function BillScreen() {
                   const exact = findByCode(codes, rest);
                   const pick = exact ?? (results.length === 1 ? results[0] : undefined);
                   if (pick) {
+                    if (!exact) rememberPick(rest, pick.id);
                     add(pick, qty);
                     setQuery("");
                     beep(true);
@@ -769,6 +777,7 @@ export default function BillScreen() {
                     <button
                       type="button"
                       onClick={() => {
+                        rememberPick(typed.rest, p.id);
                         add(p, typed.qty);
                         setQuery("");
                       }}

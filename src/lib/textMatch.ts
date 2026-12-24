@@ -22,7 +22,20 @@ const DIGITS: Record<string, string> = {
 
 /** Lower case, Urdu diacritics and joiners gone, Arabic letter forms → Urdu, digits → 0-9. */
 export function fold(s: string): string {
-  return (s ?? "")
+  return foldMemo(s ?? "");
+}
+const FOLDED = new Map<string, string>();
+function foldMemo(s: string): string {
+  let v = FOLDED.get(s);
+  if (v === undefined) {
+    if (FOLDED.size > 20000) FOLDED.clear();
+    v = foldOf(s);
+    FOLDED.set(s, v);
+  }
+  return v;
+}
+function foldOf(s: string): string {
+  return s
     .normalize("NFC")
     .replace(/[۰-۹٠-٩]/g, (d) => DIGITS[d] ?? d)
     .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u200C\u200D\u0640]/g, "") // harakat, superscript alef, tatweel, ZWJ/ZWNJ
@@ -85,7 +98,49 @@ function latinOf(s: string): string {
 /** Sound skeleton of one word: "Muhammad", "Mohammed", "محمد" → "mmd"→"md". */
 export const soundKey = memo(soundKeyOf);
 function soundKeyOf(word: string): string {
-  let w = latin(word)
+  return soundOfLatin(latin(word));
+}
+/**
+ * Other ways an Urdu word can sound: "و" is a vowel or a "v" ("سیور" = saver,
+ * "کوائل" = coil, "ایوری" = every). Latin words have only their own.
+ */
+const URDU_OF = new Map<string, Set<string>>();
+/** Remember which Urdu words a Latin search word came from, for their other sounds. */
+const noteUrdu = (s: string) => {
+  const ws = fold(s).split(" ");
+  const note = (w: string) => {
+    if (!/[\u0600-\u06FF]/.test(w) || URDU_OF.size > 20000) return;
+    const l = latin(w);
+    if (!URDU_OF.has(l)) URDU_OF.set(l, new Set());
+    URDU_OF.get(l)!.add(w);
+  };
+  ws.forEach((w, i) => {
+    note(w);
+    // Two Urdu words that are one English word ("ایوری ڈے" = everyday, "لائف بوائے" = Lifebuoy).
+    if (ws[i + 1] && /[\u0600-\u06FF]/.test(ws[i + 1])) note(w + ws[i + 1]);
+  });
+};
+const fromUrdu = (w: string) => /[\u0600-\u06FF]/.test(w) || URDU_OF.has(w);
+const soundKeys = (word: string): string => {
+  const from = URDU_OF.get(word);
+  if (from && !/[\u0600-\u06FF]/.test(word)) return [...new Set([soundKey(word), ...[...from].flatMap((u) => urduKeys(u).split(" "))])].join(" ");
+  return urduKeys(word);
+};
+const urduKeys = memo((word: string) => {
+  const own = soundKey(word);
+  if (!/[\u0600-\u06FF]/.test(word)) return own;
+  const asV = soundOfLatin(latin(fold(word).replace(/و(?!$)/g, "ڤ")).replace(/ڤ/g, "v"));
+  const asVowel = soundOfLatin(latin(fold(word).replace(/(?<!^)و/g, "ا")));
+  return [...new Set([own, asV, asVowel])].join(" ");
+});
+const soundsAlike = (a: string, b: string) => {
+  const kb = soundKeys(b).split(" ");
+  return soundKeys(a)
+    .split(" ")
+    .some((k) => k.length >= 2 && kb.includes(k));
+};
+function soundOfLatin(l: string): string {
+  let w = l
     .replace(/[^a-z]/g, "")
     .replace(/(.)\1+/g, "$1") // maggi ~ میگی
     .replace(/^[ai](?=s[ptkc])/, "") // Urdu writes "sp", "st" with a vowel first: اسپیگیٹی ~ spaghetti
@@ -93,6 +148,7 @@ function soundKeyOf(word: string): string {
   if (!w) return "";
   w = w
     .replace(/^kn/, "n") // knorr ~ نار
+    .replace(/[ts]ion/g, "shan") // correction ~ کریکشن, national ~ نیشنل
     .replace(/c(?=[eiy])/g, "s") // cerelac ~ سیریلیک
     .replace(/j/g, "g") // flagyl ~ فلیجل, colgate ~ کولگیٹ
     .replace(/c(?!h)/g, "k") // doctor ~ ڈاکٹر
@@ -169,8 +225,22 @@ export function nameWords(s: string): string[] {
 }
 
 /** How alike two single words are, 0–1 (spelling, script and sound all count). */
+const SIM = new Map<string, Map<string, number>>();
 export function wordSimilarity(a: string, b: string): number {
   if (a === b) return 1;
+  let row = SIM.get(a);
+  if (!row) {
+    if (SIM.size > 2000) SIM.clear();
+    SIM.set(a, (row = new Map()));
+  }
+  let v = row.get(b);
+  if (v === undefined) {
+    v = wordSimilarityOf(a, b);
+    row.set(b, v);
+  }
+  return v;
+}
+function wordSimilarityOf(a: string, b: string): number {
   const la = latin(a);
   const lb = latin(b);
   if (la === lb) return 1;
@@ -180,7 +250,11 @@ export function wordSimilarity(a: string, b: string): number {
   const sound = ka && kb ? (ka === kb ? 1 : jaroWinkler(ka, kb)) : 0;
   // Same sound skeleton: another spelling or the other script ("naeem" / "نعیم", "nadeem" / "ندیم").
   // The skeleton is lossy (z/s, no vowels), so the spelling still decides how close.
-  if (ka === kb && ka.length >= 2) return Math.max(spell, 0.7 + 0.3 * spell);
+  if ((ka === kb && ka.length >= 2) || ((fromUrdu(a) || fromUrdu(b)) && soundsAlike(a, b))) {
+    // Urdu is written mostly without vowels, so across scripts the same three or more sounds are a strong match ("وکس" = Vicks).
+    const cross = fromUrdu(a) !== fromUrdu(b) && Math.min(ka.length, kb.length) >= 3 && soundsAlike(a, b);
+    return Math.max(spell, 0.7 + 0.3 * spell, cross ? 0.88 : 0);
+  }
   // Different consonants make a different name even when the letters look close
   // ("nadeem" / "naeem", "imran" / "irfan"), so the sound counts as much as the spelling.
   // The sound key alone is too forgiving for very short keys ("al" vs "ali" vs "aleem").
@@ -269,13 +343,17 @@ matches matchbox match_box machis maachis ماچس
 candle candles mom_batti mombatti موم_بتی
 lentil lentils daal dal دال
 red lal laal surkh سرخ لال
-white safed sufaid سفید
+white safed sufaid kabuli سفید
 black kala kali kaala kale kaale کالا کالی کالے
-green hara hari ہرا ہری
+green hara hari sabz ہرا ہری سبز
+blue neela nila neeli nili نیلا نیلی
+pink gulabi گلابی
+brown bhoora بھورا
+purple jamni جامنی
 yellow peela peeli پیلا پیلی
 jaggery gur gurr گڑ
 kidney_beans rajma lobia lobiya لوبیا
-chickpeas chickpea chana chane chanay چنا چنے
+chickpeas chickpea chana chane chanay bengal_gram چنا چنے
 urad maash mash ماش
 mung moong mong مونگ
 semolina sooji suji سوجی
@@ -283,7 +361,7 @@ all_purpose_flour white_flour maida meda میدہ
 cumin jeera zeera zira زیرہ
 cloves clove laung long لونگ
 cardamom elaichi ilaichi الائچی
-cinnamon darchini دارچینی
+cinnamon darchini dar_chini دارچینی دار_چینی
 coriander dhania dhaniya دھنیا
 fenugreek methi میتھی
 mustard sarson سرسوں
@@ -304,7 +382,16 @@ carom ajwain ajwaen اجوائن
 papad papar پاپڑ
 toffee toffees tofee taffi ٹافی ٹافیاں
 baking_powder بیکنگ_پاؤڈر
-aa_battery pencil_cell پنسل_سیل
+aa_battery pencil_cell aa_cell aa پنسل_سیل
+aaa_battery aaa triple_a aaa_cell ٹرپل_اے
+cell cells battery batteries sel سیل بیٹری
+milk_powder powdered_milk powder_milk dry_milk formula_milk
+tempered_glass screen_protector screen_guard glass_protector protector ٹیمپرڈ_گلاس
+flash_drive usb usb_drive pen_drive flash یو_ایس_بی
+bangles bangle choori chooriyan churi churiyan چوڑی چوڑیاں
+peek_freans peekfreans peek_frean
+lu_biscuits lu
+nestle نیسلے
 micro_usb v8 microusb
 masoor red_lentils مسور
 broken tota toota totay ٹوٹا ٹوٹے
@@ -312,11 +399,27 @@ pickle pickles achar achaar اچار
 nimko nimco namkoo نمکو
 toilet_cleaner harpic
 and & aind اینڈ
-bottle botal بوتل
+bottle botal بوتل liquid
+dishwash dish_wash dishwashing bartan bartan_dhone برتن برتن_دھونے
+earphone earphones handsfree hands_free headphone headphones earbuds ہینڈز_فری ہینڈزفری ائیرفون
+memory_card micro_sd sd_card میموری_کارڈ
+copy notebook note_book kapi کاپی
+cf zukam zukaam nazla flu cold_flu زکام نزلہ
+plain sada saada simple regular normal classic سادہ
+size number no nmbr saiz نمبر سائز
+dandruff khushki خشکی
+head_shoulders head_&_shoulders h&s hns head_and_shoulders head_and_shoulder head_n_shoulders ہیڈ_اینڈ_شولڈرز ہیڈ_اینڈ_شولڈر
+seven_up 7_up سیون_اپ
+wire taar tar تار
+rusk rusks rus russ رس
+pen pens qalam قلم
+bulb bulbs balb بلب
+cable cables data_cable taar tar ڈیٹا_کیبل کیبل تار
+charger chargers charjar چارجر
 salt namak nimak نمک
 tea chai chae chaye patti pati چائے پتی ٹی
-soap sabun saban صابن
-oil cooking_oil tel تیل آئل aail
+soap sabun saban bar صابن
+oil cooking_oil tel oyl تیل آئل aail
 ghee banaspati ghi گھی بناسپتی
 water pani paani پانی pure_life aquafina
 shampoo shampu شیمپو
@@ -329,10 +432,37 @@ pads pad sanitary always
 cigarette cigarettes sigrat cigrette سگریٹ gold_leaf capstan dunhill marlboro
 coke coca_cola کوکا_کولا کوک
 butter makhan makkhan مکھن
-juice joos جوس
+juice joos drink_powder juice_powder جوس
 chips crisps لیز
-salted plain namkeen نمکین
+salted plain namkeen namak نمکین
 chocolate choclate چاکلیٹ
+cadbury
+can tin tin_pack کین ٹن
+loose khula khuli khule single singal کھلا کھلی کھلے سنگل لوز
+sweet meetha mitha meethi میٹھا میٹھی
+powder pisi pisa pissi pisi_hui ground پسی پسا پاؤڈر
+inhaler pump puffer accuhaler انہیلر پمپ
+eye eyes aankh ankh آنکھ
+skin jild جلد
+ointment oint tube cream_tube مرہم
+deodorant deo body_spray ڈیوڈرنٹ ڈیو
+feeder milk_bottle doodh_ki_botal فیڈر
+isabgol ispaghol ispaghula isapgol psyllium husk chilka اسپغول چھلکا
+baby bachon bachay bachon_ka kids bacha بچوں بچے بچہ
+cough khansi khaansi کھانسی
+fever bukhar bukhaar بخار
+pain dard درد
+diarrhea dast loose_motion دست
+constipation qabz قبض
+vomiting ulti qay vomit قے الٹی
+acidity tezabiat tezaabiat جلن تیزابیت
+allergy kharish khujli الرجی خارش
+vitamin vitamins multivitamin ملٹی_وٹامن وٹامن
+nasal naak nose naak_band ناک
+extra caffeine
+zinc
+effervescent ghulne_wali ghulne fizzy
+vitamin_b b_complex b1 b6 b12 vitamin_b12
 detergent washing_powder surf سرف
 tissue tissues tishu ٹشو
 chicken murghi murgh مرغی
@@ -340,9 +470,42 @@ meat gosht گوشت
 spice masala mix مصالحہ مسالہ
 chili chilli pepper mirch mirchi مرچ
 turmeric haldi ہلدی
-tablet tablets goli goliyan گولی گولیاں
-syrup sharbat شربت سیرپ
+tablet tablets tab tabs goli goliyan گولی گولیاں
+capsule capsules cap caps کیپسول
+injection inj injections teeka tika ٹیکہ انجکشن
+syrup syp syrp suspension susp سیرپ
+sharbat sherbet شربت
 medicine dawai dawa دوائی دوا
+paracetamol پیراسیٹامول
+ibuprofen
+co_amoxiclav amoxiclav amoxicillin_clavulanate amoxicillin_clavulanic
+amoxicillin amoxycillin
+omeprazole omeprazol
+esomeprazole
+metronidazole
+mefenamic mefenamic_acid
+metformin
+clopidogrel
+diclofenac
+azithromycin
+ciprofloxacin
+cetirizine
+levocetirizine
+loratadine
+salbutamol
+fluticasone fluticasone_salmeterol
+cefixime
+domperidone
+loperamide
+montelukast
+amlodipine
+losartan
+atorvastatin
+rosuvastatin
+dexamethasone
+chlorpheniramine
+famotidine
+ranitidine
 `
   .trim()
   .split("\n");
@@ -350,9 +513,14 @@ medicine dawai dawa دوائی دوا
 const UNIT_OF: Record<string, string> = {
   g: "g", gm: "g", gms: "g", gram: "g", grams: "g", grm: "g",
   kg: "kg", kgs: "kg", kilo: "kg", kilos: "kg", kilogram: "kg", klo: "kg", kilu: "kg",
-  l: "l", ltr: "l", litre: "l", liter: "l", litres: "l", liters: "l", litr: "l", leter: "l",
+  l: "l", ltr: "l", litre: "l", liter: "l", litres: "l", liters: "l", litr: "l", leter: "l", litar: "l", lter: "l", litter: "l", lt: "l",
+  v: "v", volt: "v", volts: "v", mcg: "mcg", iu: "iu",
   ml: "ml", mg: "mg", cl: "cl", w: "w", watt: "w", watts: "w", wat: "w", vat: "w",
+  page: "pg", pages: "pg", pg: "pg", pgs: "pg", safhe: "pg", safhay: "pg", safhat: "pg",
+  pc: "pc", pcs: "pc", piece: "pc", pieces: "pc", adad: "pc",
+  gb: "gb", tb: "tb", mb: "mb", mah: "mah", cc: "cc", m: "m", mm: "mm",
 };
+for (const [ur, u] of [["گرام", "g"], ["کلو", "kg"], ["لیٹر", "l"], ["ملی", "ml"], ["واٹ", "w"], ["وولٹ", "v"], ["صفحے", "pg"], ["صفحات", "pg"], ["پیج", "pg"], ["عدد", "pc"], ["پیس", "pc"]] as const) UNIT_OF[latin(ur)] = u;
 
 /** Shop words → the meanings they carry (a word may have more than one). */
 const PHRASES: [RegExp, string][] = [];
@@ -367,6 +535,92 @@ LEXICON.forEach((line, i) => {
     if (words.includes(" ")) PHRASES.push([new RegExp(`(^| )${words.replace(/ /g, " ?")}(?= |$)`, "g"), `$1${key}`]);
   }
 });
+/**
+ * Well-known brands and what they are, so the kind finds the brand ("biscuit" → Sooper,
+ * "شیمپو" → Sunsilk). One way only: "gala" never finds Sooper.
+ */
+const KIND = `
+biscuit: sooper gala marie prince candi tuc rio zeera_plus nankhatai bakeri digestive oreo tiger cocomo chocolicious party slanty
+shampoo: sunsilk head_shoulders pantene clear dove herbal_essences tresemme
+soap: lux safeguard lifebuoy dettol capri palmolive dove tibet
+toothpaste: colgate pepsodent sensodyne close_up closeup medicam aquafresh
+detergent: ariel bonus brite express_power
+tea: tapal lipton vital supreme danedar
+milk: olpers milkpak nesvita nurpur haleeb dayfresh good_milk prema anhaar
+oil: dalda habib sufi eva kisan mezan meezan seasons canolive soya_supreme
+ghee: dalda habib sufi kisan mezan meezan naz
+coke: pepsi sprite fanta 7up seven_up mirinda dew pakola next
+juice: nestle_fruita shezan tang frooto slice maaza
+chips: lays kurkure super_crisp oye_hoye cheetos pringles wavy
+noodles: knorr maggi indomie shan_noodles
+spice: shan national mehran ahmed
+ketchup: national mitchells
+water: nestle_pure_life aquafina nestle_water
+chocolate: dairy_milk cadbury kitkat snickers mars perk bounty
+diaper: pampers molfix canbebe huggies bona
+pads: always butterfly
+cigarette: gold_leaf capstan gold_flake dunhill marlboro benson classic morven pine
+toilet_cleaner: harpic domex
+dishwash: max lemon_max vim joy
+sharbat: rooh_afza jam_e_shirin roohafza ~syrup ~syp ~suspension
+milk_powder: everyday nido lactogen nesvita anmol
+feeder: pigeon
+peek_freans: sooper rio peanut_pik chocolicious gluco marie cake_up
+lu_biscuits: prince tuc candi wheatable bakeri oreo tiger
+nestle: milkpak everyday nido cerelac lactogen pure_life nesvita fruita maggi kitkat
+dandruff: head_shoulders clear
+paracetamol: panadol calpol febrol tylenol disprol
+ibuprofen: brufen advil
+co_amoxiclav: augmentin amclav velosef
+cadbury: dairy_milk perk bournville
+cough: hydryllin benylin tixylix cofcol pulmonol acefyl
+fever: panadol calpol febrol disprol
+pain: panadol brufen ponstan disprin arinac voren
+diarrhea: ors peditral flagyl imodium
+constipation: isabgol duphalac lactulose
+vomiting: gravinate motilium
+acidity: risek gaviscon mucaine nexum omega
+allergy: softin rigix avil
+vitamin: surbex neurobion cac_1000 cac sangobion becefol
+nasal: otrivin
+zinc: surbex
+effervescent: cac cac_1000
+vitamin_b: neurobion becefol
+fluticasone: seretide flixotide
+baby: johnsons johnson cerelac pampers canbebe molfix gripe_water woodward
+amoxicillin: amoxil
+omeprazole: risek omega losec
+esomeprazole: nexum esso
+metronidazole: flagyl
+mefenamic: ponstan
+metformin: glucophage
+clopidogrel: lowplat plavix
+diclofenac: voren dicloran
+azithromycin: azomax
+ciprofloxacin: ciproxin
+cetirizine: rigix zyrtec
+levocetirizine: xyzal
+loratadine: softin
+salbutamol: ventolin
+cefixime: cefspan
+domperidone: motilium
+loperamide: imodium
+montelukast: myteka
+amlodipine: norvasc
+losartan: eziday
+atorvastatin: lipiget
+rosuvastatin: rovista
+dexamethasone: dexa decadron
+chlorpheniramine: piriton
+famotidine: famot
+`
+  .trim()
+  .split("\n")
+  .map((l) => l.split(": "));
+const KIND_OF = new Map<string, Set<string>>();
+/** Kinds that are makers, not things. */
+const MAKERS = new Set<string>();
+const WEAK_KIND = new Set<string>();
 const sameMeaning = (a: string, b: string) => {
   const ma = MEANING.get(a);
   const mb = MEANING.get(b);
@@ -381,16 +635,119 @@ const searchTokens = memo((s: string) =>
     .filter(Boolean)
     .join("\u0001"),
 );
+for (const [kind, brands] of KIND) {
+  const meanings = MEANING.get(kind);
+  if (!meanings) continue;
+  if (["peek_freans", "lu_biscuits", "nestle"].includes(kind)) meanings.forEach((m) => MAKERS.add(m));
+  for (const b0 of brands.split(" ")) {
+    // "~": a weak link, below a real brand of that kind ("sharbat" is Rooh Afza before any syrup).
+    const key = b0.replace(/^~/, "");
+    if (b0.startsWith("~")) meanings.forEach((m) => WEAK_KIND.add(`${m} ${key}`));
+    const first = key.split("_")[0];
+    const spellings = [...MEANING.keys()].filter((k) => sameMeaning(k, key));
+    for (const k of new Set([key, first, ...spellings])) {
+      if (!KIND_OF.has(k)) KIND_OF.set(k, new Set());
+      for (const m of meanings) KIND_OF.get(k)!.add(m);
+    }
+  }
+}
+/** "biscuit" typed, "Sooper" saved: the brand is that kind of thing. */
+/** The item's own name already says what it is ("Dalda Ghee"): believe that over the brand. */
+const statesKind = (w: string, words: string[]) => {
+  const kw = KIND_OF.get(w);
+  // A maker's name ("Nestle Nesvita") does not say what the thing is.
+  return !!kw && words.some((x) => x !== w && [...(MEANING.get(x) ?? [])].some((m) => kw.has(m) && !MAKERS.has(m)));
+};
+/** The meanings of a typed word, or of the shop word it is a slip of ("biscut" → biscuit). */
+const SLIP = new Map<string, Set<string> | null>();
+const meaningOf = (q: string): Set<string> | undefined => {
+  const own = MEANING.get(q);
+  if (own || q.length < 4) return own;
+  if (!SLIP.has(q)) {
+    let best: [number, string] = [0, ""];
+    for (const k of MEANING.keys()) {
+      if (k.includes("_") || Math.abs(k.length - q.length) > 2) continue;
+      const sim = wordSimilarity(q, k);
+      if (sim > best[0]) best = [sim, k];
+    }
+    if (SLIP.size > 5000) SLIP.clear();
+    SLIP.set(q, best[0] >= 0.9 ? MEANING.get(best[1])! : null);
+  }
+  return SLIP.get(q) ?? undefined;
+};
+const isKindOf = (q: string, w: string) => {
+  const mq = meaningOf(q);
+  const kw = KIND_OF.get(w);
+  if (!mq || !kw) return false;
+  for (const m of mq) if (kw.has(m)) return true;
+  return false;
+};
+
 /** Latin letters spelt out in Urdu ("پیناڈول سی ایف" = Panadol CF). */
 const LETTER: Record<string, string> = { "اے": "a", "بی": "b", "سی": "c", "ڈی": "d", "ای": "e", "ایف": "f", "جی": "g", "ایچ": "h", "آئی": "i", "جے": "j", "کے": "k", "ایل": "l", "ایم": "m", "این": "n", "او": "o", "پی": "p", "کیو": "q", "آر": "r", "ایس": "s", "ٹی": "t", "یو": "u", "وی": "v", "ڈبلیو": "w", "ایکس": "x", "وائی": "y", "زیڈ": "z" };
-const LETTER_RUN = new RegExp(`(?:^|(?<=\\s))(?:${Object.keys(LETTER).join("|")})(?:\\s+(?:${Object.keys(LETTER).join("|")}))+(?=\\s|$)`, "g");
-const spelt = (s: string) => s.replace(LETTER_RUN, (run) => run.split(/\s+/).map((l) => LETTER[l]).join(""));
+/** English digits written in Urdu, read only next to a spelt letter ("وی ایٹ" = V8). */
+const DIGIT_SAID: Record<string, string> = { "ون": "1", "ٹو": "2", "تھری": "3", "فور": "4", "فائیو": "5", "سکس": "6", "سیون": "7", "ایٹ": "8", "نائن": "9", "زیرو": "0" };
+const SAID = { ...DIGIT_SAID, ...LETTER };
+const SAID_KEYS = Object.keys(SAID).sort((a, b) => b.length - a.length).join("|");
+const LETTER_RUN = new RegExp(`(?:^|(?<=\\s))(?:${SAID_KEYS})(?:\\s+(?:${SAID_KEYS}))+(?=\\s|$)`, "g");
+const spelt = (s: string) =>
+  s.replace(LETTER_RUN, (run) => {
+    const parts = run.split(/\s+/);
+    return parts.some((l) => l in LETTER) ? parts.map((l) => SAID[l as keyof typeof SAID]).join("") : run;
+  });
 
-const toks = (s0: string) => {
+/** The search words of a text, worked out once per text (search runs on every key press). */
+const TOKS = new Map<string, readonly string[]>();
+const toks = (s0: string): string[] => {
+  let v = TOKS.get(s0);
+  if (v === undefined) {
+    if (TOKS.size > 20000) TOKS.clear();
+    v = Object.freeze(toksOf(s0));
+    TOKS.set(s0, v);
+  }
+  return v as string[];
+};
+const toksOf = (s0: string) => {
+  noteUrdu(s0);
   const t = searchTokens(spelt(s0));
   if (!t) return [];
   const ts = t.split("\u0001");
-  return ts.map((w, i) => (w in NUM_WORD && (ts[i + 1] ?? "") in UNIT_OF ? NUM_WORD[w] : w));
+  const out: string[] = [];
+  const said = (w: string | undefined) => (w === undefined ? undefined : w in NUM_WORD ? NUM_WORD[w] : isNum(w) ? Number(w) : undefined);
+  for (let i = 0; i < ts.length; i++) {
+    // A number said in words counts only as a size: "do sau gram", "دس کلو", "ایک سو نوے", "four number",
+    // "size char", "lactogen do" (last word). Not "do" or "so" in the middle of words, which are ordinary words too.
+    let j = i;
+    const half = SAADHE.has(ts[j]) && said(ts[j + 1]) !== undefined ? (j++, 0.5) : 0;
+    let n = said(ts[j]);
+    if (n !== undefined) j++;
+    if (n !== undefined) n += half;
+    let scaled = false;
+    if (ts[j] in SCALE_WORD && (n !== undefined || ts[j + 1] in UNIT_OF)) {
+      n = (n ?? 1) * SCALE_WORD[ts[j++]];
+      scaled = true;
+      const rest = said(ts[j]);
+      if (rest !== undefined && rest < 100) {
+        n += rest;
+        j++;
+      }
+    }
+    const wordy = scaled || half > 0 || !isNum(ts[i]);
+    const last = j === ts.length && i > 0 && !NOT_LAST.has(ts[i]);
+    const afterSize = i > 0 && SIZE_WORD.has(ts[i - 1]);
+    if (n !== undefined && wordy && (scaled || half > 0 || (ts[j] ?? "") in UNIT_OF || SIZE_WORD.has(ts[j] ?? "") || afterSize || last || (j === i + 1 && ALONE.has(ts[i])))) {
+      out.push(String(Math.round(n * 1000) / 1000));
+      i = j - 1;
+      continue;
+    }
+    // "olpers pao", "surf aadha": a part of a kilo or litre said alone.
+    if (n !== undefined && j === i + 1 && n < 1 && FRACTION.has(ts[i]) && !((ts[j] ?? "") in UNIT_OF)) {
+      out.push(String(n), "kg");
+      continue;
+    }
+    out.push(ts[i]);
+  }
+  return out;
 };
 /** Small joining words that say nothing about the item ("پانی کی بوتل"). */
 const STOP = new Set(["ki", "ka", "ke", "kay", "of", "the", "for", "wala", "wali", "wale", "vala", "vali", "vale"].concat(["کی", "کا", "کے", "والا", "والی", "والے"].map((w) => latin(w))));
@@ -399,31 +756,77 @@ const isNum = (t: string) => /^\d+(\.\d+)?$/.test(t);
 /** The numbers in a text that are sizes or strengths ("1.5", "500"). */
 const SCALE_UP: Record<string, string> = { kg: "g", g: "mg", l: "ml" };
 const SCALE_DOWN: Record<string, string> = { g: "kg", mg: "g", ml: "l" };
-/** Urdu number words in a size ("ایک لیٹر"). */
-const NUM_WORD: Record<string, string> = {
-  aik: "1", ek: "1", one: "1", half: "0.5", adha: "0.5", aadha: "0.5", adhi: "0.5", dedh: "1.5", derh: "1.5", dhai: "2.5", dhaai: "2.5",
-  do: "2", two: "2", tin: "3", teen: "3", three: "3", char: "4", four: "4", panch: "5", five: "5", quarter: "0.25", pao: "0.25",
+/** Number words in a size ("ایک لیٹر", "das kilo", "پانچ سو گرام", "پینتالیس واٹ"). */
+const NUM_WORD: Record<string, number> = {
+  aik: 1, ek: 1, one: 1, half: 0.5, adha: 0.5, aadha: 0.5, adhi: 0.5, aadhi: 0.5, dedh: 1.5, derh: 1.5, dairh: 1.5, darh: 1.5, dhed: 1.5, deidh: 1.5, dhai: 2.5, dhaai: 2.5, sawa: 1.25, quarter: 0.25, pao: 0.25, paao: 0.25,
+  do: 2, two: 2, tin: 3, teen: 3, three: 3, char: 4, chaar: 4, four: 4, panch: 5, paanch: 5, five: 5, che: 6, chhe: 6, chay: 6, six: 6, saat: 7, sat: 7, seven: 7,
+  aath: 8, ath: 8, eight: 8, nau: 9, nine: 9, das: 10, dus: 10, ten: 10, gyarah: 11, gyara: 11, barah: 12, baara: 12, twelve: 12, terah: 13, chaudah: 14, pandrah: 15,
+  solah: 16, satrah: 17, atharah: 18, unees: 19, bees: 20, twenty: 20, pachees: 25, pachis: 25, tees: 30, thirty: 30, chalees: 40, chalis: 40, pachas: 50, pachaas: 50, fifty: 50,
+  saath: 60, sattar: 70, pachattar: 75, assi: 80, nabbe: 90, sau: 100, so: 100, hundred: 100,
 };
-for (const [ur, n] of [["ایک", "1"], ["آدھا", "0.5"], ["آدھی", "0.5"], ["ڈیڑھ", "1.5"], ["ڈھائی", "2.5"], ["دو", "2"], ["تین", "3"], ["چار", "4"], ["پانچ", "5"], ["پاؤ", "0.25"]] as const) NUM_WORD[latin(ur)] = n;
+"ایک دو تین چار پانچ چھ سات آٹھ نو دس گیارہ بارہ تیرہ چودہ پندرہ سولہ سترہ اٹھارہ انیس بیس اکیس بائیس تئیس چوبیس پچیس چھبیس ستائیس اٹھائیس انتیس تیس اکتیس بتیس تینتیس چونتیس پینتیس چھتیس سینتیس اڑتیس انتالیس چالیس اکتالیس بیالیس تینتالیس چوالیس پینتالیس چھیالیس سینتالیس اڑتالیس انچاس پچاس اکیاون باون ترپن چون پچپن چھپن ستاون اٹھاون انسٹھ ساٹھ اکسٹھ باسٹھ تریسٹھ چونسٹھ پینسٹھ چھیاسٹھ سڑسٹھ اڑسٹھ انہتر ستر اکہتر بہتر تہتر چوہتر پچھتر چھہتر ستتر اٹھتر اناسی اسی اکیاسی بیاسی تراسی چوراسی پچاسی چھیاسی ستاسی اٹھاسی نواسی نوے اکانوے بانوے ترانوے چورانوے پچانوے چھیانوے ستانوے اٹھانوے ننانوے سو"
+  .split(" ")
+  .forEach((w, i) => (NUM_WORD[latin(w)] = i + 1)); // "bara" (بارہ) is 12 only before a unit; alone it is "big"
+for (const [ur, n] of [["آدھا", 0.5], ["آدھی", 0.5], ["ڈیڑھ", 1.5], ["ڈھائی", 2.5], ["ون", 1], ["ٹو", 2], ["تھری", 3], ["فور", 4], ["فائیو", 5], ["سکس", 6], ["سیون", 7], ["ایٹ", 8], ["نائن", 9], ["سوا", 1.25], ["پاؤ", 0.25], ["پونے", 0.75]] as const) NUM_WORD[latin(ur)] = n;
+/** Number words that are never ordinary words, read as a number even alone ("ریسک چالیس" = Risek 40). */
+// Not the ones that are also everyday words once written in Latin letters ("bara" big, "sath" with, "anis" a name).
+const NOT_ALONE = ["das", "dus", "sau", "so", "bees", "tees", "assi", "ten", "hundred", "saath", "sath", "bara", "sola", "chon", "str", "anis", "noe", "tis", "bis", "sattar"];
+/** Number words that are also common words: never read as a number just for being last ("pepsi tin" is a can). */
+const NOT_LAST = new Set([...NOT_ALONE, "tin", "no", "so", "for", "sat", "ath", "che", "ek", "aik"]);
+const ALONE = new Set(Object.keys(NUM_WORD).filter((w) => NUM_WORD[w] >= 10 && !NOT_ALONE.includes(w) && !NOT_ALONE.includes(latin(w))));
+/** Parts of a kilo or litre ("pao", "آدھا"). */
+const FRACTION = new Set(Object.keys(NUM_WORD).filter((w) => NUM_WORD[w] < 1));
+/** "size 4", "4 number": the number is a size. */
+const SIZE_WORD = new Set(["number", "no", "nmbr", "num", "size", "saiz", "stage", "plus", latin("نمبر"), latin("سائز"), latin("پلس"), latin("اسٹیج")]);
+/** "saadhe aath sau" = 850. */
+const SAADHE = new Set(["saadhe", "sadhe", "sarhe", "saarhe", latin("ساڑھے")]);
+/** Words that say how it comes, not what it is: not finding them is no loss ("coke badi bottle"). */
+const SOFT = new Set(["bottle", "botal", "pack", "packet", "pkt", "dabba", "machine", "mashin", "hui", "hua", "hue", "plus", "stage", "pcs", "piece", ...["بوتل", "ڈبہ", "مشین", "ہوئی", "ہوا", "پیکٹ"].map((w) => latin(w))]);
+/** "sau" / "hazar" after a number word multiply it ("do sau gram" = 200 g). */
+const SCALE_WORD: Record<string, number> = { sau: 100, so: 100, hundred: 100, hazar: 1000, hazaar: 1000, thousand: 1000, [latin("سو")]: 100, [latin("ہزار")]: 1000 };
 
-/** The sizes in a text, with the same size in the next unit up or down ("1g" is also 1000 mg). */
+/** The sizes in a text, each with the same size in the next unit up or down ("1g" is also 1000 mg). */
+const SIZES = new WeakMap<readonly string[], number[][]>();
 const numbersOf = (ts: string[]) => {
-  const out: number[] = [];
+  const known = SIZES.get(ts);
+  if (known) return known;
+  const out: number[][] = [];
   ts.forEach((t, i) => {
     if (!isNum(t)) return;
     const n = Number(t);
-    out.push(n);
+    const same = [n];
     const unit = UNIT_OF[ts[i + 1] ?? ""];
-    if (unit && SCALE_UP[unit]) out.push(Math.round(n * 1000 * 1000) / 1000);
-    if (unit && SCALE_DOWN[unit]) out.push(Math.round((n / 1000) * 1000) / 1000);
+    if (unit && SCALE_UP[unit]) same.push(Math.round(n * 1000 * 1000) / 1000);
+    if (unit && SCALE_DOWN[unit]) same.push(Math.round((n / 1000) * 1000) / 1000);
+    out.push(same);
   });
+  if (Object.isFrozen(ts)) SIZES.set(ts, out);
   return out;
+};
+/** Every size typed is one the text has, in any of its forms ("500mg" fits "Ponstan 500"). */
+const sizesFit = (q: number[][], t: number[][]) => {
+  const all = t.flat();
+  return q.every((same) => same.some((n) => all.includes(n)));
+};
+/** Or close to it: packs a little under the round size are asked for by it ("ایک کلو" for Tapal 950g). */
+const sizesNear = (q: number[][], t: number[][]) => {
+  const all = t.flat();
+  return q.every((same) => same.some((n) => all.some((m) => m === n || (n >= 100 && Math.abs(m - n) / n <= 0.06))));
 };
 
 /** How well one typed word matches one word of the text, 0–1. */
-function tokenMatch(q: string, w: string): number {
+function tokenMatch(q: string, w: string, kinds = true): number {
   if (q === w) return 1;
   if (sameMeaning(q, w)) return 0.99;
+  if (kinds && isKindOf(q, w)) return [...(meaningOf(q) ?? [])].some((m) => WEAK_KIND.has(`${m} ${w}`)) ? 0.86 : 0.9;
+  // One word of a phrase ("powder" in "washing powder") is a near match, a little below the phrase itself.
+  if (w.includes("_") !== q.includes("_")) {
+    const [one, phrase] = w.includes("_") ? [q, w] : [w, q];
+    const whole = wordSimilarity(one, phrase.replace(/_/g, "")); // "handfree" ~ "hands free"
+    if (whole >= 0.84) return whole;
+    const part = Math.max(...phrase.split("_").map((x) => (x === one ? 1 : sameMeaning(one, x) ? 0.99 : x.length > 2 ? wordSimilarity(one, x) : 0)));
+    if (part >= 0.95) return 0.9 * part;
+  }
   // Two known shop words with different meanings are never the same ("nimko" is not "namak").
   if (MEANING.has(q) && MEANING.has(w)) return Math.min(0.8, wordSimilarity(q, w));
   if (w.startsWith(q) && q.length >= 2) return 0.95;
@@ -436,7 +839,7 @@ function tokenMatch(q: string, w: string): number {
  * Word by word, for item and name lists: every typed word looks for its
  * partner (spelling slips, the other script, the same meaning in another
  * language, two words written as one: "سن سلک" ~ "Sunsilk"). Sizes must agree:
- * "coke 1.5" never picks the 500 ml bottle. Returns 0 or 0.5–0.72.
+ * "coke 1.5" never picks the 500 ml bottle. Returns 0 or 0.3–0.72.
  */
 function looseScore(query: string, text: string, df?: Map<string, number>): number {
   const q = toks(query).filter((x) => !STOP.has(x));
@@ -444,20 +847,22 @@ function looseScore(query: string, text: string, df?: Map<string, number>): numb
   if (!q.length || !t.length) return 0;
   const qNums = numbersOf(q);
   const tNums = numbersOf(t);
-  if (qNums.length && tNums.length && !qNums.every((n) => tNums.includes(n))) return 0;
+  if (qNums.length && tNums.length && !sizesNear(qNums, tNums)) return 0;
   const words = q.filter((x) => !isNum(x) && !(x in UNIT_OF));
   const tWords = t.filter((x) => !isNum(x) && !(x in UNIT_OF));
-  if (!words.length) return qNums.length && qNums.every((n) => tNums.includes(n)) ? 0.5 : 0;
+  if (!words.length) return qNums.length && sizesNear(qNums, tNums) ? 0.5 : 0;
   // Two words written as one, either side ("sun silk" / "sunsilk", "life buoy" / "لائف بوائے").
   const tJoined = tWords.map((w, i) => (tWords[i + 1] ? w + tWords[i + 1] : "")).filter(Boolean);
+  const kindOk = tWords.map((w) => !KIND_OF.has(w) || !statesKind(w, tWords));
   let bestWord = "";
   const single = (qw: string) => {
     let best = 0;
-    for (const w of tWords) {
-      const m = tokenMatch(qw, w);
+    for (let k = 0; k < tWords.length; k++) {
+      const w = tWords[k];
+      const m = tokenMatch(qw, w, kindOk[k]);
       if (m > best) [best, bestWord] = [m, w];
     }
-    if (best < 0.84 && qw.length >= 2) for (const w of tJoined) best = Math.max(best, wordSimilarity(qw, w));
+    if (best < 0.97 && qw.length >= (best < 0.84 ? 2 : 6)) for (const w of tJoined) best = Math.max(best, wordSimilarity(qw, w));
     return best;
   };
   // A word most items share ("biscuit", "masala") says less than one only this item has ("sooper").
@@ -465,6 +870,8 @@ function looseScore(query: string, text: string, df?: Map<string, number>): numb
   let matched = 0;
   let sum = 0;
   let found = 0;
+  let soft = 0; // soft words not found
+  const isSoft = (w: string) => SOFT.has(w) || sameMeaning(w, "big") || sameMeaning(w, "small") || sameMeaning(w, "saada");
   for (let i = 0; i < words.length; i++) {
     bestWord = "";
     const best = single(words[i]);
@@ -477,7 +884,7 @@ function looseScore(query: string, text: string, df?: Map<string, number>): numb
       let pairBest = 0;
       for (const w of [...tWords, ...tJoined]) {
         // Only a word about as long as the two together ("ملک پیک" = Milkpak, not "tibet cream" ~ Tibet).
-        if (Math.min(w.length, pair.length) / Math.max(w.length, pair.length) >= 0.7) pairBest = Math.max(pairBest, wordSimilarity(pair, w), w.startsWith(pair) ? 0.95 : 0);
+        if (Math.min(w.length, pair.length) / Math.max(w.length, pair.length) >= 0.7 || soundKey(pair) === soundKey(w)) pairBest = Math.max(pairBest, wordSimilarity(pair, w), w.startsWith(pair) ? 0.95 : 0);
         if (w === initials && words[i].length > 1 && words[i + 1].length > 1) pairBest = Math.max(pairBest, 0.95); // "cold flu" = CF
       }
       if (pairBest >= 0.84 && 2 * pairBest > best + single(words[i + 1]) - 0.05) {
@@ -492,18 +899,19 @@ function looseScore(query: string, text: string, df?: Map<string, number>): numb
       matched++;
       sum += best;
       found += bestFor ? weight(bestFor) : 1;
-    }
+    } else if (isSoft(words[i])) soft++;
   }
+  const asked = words.length - soft;
   // Most of what was typed must be found; an extra word ("tablet", "sabun") is forgiven.
-  if (!matched || matched < Math.ceil(words.length * 0.5) || (words.length >= 2 && matched < 2 && words.length - matched > 1)) return 0;
+  if (!matched || matched < Math.ceil(asked * 0.5) || (asked >= 2 && matched < 2 && asked - matched > 1)) return 0;
   const quality = sum / matched;
-  const coverage = found / (found + (words.length - matched));
-  const sizeHit = qNums.length > 0 && qNums.every((n) => tNums.includes(n)) ? 0.04 : 0;
+  const coverage = found / (found + (asked - matched));
+  const sizeHit = qNums.length > 0 && sizesFit(qNums, tNums) ? 0.04 : 0;
   // Shops save the brand first: a first word that matches is the stronger clue ("tibet cream" → Tibet Snow).
-  const brand = tWords[0] && tokenMatch(words[0], tWords[0]) >= 0.9 ? 0.02 : 0;
+  const brand = tWords[0] && tokenMatch(words[0], tWords[0], false) >= 0.9 ? 0.02 : 0;
   // A short text that is all matched ranks above a long one ("lux soap" → "Lux Soap", not "Lux Shampoo").
-  const extra = Math.max(0, tWords.length - matched) * 0.01;
-  return Math.max(0.5, Math.min(0.72, 0.5 + 0.12 * ((quality - 0.84) / 0.16) + 0.08 * coverage + sizeHit + brand - extra - (qNums.length && !tNums.length ? 0.03 : 0)));
+  const extra = Math.max(0, tWords.length - matched) * 0.01 + (asked - matched) * 0.03 + soft * 0.015;
+  return Math.max(0.3, Math.min(0.72, 0.5 + 0.12 * ((quality - 0.84) / 0.16) + 0.08 * coverage + sizeHit + brand - extra - (qNums.length && !tNums.length ? 0.03 : 0)));
 }
 
 /**
@@ -521,13 +929,17 @@ export function searchScore(query: string, text: string, df?: Map<string, number
   const qNums = numbersOf(toks(query));
   if (qNums.length) {
     const tNums = numbersOf(toks(text));
-    if (tNums.length && !qNums.every((n) => tNums.includes(n))) return 0;
+    if (tNums.length && !sizesNear(qNums, tNums)) return 0;
   }
-  if (t.startsWith(q)) return 0.95;
   const words = t.split(/[\s\-/.,()]+/).filter(Boolean);
   const qWords = q.split(" ").filter(Boolean);
-  if (qWords.every((qw) => words.some((w) => w.startsWith(qw)))) return 0.9;
-  if (t.includes(q)) return 0.85;
+  // "salt" typed is not the start of "salted": both are shop words with their own meaning.
+  const clash = qWords.some((qw) => MEANING.has(qw) && !words.includes(qw) && words.some((w) => w.startsWith(qw) && MEANING.has(w) && !sameMeaning(qw, w)));
+  if (!clash) {
+    if (t.startsWith(q)) return 0.95;
+    if (qWords.every((qw) => words.some((w) => w.startsWith(qw)))) return 0.9;
+    if (t.includes(q)) return 0.85;
+  }
   // Across scripts: compare in Latin letters.
   const lq = latin(q);
   const lt = latin(t);
@@ -557,7 +969,34 @@ export function searchList<T>(items: T[], query: string, text: (x: T) => string,
     if (!s && extra?.(x, q)) s = 0.6;
     if (s > 0) scored.push({ x, s, i });
   });
-  return scored.sort((a, b) => b.s - a.s || a.i - b.i).map((r) => r.x);
+  scored.sort((a, b) => b.s - a.s || a.i - b.i);
+  // "bara", "chota", "saada": among the close matches, the biggest, the smallest, the plainest.
+  const qt = toks(q);
+  const want = qt.some((w) => sameMeaning(w, "big")) ? "big" : qt.some((w) => sameMeaning(w, "small")) ? "small" : qt.some((w) => sameMeaning(w, "saada")) ? "plain" : "";
+  if (want && scored.length > 1) {
+    const close = scored.filter((r) => r.s >= scored[0].s - 0.04);
+    const plainKey = (t: string) => {
+      const ws = toks(t).filter((w) => !isNum(w) && !(w in UNIT_OF));
+      return (ws.some((w) => sameMeaning(w, "saada")) ? 100 : 0) - ws.length;
+    };
+    const key = (r: { x: T }) => (want === "plain" ? plainKey(text(r.x)) : sizeOf(text(r.x)));
+    // Items with no size written stay after the ones that have one.
+    const sized = (r: { x: T }) => (want === "plain" || sizeOf(text(r.x)) > 0 ? 0 : 1);
+    close.sort((a, b) => sized(a) - sized(b) || (want === "small" ? key(a) - key(b) : key(b) - key(a)) || b.s - a.s || a.i - b.i);
+    return [...close, ...scored.slice(close.length)].map((r) => r.x);
+  }
+  return scored.map((r) => r.x);
+}
+
+/** An item's size in grams or millilitres ("Tapal 950g" = 950, "Olpers 1Ltr" = 1000); unknown sizes sort as middling. */
+function sizeOf(text: string): number {
+  const t = toks(text);
+  for (let i = 0; i < t.length; i++) {
+    if (!isNum(t[i])) continue;
+    const unit = UNIT_OF[t[i + 1] ?? ""];
+    return Number(t[i]) * (unit === "kg" || unit === "l" ? 1000 : 1);
+  }
+  return 0;
 }
 
 /** A phone number typed in a search box (3+ digits) found in a saved number. */

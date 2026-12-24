@@ -1,7 +1,7 @@
 /**
  * Accuracy on blind test sets: realistic shopkeeper voice lines and item
- * searches written independently of this code, by two separate writers
- * (src/test/corpus/ and src/test/corpus2/, corpus3/; different people, items and
+ * searches written independently of this code, by separate writers
+ * (src/test/corpus/ to corpus7/; different people, items and
  * phrasing). Each set is split in two: "dev" lines may be looked at while
  * improving the code; "held" lines are only ever counted, so the score on them
  * is an honest estimate of how often the app gets a new line wrong.
@@ -13,6 +13,10 @@ import voice2 from "./corpus2/voice.json";
 import search2 from "./corpus2/search.json";
 import voice3 from "./corpus3/voice.json";
 import search3 from "./corpus3/search.json";
+import search4 from "./corpus4/search.json";
+import search5 from "./corpus5/search.json";
+import search6 from "./corpus6/search.json";
+import search7 from "./corpus7/search.json";
 import { matchInLine, parseVoice } from "@/lib/voice/parse";
 import { searchList } from "@/lib/textMatch";
 
@@ -48,16 +52,28 @@ function searchErrors(items: string[], qs: Query[]) {
 const half = <T>(xs: T[], held: boolean) => xs.filter((_, i) => i % 2 === (held ? 1 : 0));
 
 /**
- * Most wrong allowed. Dev halves: under 3%. Held-out halves: what was measured
- * the one time each was scored on its own (sets 1 and 2 were later looked at
- * while fixing, set 3's held-out half never was), so they only catch a step
- * backwards. On set 3's held-out half the app was measured at 3.0% wrong for
- * voice and 6.7% for search (4.7% when the right item must be in the top 3).
+ * Most wrong allowed. Dev halves: under 3%. Held-out halves of sets 1–3 were
+ * later studied too, so they now only catch a step backwards.
+ *
+ * The honest numbers are each set's first score, before anything was fixed
+ * from it (every set was scored once, blind, then studied):
+ *   set 3 search 9–11%; sets 4 and 5: 8% and 11–14%; sets 6 and 7 (600 queries,
+ *   written after all the fixes from sets 1–5): 10.0% wrong at the top, 6.2%
+ *   not in the top 3. Each new writer brings words no one has given the app yet
+ *   (symptoms, pack names, generic medicine names). In the app, search also learns
+ *   the shop's own words from what is picked (lib/searchMemory.ts).
  */
 const SETS = [
   { name: "set 1", voice: voice1, search: search1, held: { voice: 0.03, search: 0.03 } },
   { name: "set 2", voice: voice2, search: search2, held: { voice: 0.03, search: 0.03 } },
-  { name: "set 3", voice: voice3, search: search3, held: { voice: 0.035, search: 0.07 } },
+  { name: "set 3", voice: voice3, search: search3, held: { voice: 0.035, search: 0.03 } },
+];
+/** Search-only sets 4–7, all studied: under 3% wrong on each. */
+const SEARCH_ONLY = [
+  { name: "set 4", search: search4 },
+  { name: "set 5", search: search5 },
+  { name: "set 6", search: search6 },
+  { name: "set 7", search: search7 },
 ];
 
 describe("accuracy on blind test sets", () => {
@@ -81,4 +97,16 @@ describe("accuracy on blind test sets", () => {
         expect(rate).toBeLessThan(held ? set.held.search : 0.03);
       });
     }
+});
+
+describe("accuracy on later search sets", () => {
+  for (const set of SEARCH_ONLY)
+    it(`item search (${set.name})`, () => {
+      const qs = set.search.queries as Query[];
+      const bad = searchErrors(set.search.items as string[], qs);
+      const rate = bad.length / qs.length;
+      console.log(`search ${set.name}: ${bad.length}/${qs.length} wrong = ${(rate * 100).toFixed(1)}%`);
+      if (SHOW) console.log(bad.join("\n"));
+      expect(rate).toBeLessThan(0.03);
+    });
 });

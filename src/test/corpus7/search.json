@@ -1,0 +1,1306 @@
+{
+ "items": [
+  "calpol 120mg Syp",
+  "Calpol 6 Plus 250mg Syp",
+  "Panadol 500mg Tab",
+  "Panadol Extra Tab",
+  "Amoxil 250mg Cap",
+  "AMOXIL 500 cap",
+  "Amoxil Syp 125mg",
+  "Augmentin 625mg Tab",
+  "Augmentin 1g Tab",
+  "Polyfax Skin Oint",
+  "Polyfax Eye Oint",
+  "Softin 10mg",
+  "Nexum 20mg Tab",
+  "NEXUM 40",
+  "Risek 20mg Cap",
+  "Risek 40mg Cap",
+  "Flagyl 400mg Tab",
+  "Flagyl Syp 200mg",
+  "Brufen 400mg Tab",
+  "Brufen Syp 100ml",
+  "Ventolin Inhaler 100mcg",
+  "Seretide 250 Accuhaler",
+  "Peditral ORS Orange Sachet",
+  "Hydryllin Syp 120ml",
+  "Surbex Z Tab",
+  "CaC 1000 Plus Effervescent",
+  "Neurobion Tab",
+  "ڈسپرین گولی",
+  "Ponstan 250mg Tab",
+  "Ponstan Forte 500mg Tab",
+  "Ciproxin 250mg Tab",
+  "Ciproxin 500mg Tab",
+  "Glucophage 500mg Tab",
+  "Glucophage 850mg Tab",
+  "Lowplat 75mg Tab",
+  "Otrivin 0.05% Nasal Drops",
+  "Gravinate 50mg Tab",
+  "BD Syringe 3cc Pcs",
+  "BD Syringe 5cc Pcs",
+  "Crepe Bandage 4 inch",
+  "اسپغول چھلکا 100 گرام",
+  "Glow & Lovely Cream 50g",
+  "glow & lovely cream 25g",
+  "Ponds Cold Cream 100ml",
+  "Golden Pearl Beauty Cream 30g",
+  "ڈابر آملہ ہیئر آئل 200ml",
+  "Parachute Coconut Oil 100ml",
+  "Head & Shoulders Shampoo 185ml",
+  "Sunsilk Black Shine 160ml",
+  "Sunsilk Thick & Long 160ml",
+  "Pampers Size 3 Pcs",
+  "PAMPERS Size 4 pcs",
+  "Canbebe Newborn",
+  "Nido 1+ 400g",
+  "Nido 3+ 400g",
+  "Lactogen 1",
+  "Lactogen 2",
+  "Cerelac Wheat 175g",
+  "Pigeon Feeder 240ml",
+  "Pigeon Feeder 120ml",
+  "Johnson's Baby Powder 100g",
+  "Johnson's Baby Shampoo 200ml",
+  "ووڈورڈ گرائپ واٹر",
+  "Rivaj Nail Polish Red",
+  "Rivaj Nail Polish Black",
+  "J. Janan Perfume 100ml",
+  "Brut Original Deo 200ml",
+  "Gillette Blue II Razor",
+  "Treet Twin Blade Razor",
+  "Vaseline Jelly 100ml",
+  "Dettol Soap 115g",
+  "Nivea Soft Cream 100ml",
+  "Register 100 Pages",
+  "رجسٹر 200 صفحات",
+  "Piano Ball Pen Blue",
+  "Piano Ball Pen Black",
+  "Dollar Permanent Marker Black",
+  "Dollar Whiteboard Marker Blue",
+  "ایلفی گلو",
+  "UHU Glue Stick 21g",
+  "Dux Pencil HB Pkt",
+  "Double A A4 Paper Rim",
+  "Kangaro Stapler HD-10",
+  "Stapler Pins No.10 Box",
+  "Dollar Correction Pen",
+  "Faster Charger Micro USB 2.4A",
+  "Ronin Charger Type C 20W",
+  "Faster Type C Cable 1m",
+  "Micro USB Data Cable",
+  "iPhone Lightning Cable",
+  "Audionic Handsfree",
+  "Philips LED Bulb 12W",
+  "Philips LED Bulb 20W",
+  "Eveready AA Pencil Cell Pcs",
+  "Eveready AAA Cell Pcs",
+  "Duracell 9V Battery",
+  "Extension Board 4 Way",
+  "Extension Board 6 Way",
+  "Ronin Power Bank 10000mAh",
+  "SanDisk 32GB Memory Card"
+ ],
+ "queries": [
+  {
+   "q": "calpool 120",
+   "expect": "calpol 120mg Syp"
+  },
+  {
+   "q": "کالپول 120 والا شربت",
+   "expect": "calpol 120mg Syp"
+  },
+  {
+   "q": "paracetamol syrup bachon ka 120mg",
+   "expect": "calpol 120mg Syp"
+  },
+  {
+   "q": "calpol six plus",
+   "expect": "Calpol 6 Plus 250mg Syp"
+  },
+  {
+   "q": "کالپول 250",
+   "expect": "Calpol 6 Plus 250mg Syp"
+  },
+  {
+   "q": "paracetamol syp 250mg",
+   "expect": "Calpol 6 Plus 250mg Syp"
+  },
+  {
+   "q": "panadal saada",
+   "expect": "Panadol 500mg Tab"
+  },
+  {
+   "q": "پیناڈول سادہ",
+   "expect": "Panadol 500mg Tab"
+  },
+  {
+   "q": "plain paracetamol tablet",
+   "expect": "Panadol 500mg Tab"
+  },
+  {
+   "q": "panadol exta",
+   "expect": "Panadol Extra Tab"
+  },
+  {
+   "q": "پیناڈول ایکسٹرا",
+   "expect": "Panadol Extra Tab"
+  },
+  {
+   "q": "paracetamol caffeine tab",
+   "expect": "Panadol Extra Tab"
+  },
+  {
+   "q": "amoxl 250 capsule",
+   "expect": "Amoxil 250mg Cap"
+  },
+  {
+   "q": "اموکسل 250",
+   "expect": "Amoxil 250mg Cap"
+  },
+  {
+   "q": "amoxicillin 250 cap",
+   "expect": "Amoxil 250mg Cap"
+  },
+  {
+   "q": "amoxil paanch sau",
+   "expect": "AMOXIL 500 cap"
+  },
+  {
+   "q": "اموکسل پانچ سو",
+   "expect": "AMOXIL 500 cap"
+  },
+  {
+   "q": "amoxicillin 500mg capsule",
+   "expect": "AMOXIL 500 cap"
+  },
+  {
+   "q": "amoxil syrup bachon wala",
+   "expect": "Amoxil Syp 125mg"
+  },
+  {
+   "q": "اموکسل شربت",
+   "expect": "Amoxil Syp 125mg"
+  },
+  {
+   "q": "amoxicillin suspension 125",
+   "expect": "Amoxil Syp 125mg"
+  },
+  {
+   "q": "augmantin 625",
+   "expect": "Augmentin 625mg Tab"
+  },
+  {
+   "q": "آگمنٹن 625",
+   "expect": "Augmentin 625mg Tab"
+  },
+  {
+   "q": "co-amoxiclav 625 tab",
+   "expect": "Augmentin 625mg Tab"
+  },
+  {
+   "q": "augmentin 1 gram",
+   "expect": "Augmentin 1g Tab"
+  },
+  {
+   "q": "آگمنٹن ایک گرام",
+   "expect": "Augmentin 1g Tab"
+  },
+  {
+   "q": "amoxicillin clavulanate 1000mg",
+   "expect": "Augmentin 1g Tab"
+  },
+  {
+   "q": "polyfaks skin cream",
+   "expect": "Polyfax Skin Oint"
+  },
+  {
+   "q": "پولی فیکس اسکن",
+   "expect": "Polyfax Skin Oint"
+  },
+  {
+   "q": "polyfax zakham pe lagane wali",
+   "expect": "Polyfax Skin Oint"
+  },
+  {
+   "q": "polifax eye",
+   "expect": "Polyfax Eye Oint"
+  },
+  {
+   "q": "پولی فیکس آنکھ والی",
+   "expect": "Polyfax Eye Oint"
+  },
+  {
+   "q": "aankh ki tube polyfax",
+   "expect": "Polyfax Eye Oint"
+  },
+  {
+   "q": "soften 10",
+   "expect": "Softin 10mg"
+  },
+  {
+   "q": "سوفٹن",
+   "expect": "Softin 10mg"
+  },
+  {
+   "q": "loratadine 10",
+   "expect": "Softin 10mg"
+  },
+  {
+   "q": "nexum bees",
+   "expect": "Nexum 20mg Tab"
+  },
+  {
+   "q": "نیکسیم 20",
+   "expect": "Nexum 20mg Tab"
+  },
+  {
+   "q": "esomeprazole 20mg",
+   "expect": "Nexum 20mg Tab"
+  },
+  {
+   "q": "naxum 40",
+   "expect": "NEXUM 40"
+  },
+  {
+   "q": "نیکسیم چالیس",
+   "expect": "NEXUM 40"
+  },
+  {
+   "q": "esomeprazole 40 tab",
+   "expect": "NEXUM 40"
+  },
+  {
+   "q": "risk 20 capsule",
+   "expect": "Risek 20mg Cap"
+  },
+  {
+   "q": "رسیک 20",
+   "expect": "Risek 20mg Cap"
+  },
+  {
+   "q": "omeprazole 20mg",
+   "expect": "Risek 20mg Cap"
+  },
+  {
+   "q": "risek chalis",
+   "expect": "Risek 40mg Cap"
+  },
+  {
+   "q": "رسیک 40",
+   "expect": "Risek 40mg Cap"
+  },
+  {
+   "q": "omeprazole 40 cap",
+   "expect": "Risek 40mg Cap"
+  },
+  {
+   "q": "flagel 400 goli",
+   "expect": "Flagyl 400mg Tab"
+  },
+  {
+   "q": "فلیجل گولی",
+   "expect": "Flagyl 400mg Tab"
+  },
+  {
+   "q": "metronidazole 400 tab",
+   "expect": "Flagyl 400mg Tab"
+  },
+  {
+   "q": "flagyl syrp",
+   "expect": "Flagyl Syp 200mg"
+  },
+  {
+   "q": "فلیجل شربت",
+   "expect": "Flagyl Syp 200mg"
+  },
+  {
+   "q": "metronidazole suspension bachon ki",
+   "expect": "Flagyl Syp 200mg"
+  },
+  {
+   "q": "brufin 400",
+   "expect": "Brufen 400mg Tab"
+  },
+  {
+   "q": "بروفن گولی",
+   "expect": "Brufen 400mg Tab"
+  },
+  {
+   "q": "ibuprofen 400 tablet",
+   "expect": "Brufen 400mg Tab"
+  },
+  {
+   "q": "brufen syrup",
+   "expect": "Brufen Syp 100ml"
+  },
+  {
+   "q": "بروفن شربت",
+   "expect": "Brufen Syp 100ml"
+  },
+  {
+   "q": "ibuprofen syrup for kids",
+   "expect": "Brufen Syp 100ml"
+  },
+  {
+   "q": "ventoline inheler",
+   "expect": "Ventolin Inhaler 100mcg"
+  },
+  {
+   "q": "وینٹولن پمپ",
+   "expect": "Ventolin Inhaler 100mcg"
+  },
+  {
+   "q": "salbutamol inhaler",
+   "expect": "Ventolin Inhaler 100mcg"
+  },
+  {
+   "q": "seritide 250",
+   "expect": "Seretide 250 Accuhaler"
+  },
+  {
+   "q": "سیریٹائیڈ",
+   "expect": "Seretide 250 Accuhaler"
+  },
+  {
+   "q": "fluticasone salmeterol inhaler",
+   "expect": "Seretide 250 Accuhaler"
+  },
+  {
+   "q": "pediatral ors",
+   "expect": "Peditral ORS Orange Sachet"
+  },
+  {
+   "q": "او آر ایس",
+   "expect": "Peditral ORS Orange Sachet"
+  },
+  {
+   "q": "dast ke liye namkol sachet",
+   "expect": "Peditral ORS Orange Sachet"
+  },
+  {
+   "q": "hydrylin syrup",
+   "expect": "Hydryllin Syp 120ml"
+  },
+  {
+   "q": "ہائیڈرلین",
+   "expect": "Hydryllin Syp 120ml"
+  },
+  {
+   "q": "khansi ka syrup",
+   "expect": "Hydryllin Syp 120ml"
+  },
+  {
+   "q": "surbex zee",
+   "expect": "Surbex Z Tab"
+  },
+  {
+   "q": "سربیکس زی",
+   "expect": "Surbex Z Tab"
+  },
+  {
+   "q": "zinc wali multivitamin goli",
+   "expect": "Surbex Z Tab"
+  },
+  {
+   "q": "cac 1000 plus",
+   "expect": "CaC 1000 Plus Effervescent"
+  },
+  {
+   "q": "سی اے سی ہزار",
+   "expect": "CaC 1000 Plus Effervescent"
+  },
+  {
+   "q": "calcium vitamin c pani me ghulne wali goli",
+   "expect": "CaC 1000 Plus Effervescent"
+  },
+  {
+   "q": "nurobion",
+   "expect": "Neurobion Tab"
+  },
+  {
+   "q": "نیوروبیون",
+   "expect": "Neurobion Tab"
+  },
+  {
+   "q": "vitamin b1 b6 b12 tablet",
+   "expect": "Neurobion Tab"
+  },
+  {
+   "q": "dispreen",
+   "expect": "ڈسپرین گولی"
+  },
+  {
+   "q": "ڈسپرن",
+   "expect": "ڈسپرین گولی"
+  },
+  {
+   "q": "soluble aspirin",
+   "expect": "ڈسپرین گولی"
+  },
+  {
+   "q": "ponstan 250",
+   "expect": "Ponstan 250mg Tab"
+  },
+  {
+   "q": "پونسٹان ڈھائی سو",
+   "expect": "Ponstan 250mg Tab"
+  },
+  {
+   "q": "mefenamic acid 250",
+   "expect": "Ponstan 250mg Tab"
+  },
+  {
+   "q": "ponstan fort",
+   "expect": "Ponstan Forte 500mg Tab"
+  },
+  {
+   "q": "پونسٹان فورٹ",
+   "expect": "Ponstan Forte 500mg Tab"
+  },
+  {
+   "q": "mefenamic 500mg",
+   "expect": "Ponstan Forte 500mg Tab"
+  },
+  {
+   "q": "cipro 250",
+   "expect": "Ciproxin 250mg Tab"
+  },
+  {
+   "q": "سپروکسن 250",
+   "expect": "Ciproxin 250mg Tab"
+  },
+  {
+   "q": "ciprofloxacin 250 tablet",
+   "expect": "Ciproxin 250mg Tab"
+  },
+  {
+   "q": "ciproxen 500",
+   "expect": "Ciproxin 500mg Tab"
+  },
+  {
+   "q": "سپروکسن پانچ سو",
+   "expect": "Ciproxin 500mg Tab"
+  },
+  {
+   "q": "ciprofloxacin 500",
+   "expect": "Ciproxin 500mg Tab"
+  },
+  {
+   "q": "glucofage 500",
+   "expect": "Glucophage 500mg Tab"
+  },
+  {
+   "q": "گلوکوفیج 500",
+   "expect": "Glucophage 500mg Tab"
+  },
+  {
+   "q": "metformin 500 sugar ki goli",
+   "expect": "Glucophage 500mg Tab"
+  },
+  {
+   "q": "glucophage 850",
+   "expect": "Glucophage 850mg Tab"
+  },
+  {
+   "q": "گلوکوفیج ساڑھے آٹھ سو",
+   "expect": "Glucophage 850mg Tab"
+  },
+  {
+   "q": "metformin 850",
+   "expect": "Glucophage 850mg Tab"
+  },
+  {
+   "q": "lowplaat",
+   "expect": "Lowplat 75mg Tab"
+  },
+  {
+   "q": "لو پلیٹ",
+   "expect": "Lowplat 75mg Tab"
+  },
+  {
+   "q": "clopidogrel 75",
+   "expect": "Lowplat 75mg Tab"
+  },
+  {
+   "q": "otrivn drops",
+   "expect": "Otrivin 0.05% Nasal Drops"
+  },
+  {
+   "q": "اوٹریون",
+   "expect": "Otrivin 0.05% Nasal Drops"
+  },
+  {
+   "q": "naak band ke drops bachon",
+   "expect": "Otrivin 0.05% Nasal Drops"
+  },
+  {
+   "q": "gravinat",
+   "expect": "Gravinate 50mg Tab"
+  },
+  {
+   "q": "گریوینیٹ",
+   "expect": "Gravinate 50mg Tab"
+  },
+  {
+   "q": "safar mein ulti ki goli",
+   "expect": "Gravinate 50mg Tab"
+  },
+  {
+   "q": "syring 3cc",
+   "expect": "BD Syringe 3cc Pcs"
+  },
+  {
+   "q": "سرنج تین سی سی",
+   "expect": "BD Syringe 3cc Pcs"
+  },
+  {
+   "q": "3ml injection syringe",
+   "expect": "BD Syringe 3cc Pcs"
+  },
+  {
+   "q": "bd sirinj 5",
+   "expect": "BD Syringe 5cc Pcs"
+  },
+  {
+   "q": "سرنج 5 سی سی",
+   "expect": "BD Syringe 5cc Pcs"
+  },
+  {
+   "q": "paanch cc wali syringe",
+   "expect": "BD Syringe 5cc Pcs"
+  },
+  {
+   "q": "krep bandaj",
+   "expect": "Crepe Bandage 4 inch"
+  },
+  {
+   "q": "کریپ پٹی",
+   "expect": "Crepe Bandage 4 inch"
+  },
+  {
+   "q": "4 inch elastic bandage",
+   "expect": "Crepe Bandage 4 inch"
+  },
+  {
+   "q": "isabgol husk",
+   "expect": "اسپغول چھلکا 100 گرام"
+  },
+  {
+   "q": "اسبغول",
+   "expect": "اسپغول چھلکا 100 گرام"
+  },
+  {
+   "q": "qabz ke liye chilka",
+   "expect": "اسپغول چھلکا 100 گرام"
+  },
+  {
+   "q": "glow and lovely bara",
+   "expect": "Glow & Lovely Cream 50g"
+  },
+  {
+   "q": "گلو اینڈ لولی 50 گرام",
+   "expect": "Glow & Lovely Cream 50g"
+  },
+  {
+   "q": "fair and lovely 50g",
+   "expect": "Glow & Lovely Cream 50g"
+  },
+  {
+   "q": "glow lovly chota",
+   "expect": "glow & lovely cream 25g"
+  },
+  {
+   "q": "گلو لولی 25",
+   "expect": "glow & lovely cream 25g"
+  },
+  {
+   "q": "fair & lovely 25 gram",
+   "expect": "glow & lovely cream 25g"
+  },
+  {
+   "q": "pond cold creme",
+   "expect": "Ponds Cold Cream 100ml"
+  },
+  {
+   "q": "پونڈز کریم",
+   "expect": "Ponds Cold Cream 100ml"
+  },
+  {
+   "q": "ponds sardi wali cream",
+   "expect": "Ponds Cold Cream 100ml"
+  },
+  {
+   "q": "golden perl",
+   "expect": "Golden Pearl Beauty Cream 30g"
+  },
+  {
+   "q": "گولڈن پرل",
+   "expect": "Golden Pearl Beauty Cream 30g"
+  },
+  {
+   "q": "golden pearl whitening cream",
+   "expect": "Golden Pearl Beauty Cream 30g"
+  },
+  {
+   "q": "dabur aamla tel",
+   "expect": "ڈابر آملہ ہیئر آئل 200ml"
+  },
+  {
+   "q": "آملہ تیل ڈابر",
+   "expect": "ڈابر آملہ ہیئر آئل 200ml"
+  },
+  {
+   "q": "amla hair oil 200",
+   "expect": "ڈابر آملہ ہیئر آئل 200ml"
+  },
+  {
+   "q": "parashoot oil",
+   "expect": "Parachute Coconut Oil 100ml"
+  },
+  {
+   "q": "پیراشوٹ ناریل تیل",
+   "expect": "Parachute Coconut Oil 100ml"
+  },
+  {
+   "q": "coconut oil 100ml",
+   "expect": "Parachute Coconut Oil 100ml"
+  },
+  {
+   "q": "head n shoulder",
+   "expect": "Head & Shoulders Shampoo 185ml"
+  },
+  {
+   "q": "ہیڈ اینڈ شولڈرز",
+   "expect": "Head & Shoulders Shampoo 185ml"
+  },
+  {
+   "q": "khushki wala shampoo",
+   "expect": "Head & Shoulders Shampoo 185ml"
+  },
+  {
+   "q": "sunslik black",
+   "expect": "Sunsilk Black Shine 160ml"
+  },
+  {
+   "q": "سن سلک کالا",
+   "expect": "Sunsilk Black Shine 160ml"
+  },
+  {
+   "q": "kali sunsilk",
+   "expect": "Sunsilk Black Shine 160ml"
+  },
+  {
+   "q": "sunsilk thik long",
+   "expect": "Sunsilk Thick & Long 160ml"
+  },
+  {
+   "q": "سن سلک گلابی",
+   "expect": "Sunsilk Thick & Long 160ml"
+  },
+  {
+   "q": "sunsilk lambe baal",
+   "expect": "Sunsilk Thick & Long 160ml"
+  },
+  {
+   "q": "pampers 3 number",
+   "expect": "Pampers Size 3 Pcs"
+  },
+  {
+   "q": "پیمپرز تین",
+   "expect": "Pampers Size 3 Pcs"
+  },
+  {
+   "q": "pampers midi",
+   "expect": "Pampers Size 3 Pcs"
+  },
+  {
+   "q": "pamper size char",
+   "expect": "PAMPERS Size 4 pcs"
+  },
+  {
+   "q": "پیمپرز 4",
+   "expect": "PAMPERS Size 4 pcs"
+  },
+  {
+   "q": "pampers maxi",
+   "expect": "PAMPERS Size 4 pcs"
+  },
+  {
+   "q": "canbaby newborn",
+   "expect": "Canbebe Newborn"
+  },
+  {
+   "q": "کین بیبی",
+   "expect": "Canbebe Newborn"
+  },
+  {
+   "q": "new born diaper",
+   "expect": "Canbebe Newborn"
+  },
+  {
+   "q": "nido ek plus",
+   "expect": "Nido 1+ 400g"
+  },
+  {
+   "q": "نیڈو ون پلس",
+   "expect": "Nido 1+ 400g"
+  },
+  {
+   "q": "nido 1 plus 400 gram",
+   "expect": "Nido 1+ 400g"
+  },
+  {
+   "q": "nido teen plus",
+   "expect": "Nido 3+ 400g"
+  },
+  {
+   "q": "نیڈو تھری پلس",
+   "expect": "Nido 3+ 400g"
+  },
+  {
+   "q": "nido 3+ dabba",
+   "expect": "Nido 3+ 400g"
+  },
+  {
+   "q": "lactojen 1",
+   "expect": "Lactogen 1"
+  },
+  {
+   "q": "لیکٹوجن ایک",
+   "expect": "Lactogen 1"
+  },
+  {
+   "q": "lactogen stage one",
+   "expect": "Lactogen 1"
+  },
+  {
+   "q": "lactogen do",
+   "expect": "Lactogen 2"
+  },
+  {
+   "q": "لیکٹوجن 2",
+   "expect": "Lactogen 2"
+  },
+  {
+   "q": "lactogen stage 2 follow up",
+   "expect": "Lactogen 2"
+  },
+  {
+   "q": "serelac",
+   "expect": "Cerelac Wheat 175g"
+  },
+  {
+   "q": "سیریلیک",
+   "expect": "Cerelac Wheat 175g"
+  },
+  {
+   "q": "gandum wala cerelac",
+   "expect": "Cerelac Wheat 175g"
+  },
+  {
+   "q": "pigeon fedder bara",
+   "expect": "Pigeon Feeder 240ml"
+  },
+  {
+   "q": "پیجن فیڈر 240",
+   "expect": "Pigeon Feeder 240ml"
+  },
+  {
+   "q": "240ml milk bottle",
+   "expect": "Pigeon Feeder 240ml"
+  },
+  {
+   "q": "pigeon feeder chota",
+   "expect": "Pigeon Feeder 120ml"
+  },
+  {
+   "q": "پیجن فیڈر 120",
+   "expect": "Pigeon Feeder 120ml"
+  },
+  {
+   "q": "120 ml feeder",
+   "expect": "Pigeon Feeder 120ml"
+  },
+  {
+   "q": "jonson powder",
+   "expect": "Johnson's Baby Powder 100g"
+  },
+  {
+   "q": "جانسن پاؤڈر",
+   "expect": "Johnson's Baby Powder 100g"
+  },
+  {
+   "q": "baby powder",
+   "expect": "Johnson's Baby Powder 100g"
+  },
+  {
+   "q": "johnsons baby shampu",
+   "expect": "Johnson's Baby Shampoo 200ml"
+  },
+  {
+   "q": "جانسن شیمپو",
+   "expect": "Johnson's Baby Shampoo 200ml"
+  },
+  {
+   "q": "bachon ka shampoo",
+   "expect": "Johnson's Baby Shampoo 200ml"
+  },
+  {
+   "q": "woodwards gripe water",
+   "expect": "ووڈورڈ گرائپ واٹر"
+  },
+  {
+   "q": "ووڈ ورڈز",
+   "expect": "ووڈورڈ گرائپ واٹر"
+  },
+  {
+   "q": "bachon ke pait dard ka paani",
+   "expect": "ووڈورڈ گرائپ واٹر"
+  },
+  {
+   "q": "riwaj nail polish laal",
+   "expect": "Rivaj Nail Polish Red"
+  },
+  {
+   "q": "ریواج نیل پالش سرخ",
+   "expect": "Rivaj Nail Polish Red"
+  },
+  {
+   "q": "red nail paint",
+   "expect": "Rivaj Nail Polish Red"
+  },
+  {
+   "q": "rivaj nailpolish kali",
+   "expect": "Rivaj Nail Polish Black"
+  },
+  {
+   "q": "نیل پالش کالی",
+   "expect": "Rivaj Nail Polish Black"
+  },
+  {
+   "q": "black nail paint",
+   "expect": "Rivaj Nail Polish Black"
+  },
+  {
+   "q": "j janan",
+   "expect": "J. Janan Perfume 100ml"
+  },
+  {
+   "q": "جنان پرفیوم",
+   "expect": "J. Janan Perfume 100ml"
+  },
+  {
+   "q": "junaid jamshed janan perfume",
+   "expect": "J. Janan Perfume 100ml"
+  },
+  {
+   "q": "brut spray",
+   "expect": "Brut Original Deo 200ml"
+  },
+  {
+   "q": "بروٹ",
+   "expect": "Brut Original Deo 200ml"
+  },
+  {
+   "q": "brut deodorant",
+   "expect": "Brut Original Deo 200ml"
+  },
+  {
+   "q": "gilet blue 2",
+   "expect": "Gillette Blue II Razor"
+  },
+  {
+   "q": "جیلیٹ ریزر",
+   "expect": "Gillette Blue II Razor"
+  },
+  {
+   "q": "gillette blue two",
+   "expect": "Gillette Blue II Razor"
+  },
+  {
+   "q": "treat razor",
+   "expect": "Treet Twin Blade Razor"
+  },
+  {
+   "q": "ٹریٹ ریزر",
+   "expect": "Treet Twin Blade Razor"
+  },
+  {
+   "q": "treet 2 blade razor",
+   "expect": "Treet Twin Blade Razor"
+  },
+  {
+   "q": "vasline",
+   "expect": "Vaseline Jelly 100ml"
+  },
+  {
+   "q": "ویزلین",
+   "expect": "Vaseline Jelly 100ml"
+  },
+  {
+   "q": "petroleum jelly",
+   "expect": "Vaseline Jelly 100ml"
+  },
+  {
+   "q": "detol sabun",
+   "expect": "Dettol Soap 115g"
+  },
+  {
+   "q": "ڈیٹول صابن",
+   "expect": "Dettol Soap 115g"
+  },
+  {
+   "q": "dettol soap bar",
+   "expect": "Dettol Soap 115g"
+  },
+  {
+   "q": "nivia soft",
+   "expect": "Nivea Soft Cream 100ml"
+  },
+  {
+   "q": "نیویا کریم",
+   "expect": "Nivea Soft Cream 100ml"
+  },
+  {
+   "q": "nivea soft 100ml",
+   "expect": "Nivea Soft Cream 100ml"
+  },
+  {
+   "q": "register 100 page",
+   "expect": "Register 100 Pages"
+  },
+  {
+   "q": "رجسٹر سو صفحے",
+   "expect": "Register 100 Pages"
+  },
+  {
+   "q": "chota register sau pages",
+   "expect": "Register 100 Pages"
+  },
+  {
+   "q": "register 200 pages",
+   "expect": "رجسٹر 200 صفحات"
+  },
+  {
+   "q": "رجسٹر دو سو",
+   "expect": "رجسٹر 200 صفحات"
+  },
+  {
+   "q": "do sau safhe wala register",
+   "expect": "رجسٹر 200 صفحات"
+  },
+  {
+   "q": "piano pen neela",
+   "expect": "Piano Ball Pen Blue"
+  },
+  {
+   "q": "پیانو پین نیلا",
+   "expect": "Piano Ball Pen Blue"
+  },
+  {
+   "q": "blue ball point piano",
+   "expect": "Piano Ball Pen Blue"
+  },
+  {
+   "q": "piano pen kala",
+   "expect": "Piano Ball Pen Black"
+  },
+  {
+   "q": "پیانو کالا پین",
+   "expect": "Piano Ball Pen Black"
+  },
+  {
+   "q": "black ballpen piano",
+   "expect": "Piano Ball Pen Black"
+  },
+  {
+   "q": "dollar permanant marker",
+   "expect": "Dollar Permanent Marker Black"
+  },
+  {
+   "q": "پرمننٹ مارکر",
+   "expect": "Dollar Permanent Marker Black"
+  },
+  {
+   "q": "dollar marker kala permanent",
+   "expect": "Dollar Permanent Marker Black"
+  },
+  {
+   "q": "white board marker",
+   "expect": "Dollar Whiteboard Marker Blue"
+  },
+  {
+   "q": "وائٹ بورڈ مارکر",
+   "expect": "Dollar Whiteboard Marker Blue"
+  },
+  {
+   "q": "dollar board marker blue",
+   "expect": "Dollar Whiteboard Marker Blue"
+  },
+  {
+   "q": "elfy",
+   "expect": "ایلفی گلو"
+  },
+  {
+   "q": "الفی",
+   "expect": "ایلفی گلو"
+  },
+  {
+   "q": "elfi glue tube",
+   "expect": "ایلفی گلو"
+  },
+  {
+   "q": "uhu stick",
+   "expect": "UHU Glue Stick 21g"
+  },
+  {
+   "q": "یوہو گلو اسٹک",
+   "expect": "UHU Glue Stick 21g"
+  },
+  {
+   "q": "glue stick",
+   "expect": "UHU Glue Stick 21g"
+  },
+  {
+   "q": "dux pencil",
+   "expect": "Dux Pencil HB Pkt"
+  },
+  {
+   "q": "ڈکس پنسل",
+   "expect": "Dux Pencil HB Pkt"
+  },
+  {
+   "q": "hb pencil packet",
+   "expect": "Dux Pencil HB Pkt"
+  },
+  {
+   "q": "double a rim",
+   "expect": "Double A A4 Paper Rim"
+  },
+  {
+   "q": "اے فور پیپر",
+   "expect": "Double A A4 Paper Rim"
+  },
+  {
+   "q": "a4 paper 500 sheets",
+   "expect": "Double A A4 Paper Rim"
+  },
+  {
+   "q": "kangaroo stapler",
+   "expect": "Kangaro Stapler HD-10"
+  },
+  {
+   "q": "اسٹیپلر مشین",
+   "expect": "Kangaro Stapler HD-10"
+  },
+  {
+   "q": "kangaro hd10",
+   "expect": "Kangaro Stapler HD-10"
+  },
+  {
+   "q": "stapler pin 10 no",
+   "expect": "Stapler Pins No.10 Box"
+  },
+  {
+   "q": "اسٹیپلر پن",
+   "expect": "Stapler Pins No.10 Box"
+  },
+  {
+   "q": "staple pins dabba",
+   "expect": "Stapler Pins No.10 Box"
+  },
+  {
+   "q": "correction pen",
+   "expect": "Dollar Correction Pen"
+  },
+  {
+   "q": "کریکشن پین",
+   "expect": "Dollar Correction Pen"
+  },
+  {
+   "q": "whitener pen",
+   "expect": "Dollar Correction Pen"
+  },
+  {
+   "q": "faster charjer",
+   "expect": "Faster Charger Micro USB 2.4A"
+  },
+  {
+   "q": "فاسٹر چارجر",
+   "expect": "Faster Charger Micro USB 2.4A"
+  },
+  {
+   "q": "micro usb charger",
+   "expect": "Faster Charger Micro USB 2.4A"
+  },
+  {
+   "q": "ronin chargr",
+   "expect": "Ronin Charger Type C 20W"
+  },
+  {
+   "q": "رونن چارجر",
+   "expect": "Ronin Charger Type C 20W"
+  },
+  {
+   "q": "type c fast charger 20 watt",
+   "expect": "Ronin Charger Type C 20W"
+  },
+  {
+   "q": "type c cable",
+   "expect": "Faster Type C Cable 1m"
+  },
+  {
+   "q": "ٹائپ سی کیبل",
+   "expect": "Faster Type C Cable 1m"
+  },
+  {
+   "q": "faster c cable",
+   "expect": "Faster Type C Cable 1m"
+  },
+  {
+   "q": "micro usb cabel",
+   "expect": "Micro USB Data Cable"
+  },
+  {
+   "q": "مائیکرو یو ایس بی تار",
+   "expect": "Micro USB Data Cable"
+  },
+  {
+   "q": "micro data cable",
+   "expect": "Micro USB Data Cable"
+  },
+  {
+   "q": "iphone cable",
+   "expect": "iPhone Lightning Cable"
+  },
+  {
+   "q": "آئی فون کیبل",
+   "expect": "iPhone Lightning Cable"
+  },
+  {
+   "q": "lightning charging cable",
+   "expect": "iPhone Lightning Cable"
+  },
+  {
+   "q": "audionic hands free",
+   "expect": "Audionic Handsfree"
+  },
+  {
+   "q": "ہینڈز فری",
+   "expect": "Audionic Handsfree"
+  },
+  {
+   "q": "earphones",
+   "expect": "Audionic Handsfree"
+  },
+  {
+   "q": "philips 12 watt",
+   "expect": "Philips LED Bulb 12W"
+  },
+  {
+   "q": "بارہ واٹ بلب",
+   "expect": "Philips LED Bulb 12W"
+  },
+  {
+   "q": "12w led",
+   "expect": "Philips LED Bulb 12W"
+  },
+  {
+   "q": "bees watt bulb",
+   "expect": "Philips LED Bulb 20W"
+  },
+  {
+   "q": "20 واٹ بلب",
+   "expect": "Philips LED Bulb 20W"
+  },
+  {
+   "q": "philips led 20w",
+   "expect": "Philips LED Bulb 20W"
+  },
+  {
+   "q": "pencil cell",
+   "expect": "Eveready AA Pencil Cell Pcs"
+  },
+  {
+   "q": "پنسل سیل",
+   "expect": "Eveready AA Pencil Cell Pcs"
+  },
+  {
+   "q": "AA battery eveready",
+   "expect": "Eveready AA Pencil Cell Pcs"
+  },
+  {
+   "q": "AAA cell",
+   "expect": "Eveready AAA Cell Pcs"
+  },
+  {
+   "q": "چھوٹا پنسل سیل",
+   "expect": "Eveready AAA Cell Pcs"
+  },
+  {
+   "q": "triple a battery",
+   "expect": "Eveready AAA Cell Pcs"
+  },
+  {
+   "q": "duracel 9 volt",
+   "expect": "Duracell 9V Battery"
+  },
+  {
+   "q": "نو وولٹ بیٹری",
+   "expect": "Duracell 9V Battery"
+  },
+  {
+   "q": "9v battery",
+   "expect": "Duracell 9V Battery"
+  },
+  {
+   "q": "extention 4 socket",
+   "expect": "Extension Board 4 Way"
+  },
+  {
+   "q": "ایکسٹینشن چار",
+   "expect": "Extension Board 4 Way"
+  },
+  {
+   "q": "4 way board",
+   "expect": "Extension Board 4 Way"
+  },
+  {
+   "q": "extension 6 way",
+   "expect": "Extension Board 6 Way"
+  },
+  {
+   "q": "ایکسٹینشن چھ",
+   "expect": "Extension Board 6 Way"
+  },
+  {
+   "q": "6 socket extension",
+   "expect": "Extension Board 6 Way"
+  },
+  {
+   "q": "power bank",
+   "expect": "Ronin Power Bank 10000mAh"
+  },
+  {
+   "q": "پاور بینک",
+   "expect": "Ronin Power Bank 10000mAh"
+  },
+  {
+   "q": "ronin 10000 mah",
+   "expect": "Ronin Power Bank 10000mAh"
+  },
+  {
+   "q": "sandisk 32gb",
+   "expect": "SanDisk 32GB Memory Card"
+  },
+  {
+   "q": "میموری کارڈ",
+   "expect": "SanDisk 32GB Memory Card"
+  },
+  {
+   "q": "32 gb card",
+   "expect": "SanDisk 32GB Memory Card"
+  }
+ ]
+}
